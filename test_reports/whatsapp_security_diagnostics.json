@@ -1,0 +1,40 @@
+{
+  "syntax": "PASS",
+  "ruff_exit": 1,
+  "ruff_findings": 97,
+  "ruff_codes": {
+    "I001": 1,
+    "UP035": 1,
+    "C408": 1,
+    "UP045": 73,
+    "UP006": 6,
+    "UP017": 1,
+    "FURB157": 4,
+    "PYI041": 1,
+    "BLE001": 6,
+    "PLR1730": 1,
+    "UP012": 1,
+    "B008": 1
+  },
+  "callback_errors": [
+    "File \"/app/backend/server.py\", line 1985, in receive_whatsapp_webhook",
+    "File \"/app/backend/server.py\", line 2034, in receive_whatsapp_webhook",
+    "KeyError: 'changes'",
+    "File \"/app/backend/server.py\", line 2045, in receive_whatsapp_webhook",
+    "asyncpg.exceptions.DataError: invalid input for query argument $1: ['TEST_security_id'] (expected str, got list)",
+    "File \"/app/backend/server.py\", line 2034, in receive_whatsapp_webhook",
+    "KeyError: 'changes'",
+    "File \"/app/backend/server.py\", line 2045, in receive_whatsapp_webhook",
+    "asyncpg.exceptions.DataError: invalid input for query argument $1: ['TEST_security_id'] (expected str, got list)"
+  ],
+  "test_schemas_remaining": 0,
+  "public_test_orders_remaining": 0,
+  "public_test_messages_remaining": 0,
+  "public_operational_counts": {
+    "orders": 0,
+    "whatsapp_messages": 0,
+    "transactions": 0,
+    "outlets": 0,
+    "services": 0
+  }
+}

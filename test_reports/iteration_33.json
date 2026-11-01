@@ -1,0 +1,54 @@
+{
+  "summary": "Backend-only WhatsApp Cloud review: 16 core checks passed; 3 targeted defect checks failed (19 total). Public challenge/HMAC verification and Midtrans invalid-signature path pass. Real PostgreSQL queue uniqueness, templates, weigh/advance/manual-pay/settlement hooks and settlement idempotence pass in rollback-isolated ASGI tests. Syntax compilation passes; configured Ruff lint fails with 93 findings. No outbound Meta messages sent.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "GET /api/whatsapp/webhook", "issue": "META_VERIFY_TOKEN appears verbatim in supervisor backend.out.log because access logging records the verification query string. Value never included in report; scan confirms exposure.", "priority": "HIGH"},
+      {"endpoint": "deliver_whatsapp_message", "issue": "Two concurrent deliveries of the same queued ID both send. Reproduced with barrier-controlled fake DB and MOCKED HTTP transport: 2 sends instead of 1. Queue row uniqueness does not guarantee delivery idempotence; no atomic claim/lease.", "priority": "HIGH"},
+      {"endpoint": "POST /api/whatsapp/webhook", "issue": "Correctly signed JSON array [] returns HTTP 500; backend.err.log confirms AttributeError at body.get, server.py:1985. Nested payload shapes also lack validation (code review).", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "backend/server.py lint", "issue": "ruff check exits 1: 93 findings (mostly legacy typing/style; also unsorted imports, broad exception catches). py_compile passes; full lint-valid requirement is not met."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": [], "react_native_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_whatsapp_cloud.py",
+    "/app/backend/tests/test_whatsapp_risks.py",
+    "/app/tests/whatsapp_safe_diagnostics.py",
+    "/app/test_reports/pytest/whatsapp_cloud.xml",
+    "/app/test_reports/pytest/whatsapp_risks.xml"
+  ],
+  "action_items": [
+    "Redact hub.verify_token in access logging or disable query logging for webhook verification; rotate the exposed verification token and securely handle existing logs. Do not print log contents or secrets.",
+    "Atomically claim queued messages using status/lease and compare-and-set before outbound HTTP; retest concurrent workers with MOCKED transport only.",
+    "Validate top-level and nested callback structures before processing; return meaningful 400 rather than 500 for malformed signed payloads.",
+    "Add durable queue recovery: startup/worker drain for committed queued rows and retry metadata. BackgroundTasks alone loses delivery after process termination (code review, not restart-tested).",
+    "Resolve applicable lint findings without unrelated wholesale refactoring.",
+    "Keep real outbound delivery disabled during testing; approved template names/language/components and recipient opt-in remain unverified. Retest only after fixes without sending actual WhatsApp messages."
+  ],
+  "critical_code_review_comments": [
+    "server.py:238-263 reads status='queued' without locking/atomic transition, producing the reproduced duplicate-send race.",
+    "server.py:266-268 schedules only ephemeral BackgroundTasks; startup has no queued-message recovery. Failed messages have no replay path; repeated events conflict and therefore are not scheduled again.",
+    "server.py:1944 queues inside the Midtrans transaction, so queue DB exceptions can roll back validated settlement; other hooks enqueue after commit and can return failure after order persistence. Transport HTTP failure isolation passes, but queue-storage fault isolation is not verified.",
+    "normalize_whatsapp_phone validates only minimum length; foreign prefixes and arbitrarily long numbers are accepted. Indonesian 0/8/+62 cases pass, but helper does not enforce an Indonesia-only recipient policy.",
+    "Status callbacks overwrite message status without timestamp/order checks, allowing late callbacks to regress delivered/read to sent (review-only).",
+    "server.py has 2800 lines, exceeding the 700-line review limit; extract WhatsApp provider, webhook and queue responsibilities.",
+    "Bearer token is backend-only in reviewed send code; errors persist generic HTTP status, not Meta response/secret. Public API response secret checks passed.",
+    "frontend/.env has EXPO_PUBLIC_BACKEND_URL, not EXPO_BACKEND_URL. Tests use the existing public environment URL without changing protected configuration."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_whatsapp_cloud.py",
+    "/app/backend/tests/test_whatsapp_risks.py",
+    "/app/tests/whatsapp_safe_diagnostics.py",
+    "/app/test_reports/iteration_33.json",
+    "/app/test_reports/pytest/whatsapp_cloud.xml",
+    "/app/test_reports/pytest/whatsapp_risks.xml",
+    "/app/test_result.md"
+  ],
+  "success_rate": {"backend": "84.2% (16/19 pytest cases); syntax PASS; Ruff FAIL", "frontend": "N/A (backend-only request)"},
+  "seed_data_creation": "Only TEST_cloud rows inside PostgreSQL transactions rolled back in finally. Final counts: orders, whatsapp_messages, transactions, outlets, services all 0; TEST_cloud customers 0. Existing login accounts unchanged.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "No production code edits. No auth flows tested. Public webhook tests use environment secrets only for HMAC/challenge; values suppressed. Business hooks use imported live backend code, real PostgreSQL and ASGITransport with MOCKED scheduling to prevent sending. Retry/concurrency use MOCKED HTTP transport and fake token. Production integration is not mocked. Last risk suite failed 3/3, so stopped further API probing and ran read-only diagnostics. Earlier core suite passed 16/16. No real Meta Graph send, Snap creation or template-list calls. JUnit artifacts sanitized. Test scripts received final fake phone-ID/output-safety edits after execution; behavioral assertions unchanged and not rerun. Public URL sourced from EXPO_PUBLIC_BACKEND_URL because preferred key absent.",
+  "rca_of_issue": "Token leakage: default access log records GET query containing hub.verify_token. Duplicate send: simultaneous reads both see queued and proceed before either updates sent. Callback 500: json.loads accepts arrays, followed by unconditional body.get. Durable recovery gap: delivery exists only in request BackgroundTasks; committed queue rows have no startup/periodic drain. Full restart recovery and malformed nested callbacks not executed."
+}

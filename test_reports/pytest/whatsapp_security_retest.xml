@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="5" skipped="0" tests="17" time="58.045" timestamp="2026-11-01T17:06:19.248622+00:00" hostname="agent-env-37729b80-5047-4e01-ab90-b48ccd12590d"><testcase classname="tests.test_whatsapp_security_retest" name="test_public_challenge_and_bad_token" time="3.151" /><testcase classname="tests.test_whatsapp_security_retest" name="test_new_fake_token_absent_from_access_log" time="0.616" /><testcase classname="tests.test_whatsapp_security_retest" name="test_signed_malformed_shapes_return_400[array]" time="0.083" /><testcase classname="tests.test_whatsapp_security_retest" name="test_signed_malformed_shapes_return_400[entry-map]" time="0.093" /><testcase classname="tests.test_whatsapp_security_retest" name="test_signed_malformed_shapes_return_400[missing-changes]" time="0.281"><failure message="AssertionError: Malformed signed callback returned 500&#10;assert 500 == 400&#10; +  where 500 = &lt;Response [500]&gt;.status_code">backend/tests/test_whatsapp_security_retest.py:68: in test_signed_malformed_shapes_return_400
+    assert response.status_code == 400, f'Malformed signed callback returned {response.status_code}'
+E   AssertionError: Malformed signed callback returned 500
+E   assert 500 == 400
+E    +  where 500 = &lt;Response [500]&gt;.status_code</failure></testcase><testcase classname="tests.test_whatsapp_security_retest" name="test_signed_malformed_shapes_return_400[change-number]" time="0.291"><failure message="AssertionError: Malformed signed callback returned 200&#10;assert 200 == 400&#10; +  where 200 = &lt;Response [200]&gt;.status_code">backend/tests/test_whatsapp_security_retest.py:68: in test_signed_malformed_shapes_return_400
+    assert response.status_code == 400, f'Malformed signed callback returned {response.status_code}'
+E   AssertionError: Malformed signed callback returned 200
+E   assert 200 == 400
+E    +  where 200 = &lt;Response [200]&gt;.status_code</failure></testcase><testcase classname="tests.test_whatsapp_security_retest" name="test_signed_malformed_shapes_return_400[value-array]" time="0.303"><failure message="AssertionError: Malformed signed callback returned 200&#10;assert 200 == 400&#10; +  where 200 = &lt;Response [200]&gt;.status_code">backend/tests/test_whatsapp_security_retest.py:68: in test_signed_malformed_shapes_return_400
+    assert response.status_code == 400, f'Malformed signed callback returned {response.status_code}'
+E   AssertionError: Malformed signed callback returned 200
+E   assert 200 == 400
+E    +  where 200 = &lt;Response [200]&gt;.status_code</failure></testcase><testcase classname="tests.test_whatsapp_security_retest" name="test_signed_malformed_shapes_return_400[statuses-map]" time="0.281" /><testcase classname="tests.test_whatsapp_security_retest" name="test_signed_malformed_shapes_return_400[status-number]" time="0.360" /><testcase classname="tests.test_whatsapp_security_retest" name="test_signed_malformed_shapes_return_400[id-array]" time="0.502"><failure message="AssertionError: Malformed signed callback returned 500&#10;assert 500 == 400&#10; +  where 500 = &lt;Response [500]&gt;.status_code">backend/tests/test_whatsapp_security_retest.py:68: in test_signed_malformed_shapes_return_400
+    assert response.status_code == 400, f'Malformed signed callback returned {response.status_code}'
+E   AssertionError: Malformed signed callback returned 500
+E   assert 500 == 400
+E    +  where 500 = &lt;Response [500]&gt;.status_code</failure></testcase><testcase classname="tests.test_whatsapp_security_retest" name="test_public_empty_payload_and_bad_signature" time="0.365" /><testcase classname="tests.test_whatsapp_security_retest" name="test_indonesian_phone_policy" time="0.000" /><testcase classname="tests.test_whatsapp_security_retest" name="test_real_atomic_concurrent_claim" time="9.033" /><testcase classname="tests.test_whatsapp_security_retest" name="test_recovery_finds_queued_and_expired_lease_only" time="10.398" /><testcase classname="tests.test_whatsapp_security_retest" name="test_mocked_retry_backoff_and_no_order_changes" time="9.922" /><testcase classname="tests.test_whatsapp_security_retest" name="test_midtrans_queue_sql_failure_after_commit" time="12.402" /><testcase classname="tests.test_whatsapp_security_retest" name="test_callback_delivered_can_progress_to_read" time="9.078"><failure message="AssertionError: Delivered is wrongly treated as terminal; read callback ignored&#10;assert 'delivered' == 'read'&#10;  &#10;  - read&#10;  + delivered">backend/tests/test_whatsapp_security_retest.py:233: in test_callback_delivered_can_progress_to_read
+    asyncio.run(run())
+/usr/local/lib/python3.11/asyncio/runners.py:190: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+backend/tests/test_whatsapp_security_retest.py:232: in run
+    assert state == 'read', 'Delivered is wrongly treated as terminal; read callback ignored'
+E   AssertionError: Delivered is wrongly treated as terminal; read callback ignored
+E   assert 'delivered' == 'read'
+E     
+E     - read
+E     + delivered</failure></testcase></testsuite></testsuites>

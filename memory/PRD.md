@@ -250,6 +250,15 @@ Aplikasi POS untuk Jadiwangi Laundry ("Jadiwangi App") dengan 3 peran: Owner (ak
 - [x] Hanya tiga akun tersisa: Owner (`owner` / `owner123`), Pegawai (`pegawai` / `pegawai123`), dan Pelanggan (`pelanggan` / `pelanggan123`). Tidak ada data operasional yang tersisa setelah backend restart; seed demo terkunci.
 - [ ] WhatsApp Business Cloud API untuk notifikasi status pesanan dan struk pembayaran: menunggu `META_PHONE_NUMBER_ID`, `META_ACCESS_TOKEN`, `META_APP_SECRET`, serta `META_VERIFY_TOKEN` dimasukkan melalui Secrets.
 
+## Update (2026-11, iterasi 34) — WhatsApp Cloud API Aman
+- [x] Secret Meta berhasil tervalidasi read-only, dan webhook tersedia di `GET/POST /api/whatsapp/webhook`. Callback memakai HMAC SHA-256 `X-Hub-Signature-256`; challenge memakai Verify Token.
+- [x] Status timbang, perubahan tahap proses, pembayaran langsung, serta settlement Midtrans kini memasukkan event WhatsApp/struk ke antrean idempoten. Satu `order_id + event_key` hanya dapat menjadi satu pesan.
+- [x] Antrean menggunakan klaim atomik, lease, retry transient, dan recovery worker setelah restart. Kegagalan Meta tidak dapat membatalkan order atau pembayaran. Nomor harus berformat Indonesia `62`.
+- [x] Retest keamanan: signature salah ditolak, nested callback cacat ditolak 400, `delivered → read` progresif, dan query token webhook baru teredaksi dari access log. Tidak ada pesan WhatsApp nyata dikirim selama pengujian.
+- [ ] **P0 sebelum aktivasi pesan nyata:** rotasi `META_VERIFY_TOKEN` melalui Secrets karena token lama sempat ada di log sebelum redaksi tersedia; buat dan tunggu approval template Meta bahasa `id`:
+  - `jadiwangi_status_pesanan`: body `Halo {{1}}, pesanan {{2}} kini berstatus {{3}}.`
+  - `jadiwangi_struk_pembayaran`: body `Halo {{1}}, pembayaran untuk pesanan {{2}} sebesar {{3}} melalui {{4}} telah kami terima.`
+
 ## Backlog (prioritized)
 - P1: Filter tanggal pada Laporan (rentang custom), export/print laporan.
 - P1: Saldo deposit pelanggan (pakai untuk bayar).

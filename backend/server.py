@@ -5,6 +5,7 @@ import random
 import logging
 import hashlib
 import hmac
+import asyncio
 from pathlib import Path
 from datetime import datetime, timezone, timedelta, date
 from decimal import Decimal
@@ -15,8 +16,8 @@ import bcrypt
 import requests
 import httpx
 from starlette.concurrency import run_in_threadpool
-from fastapi import FastAPI, APIRouter, HTTPException, UploadFile, File, Form, Request
-from fastapi.responses import Response
+from fastapi import FastAPI, APIRouter, HTTPException, UploadFile, File, Form, Request, BackgroundTasks
+from fastapi.responses import Response, PlainTextResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
@@ -90,6 +91,12 @@ create table if not exists transactions (
   id uuid primary key default gen_random_uuid(), order_id uuid references orders(id),
   outlet_id uuid references outlets(id), amount numeric(12,2) not null default 0, type text not null default 'income',
   method text default 'qris', created_at timestamptz not null default now());
+create table if not exists whatsapp_messages (
+  id uuid primary key default gen_random_uuid(), order_id uuid references orders(id) on delete cascade,
+  event_key text not null, recipient text not null, template_name text not null,
+  payload jsonb not null default '{}'::jsonb, meta_message_id text, status text not null default 'queued',
+  error_text text default '', created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
+  unique(order_id,event_key));
 create table if not exists expenses (
   id uuid primary key default gen_random_uuid(), outlet_id uuid references outlets(id),
   category text not null default 'Operasional', amount numeric(12,2) not null default 0, note text default '',
@@ -140,6 +147,10 @@ def customer_stage_label(status: str, payment_status: str, is_request: bool) -> 
 MIDTRANS_ENABLED_PAYMENTS = ["gopay", "bni_va", "bri_va", "cimb_va", "echannel", "permata_va"]
 MIDTRANS_SUCCESS = {"settlement", "capture"}
 MIDTRANS_FINAL_FAILURE = {"expire", "cancel", "failure", "deny"}
+WHATSAPP_GRAPH_VERSION = os.getenv("META_GRAPH_VERSION", "v26.0")
+WHATSAPP_STATUS_TEMPLATE = os.getenv("META_TEMPLATE_STATUS", "jadiwangi_status_pesanan")
+WHATSAPP_RECEIPT_TEMPLATE = os.getenv("META_TEMPLATE_RECEIPT", "jadiwangi_struk_pembayaran")
+whatsapp_worker_task: Optional[asyncio.Task] = None
 
 
 def midtrans_config() -> dict:
@@ -169,9 +180,141 @@ async def midtrans_amount_for_order(conn, row, promo_code: str = "") -> tuple[De
     return total - min(discount, total), discount
 
 
+def whatsapp_config() -> Optional[dict]:
+    values = {key: os.getenv(key, "").strip() for key in ["META_PHONE_NUMBER_ID", "META_ACCESS_TOKEN", "META_APP_SECRET", "META_VERIFY_TOKEN"]}
+    if not all(values.values()):
+        return None
+    return {
+        **values,
+        "messages_url": f"https://graph.facebook.com/{WHATSAPP_GRAPH_VERSION}/{values['META_PHONE_NUMBER_ID']}/messages",
+        "status_template": WHATSAPP_STATUS_TEMPLATE,
+        "receipt_template": WHATSAPP_RECEIPT_TEMPLATE,
+    }
+
+
+def normalize_whatsapp_phone(value: str) -> str:
+    digits = "".join(char for char in str(value or "") if char.isdigit())
+    if digits.startswith("0"):
+        digits = f"62{digits[1:]}"
+    elif digits.startswith("8"):
+        digits = f"62{digits}"
+    if not digits.startswith("62") or not 10 <= len(digits) <= 15:
+        return ""
+    return digits
+
+
+def rupiah_text(value: Decimal | float | int) -> str:
+    return f"Rp{int(Decimal(str(value))):,}".replace(",", ".")
+
+
+async def queue_whatsapp_event(conn, order_row, event_key: str) -> Optional[str]:
+    """Queue each transactional WhatsApp event once; delivery never blocks an order update."""
+    config = whatsapp_config()
+    if not config or not order_row or not order_row["customer_id"]:
+        return None
+    customer = await conn.fetchrow("select name,phone from customers where id=$1", order_row["customer_id"])
+    recipient = normalize_whatsapp_phone(customer["phone"] if customer else "")
+    if not recipient:
+        logger.info("WhatsApp dilewati: nomor pelanggan tidak valid untuk order %s", order_row["id"])
+        return None
+    customer_name = (customer["name"] if customer else "Pelanggan") or "Pelanggan"
+    if event_key == "receipt":
+        amount = order_row["paid_amount"] or order_row["total"]
+        method = str(order_row["payment_method"] or "Pembayaran").replace("_", " ").upper()
+        template_name = config["receipt_template"]
+        parameters = [customer_name, order_row["code"], rupiah_text(amount), method]
+    else:
+        stage = event_key.removeprefix("status:")
+        template_name = config["status_template"]
+        parameters = [customer_name, order_row["code"], customer_stage_label(stage, order_row["payment_status"], bool(order_row["is_request"]))]
+    payload = {
+        "messaging_product": "whatsapp", "to": recipient, "type": "template",
+        "template": {"name": template_name, "language": {"code": "id"}, "components": [{"type": "body", "parameters": [{"type": "text", "text": str(value)} for value in parameters]}]},
+    }
+    message_id = await conn.fetchval(
+        """insert into whatsapp_messages(order_id,event_key,recipient,template_name,payload)
+           values($1,$2,$3,$4,$5::jsonb) on conflict(order_id,event_key) do nothing returning id""",
+        order_row["id"], event_key, recipient, template_name, json.dumps(payload))
+    return str(message_id) if message_id else None
+
+
+async def safe_queue_whatsapp(conn, order_row, event_key: str) -> Optional[str]:
+    try:
+        return await queue_whatsapp_event(conn, order_row, event_key)
+    except Exception as exc:
+        logger.warning("Antrean WhatsApp dilewati untuk order %s: %s", order_row["id"], type(exc).__name__)
+        return None
+
+
+async def deliver_whatsapp_message(message_id: str):
+    config = whatsapp_config()
+    if not config:
+        return
+    async with pool.acquire() as conn:
+        message = await conn.fetchrow(
+            """update whatsapp_messages set status='sending',attempt_count=attempt_count+1,
+               lease_until=now()+interval '2 minutes',updated_at=now()
+               where id=$1 and ((status='queued' and next_attempt_at<=now()) or
+               (status='sending' and lease_until<now())) returning *""", message_id)
+        if not message:
+            return
+        last_error = ""
+        retryable = True
+        for attempt in range(3):
+            try:
+                async with httpx.AsyncClient(timeout=15) as client:
+                    payload = message["payload"] if isinstance(message["payload"], dict) else json.loads(message["payload"])
+                    response = await client.post(config["messages_url"], json=payload, headers={"Authorization": f"Bearer {config['META_ACCESS_TOKEN']}", "Content-Type": "application/json"})
+                if 200 <= response.status_code < 300:
+                    result = response.json()
+                    meta_id = ((result.get("messages") or [{}])[0]).get("id")
+                    await conn.execute("update whatsapp_messages set status='sent',meta_message_id=$1,updated_at=now() where id=$2", meta_id, message_id)
+                    return
+                last_error = f"Meta HTTP {response.status_code}"
+                if response.status_code < 500 and response.status_code != 429:
+                    retryable = False
+                    break
+            except (httpx.HTTPError, ValueError):
+                last_error = "Meta tidak dapat dihubungi"
+            await asyncio.sleep(2 ** attempt)
+        if retryable:
+            await conn.execute("""update whatsapp_messages set status='queued',error_text=$1,
+                next_attempt_at=now()+interval '10 minutes',lease_until=null,updated_at=now() where id=$2""", last_error[:240], message_id)
+        else:
+            await conn.execute("update whatsapp_messages set status='failed',error_text=$1,lease_until=null,updated_at=now() where id=$2", last_error[:240], message_id)
+
+
+def schedule_whatsapp(background_tasks: BackgroundTasks, message_id: Optional[str]):
+    if message_id:
+        background_tasks.add_task(deliver_whatsapp_message, message_id)
+
+
+async def recover_whatsapp_queue():
+    while True:
+        try:
+            async with pool.acquire() as conn:
+                rows = await conn.fetch("""select id from whatsapp_messages where
+                    (status='queued' and next_attempt_at<=now()) or (status='sending' and lease_until<now())
+                    order by created_at asc limit 20""")
+            for row in rows:
+                task = asyncio.create_task(deliver_whatsapp_message(str(row["id"])))
+                task.add_done_callback(log_whatsapp_task_error)
+        except Exception as exc:
+            logger.warning("Pemulihan antrean WhatsApp tertunda: %s", type(exc).__name__)
+        await asyncio.sleep(30)
+
+
+def log_whatsapp_task_error(task: asyncio.Task):
+    if task.cancelled():
+        return
+    error = task.exception()
+    if error:
+        logger.warning("Worker WhatsApp dihentikan: %s", type(error).__name__)
+
+
 @app.on_event("startup")
 async def startup():
-    global pool
+    global pool, whatsapp_worker_task
     pool = await asyncpg.create_pool(**DB, statement_cache_size=0, min_size=1, max_size=5)
     async with pool.acquire() as conn:
         await conn.execute(SCHEMA)
@@ -188,6 +331,7 @@ async def startup():
     except Exception as e:
         logger.warning("Object storage init failed: %s", e)
     logger.info("Database ready.")
+    whatsapp_worker_task = asyncio.create_task(recover_whatsapp_queue())
 
 
 MIGRATIONS = """
@@ -243,6 +387,11 @@ alter table orders add column if not exists midtrans_transaction_status text;
 alter table orders add column if not exists midtrans_gross_amount numeric(12,2);
 alter table orders add column if not exists midtrans_paid_at timestamptz;
 create unique index if not exists orders_midtrans_order_id_uq on orders(midtrans_order_id) where midtrans_order_id is not null;
+create index if not exists whatsapp_messages_meta_id_idx on whatsapp_messages(meta_message_id);
+alter table whatsapp_messages add column if not exists attempt_count int not null default 0;
+alter table whatsapp_messages add column if not exists next_attempt_at timestamptz not null default now();
+alter table whatsapp_messages add column if not exists lease_until timestamptz;
+create index if not exists whatsapp_messages_recovery_idx on whatsapp_messages(status,next_attempt_at);
 update orders set express=true where express=false and exists (
   select 1 from order_items oi where oi.order_id=orders.id and oi.service_name ilike '%(Express)%'
 );
@@ -352,6 +501,8 @@ async def ensure_promos():
 
 @app.on_event("shutdown")
 async def shutdown():
+    if whatsapp_worker_task:
+        whatsapp_worker_task.cancel()
     if pool:
         await pool.close()
 
@@ -1483,7 +1634,7 @@ async def validate_service_items(conn, outlet_id, items: List[OrderItemIn]):
 
 
 @api.post("/orders")
-async def create_order(b: OrderBody):
+async def create_order(b: OrderBody, background_tasks: BackgroundTasks):
     async with pool.acquire() as conn:
         outlet = await conn.fetchrow("select * from outlets where id=$1", b.outlet_id)
         if not outlet:
@@ -1522,11 +1673,13 @@ async def create_order(b: OrderBody):
                     "insert into transactions(order_id,outlet_id,amount,type,method) values($1,$2,$3,'income',$4)",
                     oid, b.outlet_id, total, b.payment_method)
         row = await conn.fetchrow("select * from orders where id=$1", oid)
+        if row["payment_status"] == "paid":
+            schedule_whatsapp(background_tasks, await safe_queue_whatsapp(conn, row, "receipt"))
         return (await enrich_orders(conn, [row]))[0]
 
 
 @api.patch("/orders/{oid}/status")
-async def update_status(oid: str, b: StatusBody):
+async def update_status(oid: str, b: StatusBody, background_tasks: BackgroundTasks):
     if b.status not in STAGE_LABELS:
         raise HTTPException(400, "Status tidak valid")
     async with pool.acquire() as conn:
@@ -1539,11 +1692,12 @@ async def update_status(oid: str, b: StatusBody):
         if b.status == "completed":
             await conn.execute("update customers set points = points + $1 where id=$2",
                                int(float(row["total"]) / 1000), row["customer_id"])
+        schedule_whatsapp(background_tasks, await safe_queue_whatsapp(conn, row, f"status:{b.status}"))
         return (await enrich_orders(conn, [row]))[0]
 
 
 @api.post("/orders/{oid}/weigh")
-async def weigh_order(oid: str, b: WeighBody):
+async def weigh_order(oid: str, b: WeighBody, background_tasks: BackgroundTasks):
     """Pegawai menimbang & menetapkan harga final → nota dikirim ke pelanggan (status 'quoted')."""
     async with pool.acquire() as conn:
         row = await conn.fetchrow("select * from orders where id=$1", oid)
@@ -1575,6 +1729,7 @@ async def weigh_order(oid: str, b: WeighBody):
                    where id=$7""",
                 total, weight, unit_qty, b.express, b.notes, json.dumps(b.photos), oid)
         row = await conn.fetchrow("select * from orders where id=$1", oid)
+        schedule_whatsapp(background_tasks, await safe_queue_whatsapp(conn, row, "status:quoted"))
         return (await enrich_orders(conn, [row]))[0]
 
 
@@ -1612,7 +1767,7 @@ async def confirm_receipt(oid: str):
 
 
 @api.post("/orders/{oid}/advance")
-async def advance_status(oid: str, b: Optional[AdvanceBody] = None):
+async def advance_status(oid: str, b: Optional[AdvanceBody] = None, background_tasks: BackgroundTasks = None):
     async with pool.acquire() as conn:
         row = await conn.fetchrow("select * from orders where id=$1", oid)
         if not row:
@@ -1653,11 +1808,13 @@ async def advance_status(oid: str, b: Optional[AdvanceBody] = None):
         if nxt == "completed":
             await conn.execute("update customers set points = points + $1 where id=$2",
                                int(float(row["total"]) / 1000), row["customer_id"])
+        if background_tasks:
+            schedule_whatsapp(background_tasks, await safe_queue_whatsapp(conn, row, f"status:{nxt}"))
         return (await enrich_orders(conn, [row]))[0]
 
 
 @api.post("/orders/{oid}/pay")
-async def pay_order(oid: str, b: Optional[PayBody] = None):
+async def pay_order(oid: str, b: Optional[PayBody] = None, background_tasks: BackgroundTasks = None):
     method = (b.method if b else "qris") or "qris"
     voucher_id = b.voucher_id if b else None
     promo_code = (b.promo_code or "").strip() if b else ""
@@ -1711,6 +1868,10 @@ async def pay_order(oid: str, b: Optional[PayBody] = None):
                 "insert into transactions(order_id,outlet_id,amount,type,method) values($1,$2,$3,'income',$4)",
                 oid, row["outlet_id"], charged, method)
         row = await conn.fetchrow("select * from orders where id=$1", oid)
+        if background_tasks:
+            schedule_whatsapp(background_tasks, await safe_queue_whatsapp(conn, row, "receipt"))
+            if row["status"] == "received":
+                schedule_whatsapp(background_tasks, await safe_queue_whatsapp(conn, row, "status:received"))
         return (await enrich_orders(conn, [row]))[0]
 
 
@@ -1782,7 +1943,7 @@ async def get_payment_status(oid: str):
 
 
 @api.post("/midtrans/webhook")
-async def midtrans_webhook(request: Request):
+async def midtrans_webhook(request: Request, background_tasks: BackgroundTasks):
     """Verify Midtrans SHA-512 notification, then apply payment exactly once."""
     config = midtrans_config()
     try:
@@ -1799,6 +1960,7 @@ async def midtrans_webhook(request: Request):
 
     transaction_status = str(body.get("transaction_status") or "pending")
     fraud_status = str(body.get("fraud_status") or "")
+    notification_order = None
     async with pool.acquire() as conn:
         async with conn.transaction():
             row = await conn.fetchrow("select * from orders where midtrans_order_id=$1 for update", provider_order_id)
@@ -1823,18 +1985,85 @@ async def midtrans_webhook(request: Request):
                     exists = await conn.fetchval("select 1 from transactions where order_id=$1 and type='income' limit 1", row["id"])
                     if not exists:
                         await conn.execute("insert into transactions(order_id,outlet_id,amount,type,method) values($1,$2,$3,'income',$4)", row["id"], row["outlet_id"], expected_amount, body.get("payment_type") or "midtrans")
-                await conn.execute(
+                row = await conn.fetchrow(
                     """update orders set payment_status='paid', payment_method=$1, paid_amount=$2,
                        status=case when status='quoted' then 'received' else status end,
-                       midtrans_transaction_id=$3, midtrans_transaction_status=$4, midtrans_paid_at=coalesce(midtrans_paid_at,now()), updated_at=now() where id=$5""",
+                       midtrans_transaction_id=$3, midtrans_transaction_status=$4, midtrans_paid_at=coalesce(midtrans_paid_at,now()), updated_at=now() where id=$5 returning *""",
                     body.get("payment_type") or "midtrans", expected_amount, body.get("transaction_id"), transaction_status, row["id"])
+                notification_order = row
             else:
                 state = transaction_status if transaction_status in MIDTRANS_FINAL_FAILURE else "pending"
                 await conn.execute(
                     """update orders set payment_status=$1, midtrans_transaction_id=coalesce($2,midtrans_transaction_id),
                        midtrans_transaction_status=$3, updated_at=now() where id=$4 and payment_status<>'paid'""",
                     "unpaid" if state == "pending" else state, body.get("transaction_id"), state, row["id"])
+        if notification_order:
+            for event_key in ["receipt", f"status:{notification_order['status']}"]:
+                schedule_whatsapp(background_tasks, await safe_queue_whatsapp(conn, notification_order, event_key))
         return {"ok": True}
+
+
+@api.get("/whatsapp/webhook", include_in_schema=False)
+async def verify_whatsapp_webhook(request: Request):
+    mode = request.query_params.get("hub.mode")
+    token = request.query_params.get("hub.verify_token", "")
+    challenge = request.query_params.get("hub.challenge", "")
+    request.scope["query_string"] = b"hub.mode=subscribe&hub.verify_token=%5BREDACTED%5D&hub.challenge=%5BREDACTED%5D"
+    config = whatsapp_config()
+    if not config:
+        raise HTTPException(503, "WhatsApp belum dikonfigurasi")
+    if mode == "subscribe" and hmac.compare_digest(token, config["META_VERIFY_TOKEN"]):
+        return PlainTextResponse(challenge)
+    raise HTTPException(403, "Verifikasi webhook WhatsApp gagal")
+
+
+@api.post("/whatsapp/webhook", include_in_schema=False)
+async def receive_whatsapp_webhook(request: Request):
+    config = whatsapp_config()
+    if not config:
+        raise HTTPException(503, "WhatsApp belum dikonfigurasi")
+    raw = await request.body()
+    signature = request.headers.get("x-hub-signature-256", "")
+    expected = "sha256=" + hmac.new(config["META_APP_SECRET"].encode("utf-8"), raw, hashlib.sha256).hexdigest()
+    if not signature or not hmac.compare_digest(signature, expected):
+        raise HTTPException(403, "Signature WhatsApp tidak valid")
+    try:
+        body = json.loads(raw)
+    except json.JSONDecodeError:
+        raise HTTPException(400, "Webhook WhatsApp tidak valid")
+    if not isinstance(body, dict) or body.get("object") != "whatsapp_business_account":
+        raise HTTPException(400, "Struktur webhook WhatsApp tidak valid")
+    entries = body.get("entry", [])
+    if not isinstance(entries, list):
+        raise HTTPException(400, "Entry webhook WhatsApp tidak valid")
+    async with pool.acquire() as conn:
+        for entry in entries:
+            if not isinstance(entry, dict):
+                raise HTTPException(400, "Perubahan webhook WhatsApp tidak valid")
+            changes = entry.get("changes")
+            if not isinstance(changes, list):
+                raise HTTPException(400, "Perubahan webhook WhatsApp tidak valid")
+            for change in changes:
+                if not isinstance(change, dict):
+                    raise HTTPException(400, "Perubahan webhook WhatsApp tidak valid")
+                value = change.get("value")
+                if not isinstance(value, dict):
+                    raise HTTPException(400, "Nilai webhook WhatsApp tidak valid")
+                statuses = value.get("statuses", [])
+                if not isinstance(statuses, list):
+                    raise HTTPException(400, "Status webhook WhatsApp tidak valid")
+                for status in statuses:
+                    if not isinstance(status, dict):
+                        raise HTTPException(400, "Data status WhatsApp tidak valid")
+                    meta_id = status.get("id")
+                    state = status.get("status")
+                    if not isinstance(meta_id, str) or not meta_id or not isinstance(state, str) or not state:
+                        raise HTTPException(400, "Data status WhatsApp tidak valid")
+                    current = await conn.fetchval("select status from whatsapp_messages where meta_message_id=$1", meta_id)
+                    rank = {"queued": 0, "sending": 1, "sent": 2, "failed": 2, "delivered": 3, "read": 4}
+                    if current is None or rank.get(state, 0) >= rank.get(current, 0):
+                        await conn.execute("update whatsapp_messages set status=$1,lease_until=null,updated_at=now() where meta_message_id=$2", state, meta_id)
+    return {"ok": True}
 
 
 @api.post("/orders/{oid}/cancel")

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="3" skipped="0" tests="3" time="3.800" timestamp="2026-11-01T16:55:41.334398+00:00" hostname="agent-env-37729b80-5047-4e01-ab90-b48ccd12590d"><testcase classname="tests.test_whatsapp_risks" name="test_signed_nonobject_payload_rejected_without_500" time="2.976"><failure message="AssertionError: Signed JSON array must be rejected as bad input, not server error&#10;assert 500 == 400&#10; +  where 500 = &lt;Response [500]&gt;.status_code">tests/test_whatsapp_risks.py:15: in test_signed_nonobject_payload_rejected_without_500
+    assert response.status_code == 400, 'Signed JSON array must be rejected as bad input, not server error'
+E   AssertionError: Signed JSON array must be rejected as bad input, not server error
+E   assert 500 == 400
+E    +  where 500 = &lt;Response [500]&gt;.status_code</failure></testcase><testcase classname="tests.test_whatsapp_risks" name="test_verification_token_is_not_present_in_access_logs" time="0.001"><failure message="AssertionError: META_VERIFY_TOKEN exposed in backend access log (value suppressed)&#10;assert not ['backend.out.log']">tests/test_whatsapp_risks.py:26: in test_verification_token_is_not_present_in_access_logs
+    assert not matched, 'META_VERIFY_TOKEN exposed in backend access log (value suppressed)'
+E   AssertionError: META_VERIFY_TOKEN exposed in backend access log (value suppressed)
+E   assert not ['backend.out.log']</failure></testcase><testcase classname="tests.test_whatsapp_risks" name="test_concurrent_delivery_claim_is_idempotent" time="0.003"><failure message="AssertionError: Two concurrent workers send same queue record twice: missing atomic claim&#10;assert 2 == 1&#10; +  where 2 = len([&lt;Request('POST', 'https://graph.facebook.com/v26.0/[REDACTED]/messages')&gt;, &lt;Request('POST', 'https://graph.facebook.com/v26.0/[REDACTED]/messages')&gt;])">tests/test_whatsapp_risks.py:58: in test_concurrent_delivery_claim_is_idempotent
+    asyncio.run(run())
+/usr/local/lib/python3.11/asyncio/runners.py:190: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/runners.py:118: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.11/asyncio/base_events.py:654: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+tests/test_whatsapp_risks.py:57: in run
+    assert len(sent) == 1, 'Two concurrent workers send same queue record twice: missing atomic claim'
+E   AssertionError: Two concurrent workers send same queue record twice: missing atomic claim
+E   assert 2 == 1
+E    +  where 2 = len([&lt;Request('POST', 'https://graph.facebook.com/v26.0/[REDACTED]/messages')&gt;, &lt;Request('POST', 'https://graph.facebook.com/v26.0/[REDACTED]/messages')&gt;])</failure></testcase></testsuite></testsuites>

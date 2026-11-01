@@ -471,10 +471,24 @@
 ##         -working: true
 ##         -agent: "main"
 ##         -comment: "Atas konfirmasi pengguna, semua outlet, layanan, promo, pelanggan demo, pegawai demo, order, pembayaran, laporan, foto referensi, kasbon, top-up, review, voucher, dan data operasional dihapus secara atomik. Tersisa akun Owner owner/owner123, Pegawai pegawai/pegawai123, Pelanggan pelanggan/pelanggan123. Startup backend diuji tidak menambah seed demo lagi."
+##   - task: "WhatsApp Cloud API status pesanan dan struk"
+##     implemented: true
+##     working: "NA"
+##     file: "backend/server.py"
+##     stuck_count: 0
+##     priority: "high"
+##     needs_retesting: true
+##     status_history:
+##         -working: true
+##         -agent: "main"
+##         -comment: "Meta Cloud API read-only dan webhook HMAC SHA-256 tervalidasi. Pengiriman memakai template backend-only, nomor Indonesia 62, antrean event idempoten, atomic claim/lease, retry backoff, dan recovery worker. Tidak ada WhatsApp nyata dikirim selama uji." 
+##         -working: true
+##         -agent: "testing"
+##         -comment: "Iterasi 34 membuktikan claim konkurensi, recovery, retry, isolasi settlement, nomor Indonesia, dan redaksi token. Ditemukan callback nested malformed serta progres delivered→read; sudah diperbaiki dan self-test PASS." 
 
 ## test_plan:
 ##   current_focus:
-##     - "Menunggu kredensial Meta Cloud API untuk WhatsApp status pesanan dan struk"
+##     - "Rotasi META_VERIFY_TOKEN dan persetujuan template Meta WhatsApp"
 ##   test_all: true
 ##   test_priority: "high_first"
 
@@ -545,3 +559,9 @@
 ##     -message: "ITERATION 32 FIX: hari-ini dan manage/topup sekarang route staf Owner/Pegawai; screenshot kedua flow PASS. Upgrade SDK 58 resmi diverifikasi oleh Expo Doctor 20/20 dan manifest/bundle Android SDK 58."
 ##     -agent: "main"
 ##     -message: "ITERATION 33: Reset seluruh operasional dikonfirmasi pengguna dan selesai. Seluruh tabel operasi berjumlah 0; hanya Owner, Pegawai, Pelanggan tersisa dengan kredensial standar. WhatsApp Cloud API dirancang untuk status pesanan + struk, tetapi Secret Meta belum diisi sehingga belum diaktifkan."
+##     -agent: "main"
+##     -message: "ITERATION 34: WhatsApp Cloud API diimplementasikan dengan antrean idempoten, signature webhook, retry/recovery, dan integrasi timbang/tahap/pembayaran. Meta API/token diuji read-only; tidak ada pesan nyata. Perlu user merotasi META_VERIFY_TOKEN yang pernah muncul di log lama dan membuat template jadiwangi_status_pesanan + jadiwangi_struk_pembayaran (id) sebelum pengiriman real." 
+##     -agent: "testing"
+##     -message: "WHATSAPP BACKEND REVIEW (report iteration_33.json): 16 core pytest PASS; 3 risk checks FAIL. Verification token appears in access logs (value suppressed); signed array callback returns 500; simultaneous delivery sends same ID twice using MOCKED transport. Real PostgreSQL queue uniqueness, template payloads, weigh/advance/pay/settlement hooks and settlement idempotence PASS with rollback and MOCKED scheduling. No actual WhatsApp sent. Syntax PASS; Ruff 93 findings. Queue recovery remains review-only concern. All temporary operational data rolled back and zero counts verified."
+##     -agent: "testing"
+##     -message: "WHATSAPP SECURITY RETEST (iteration_34.json): 12/17 PASS; 5 failures reproduced once each. PASS: configured challenge/token scrub, signed array 400, signature enforcement, empty payload, Indonesia-only phones, real SQL atomic concurrent claim (one MOCKED send), actual recovery scan/scheduling, retry backoff, and committed Midtrans settlement despite queue SQL failures. Remaining callback defects: entry missing changes=500, id array=500, non-object change/value accepted=200, delivered-to-read ignored. Syntax PASS; Ruff 97 findings. All private TEST schemas dropped; public operational counts remain zero. No real Meta outbound calls, no auth/UI tests, and no production-code edits. Verification-token rotation remains pending user action; values never printed."

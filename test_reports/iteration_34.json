@@ -1,0 +1,52 @@
+{
+  "summary": "Backend-only security retest: 12/17 cases passed; all 5 failures reproduced on one retry. Public challenge, wrong-token rejection, new-token access-log scrub, signed array rejection, empty payload, bad signature, Indonesian phone policy, real PostgreSQL concurrent atomic claim, recovery selection/scheduling, MOCKED retry backoff and settlement persistence despite SQL queue failure passed. No real Meta outbound calls. Syntax passed; Ruff failed with 97 findings.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/whatsapp/webhook", "issue": "Signed entry:[{}] returns 500 rather than 400. Log confirms KeyError 'changes' at server.py:2034: validation defaults missing changes to [] but iteration indexes entry['changes'].", "priority": "HIGH"},
+      {"endpoint": "POST /api/whatsapp/webhook", "issue": "Signed status.id array returns 500 rather than 400. Log confirms asyncpg DataError at server.py:2045 (expected str, got list). id/status field types are not validated before DB access.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/whatsapp/webhook", "issue": "Signed changes:[7] and value:[] both return 200 instead of rejecting malformed nested structures with 400; conditional fallbacks silently discard them."},
+      {"endpoint": "POST /api/whatsapp/webhook", "issue": "Delivered-to-read callback returns 200 but leaves DB status delivered. Guard at line 2046 treats delivered and read as equally terminal, preventing legitimate forward progression."},
+      {"endpoint": "backend/server.py lint", "issue": "Configured Ruff check exits 1 with 97 findings (93 previously); syntax compilation succeeds."},
+      {"endpoint": "GET /api/whatsapp/webhook", "issue": "Code-review-only conditional gap: query scrubbing occurs after whatsapp_config() check. If configuration becomes incomplete, early 503 can again log the supplied verification query. Current configured 200/403 access-log scrub passed."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": [], "react_native_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_whatsapp_security_retest.py",
+    "/app/tests/whatsapp_security_diagnostics.py",
+    "/app/test_reports/pytest/whatsapp_security_retest.xml",
+    "/app/test_reports/pytest/whatsapp_security_failures_retry.xml",
+    "/app/test_reports/whatsapp_security_diagnostics.json"
+  ],
+  "action_items": [
+    "Validate all callback entry/change/value/status structures and string id/status fields before database operations; malformed signed callbacks must return 400, never 500.",
+    "Allow monotonic sent -> delivered -> read progression while rejecting regression; retest delivered-to-read persistence.",
+    "Move verification-query scrubbing before every early exit, including missing configuration; consider a central log redaction mechanism.",
+    "User must still rotate the previously exposed META_VERIFY_TOKEN and securely address historical logs. Current scrub test checks newly appended logs only; token rotation was not performed.",
+    "Resolve applicable Ruff findings and rerun the targeted suite with Meta transport MOCKED only. Actual template approval, opt-in and provider delivery remain unverified."
+  ],
+  "critical_code_review_comments": [
+    "server.py:2032-2045 validates container types only partially; missing changes raises KeyError, non-dict change/value is silently accepted, and truthy non-string status fields reach asyncpg.",
+    "server.py:2046 blocks delivered -> read as well as regression. Implement ordered status transitions, not a terminal delivered guard.",
+    "server.py:1999-2005 only scrubs queries when all Meta configuration values exist; missing-config branch bypasses redaction (review-only).",
+    "server.py remains 2853 lines, above the 700-line guideline; isolate provider/webhook/queue responsibilities.",
+    "Recovery worker creates untracked delivery tasks. Malformed successful provider JSON can escape the HTTPError catch; resulting task exceptions and lease-based replays are review-only resilience risks. No live provider responses were exercised."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_whatsapp_security_retest.py",
+    "/app/tests/whatsapp_security_diagnostics.py",
+    "/app/test_reports/iteration_34.json",
+    "/app/test_reports/whatsapp_security_diagnostics.json",
+    "/app/test_reports/pytest/whatsapp_security_retest.xml",
+    "/app/test_reports/pytest/whatsapp_security_failures_retry.xml",
+    "/app/test_result.md"
+  ],
+  "success_rate": {"backend": "70.6% (12/17 unique cases); 5/5 failures reproduced; syntax PASS; Ruff FAIL", "frontend": "N/A: backend-only request"},
+  "seed_data_creation": "No seed/production data modified. Queue/settlement/callback fixtures used unique private PostgreSQL schemas invisible to the production worker; all schemas dropped in finally and cleanup verified. TEST payload recipient was TEST_no_recipient, never a real number. Final public orders/messages/transactions/outlets/services counts all 0; TEST_security orders/messages and private schemas remaining 0.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "No production-code changes and no auth/frontend tests. Public webhook uses URL from existing EXPO_PUBLIC_BACKEND_URL because EXPO_BACKEND_URL is absent. Meta credentials only consumed at runtime for signed callbacks/challenge, never displayed. All delivery HTTP used httpx.MockTransport with fake token and phone ID. Concurrency test uses actual atomic SQL on two pooled connections in isolated schema and observed exactly one send. Recovery calls actual scanning loop with delivery MOCKED and cancels after one cycle; process restart not tested. Retry test validates three 503 attempts, queued future next_attempt_at and immediate resend refusal. Midtrans fault test injects actual undefined-table SQL exception after settlement commit, observes 200 twice and exactly one persisted income row via separate acquisition. Previous test_whatsapp_risks.py fake read barrier no longer models atomic UPDATE; do not use its concurrency assertion as current regression. Previous cloud retry assertion expects failed after 503, now intentionally queued with backoff; superseded by this suite. No flaky failures observed; each failure reproduced twice.",
+  "rca_of_issue": "Missing-changes: default-valued list validation disagrees with subsequent direct indexing. id-array: field-level types absent, asyncpg receives a list. change-number/value-array: fallback {} and [] hide malformed data. Delivered-to-read: blanket terminal-state guard suppresses legitimate read update. Lint: mostly legacy UP045/UP006 typing findings plus new broad catches; diagnostics includes code counts. Historical verification token exposure remains an outstanding rotation/security housekeeping action, not a current configured log-scrub failure."
+}
