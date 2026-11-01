@@ -449,10 +449,21 @@
 ##         -working: true
 ##         -agent: "main"
 ##         -comment: "Perbaikan: order-baru menjadi route staf untuk Owner/Pegawai, pelanggan tetap ditolak. Screenshot Owner membuka modal Buat Order PASS. Root menahan Stack hingga hydration selesai; logout menghapus query cache + sesi/version storage."
+##   - task: "Kompatibilitas Expo Go Android SDK 58"
+##     implemented: true
+##     working: true
+##     file: "frontend/package.json, frontend/yarn.lock, frontend/app.json, frontend/.env"
+##     stuck_count: 0
+##     priority: "critical"
+##     needs_retesting: false
+##     status_history:
+##         -working: true
+##         -agent: "main"
+##         -comment: "Proyek dinaikkan resmi ke Expo SDK 58 memakai expo install --fix. Expo Doctor 20/20 PASS; manifest Android publik mengembalikan exposdk:58.0.0/Jadiwangi App; bundle Android 10.8MB HTTP 200. Pengguna mengonfirmasi QR sekarang dapat dibuka di Android. METRO_MAX_WORKERS=1 menjaga Metro SDK 58 stabil pada host ARM64."
 
 ## test_plan:
 ##   current_focus:
-##     - "Konfirmasi Android Expo Go membuka Login dengan tunnel Jadiwangi baru"
+##     - "Verifikasi pengguna pada perangkat native untuk hasil capture kamera fisik"
 ##   test_all: true
 ##   test_priority: "high_first"
 
@@ -517,3 +528,7 @@
 ##     -message: "ITERATION 31: Root AuthGate menguji fresh deep link, role login/logout, dan mismatch route. 8/9 PASS; owner FAB Buat Order ditemukan terblokir karena order-baru salah dianggap pegawai-only."
 ##     -agent: "main"
 ##     -message: "ITERATION 31 FIX: order-baru kini route bersama Owner/Pegawai; screenshot menunjukkan Owner dapat membuka modal Buat Order. Android fisik masih perlu menguji exp://wangi-dashboard.ngrok.io agar bundel baru termuat."
+##     -agent: "testing"
+##     -message: "ITERATION 32: SDK 58, manifest/bundle Android, hydration, login/logout tiga role, deep link, dan Owner Buat Order PASS. Ditemukan dua route staf terblokir: Pegawai→manage/topup dan Owner→hari-ini."
+##     -agent: "main"
+##     -message: "ITERATION 32 FIX: hari-ini dan manage/topup sekarang route staf Owner/Pegawai; screenshot kedua flow PASS. Upgrade SDK 58 resmi diverifikasi oleh Expo Doctor 20/20 dan manifest/bundle Android SDK 58."

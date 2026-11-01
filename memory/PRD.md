@@ -238,6 +238,13 @@ Aplikasi POS untuk Jadiwangi Laundry ("Jadiwangi App") dengan 3 peran: Owner (ak
 - [x] Retest Iterasi 31: fresh direct route, tiga role login/logout, serta role mismatch PASS. Regresi FAB Owner Buat Order terdeteksi dan diperbaiki; screenshot modal Buat Order PASS.
 - [ ] Konfirmasi akhir perangkat Android melalui tunnel Expo Jadiwangi (`exp://wangi-dashboard.ngrok.io`).
 
+## Update (2026-10, iterasi 32) — Expo Go Android SDK 58
+- [x] Proyek dinaikkan dari Expo SDK 57 ke **SDK 58** melalui `expo install --fix`, menyelaraskan aplikasi dengan Expo Go Android SDK 58.
+- [x] Expo Doctor 20/20 PASS. Manifest Android publik memverifikasi `exposdk:58.0.0` dan nama **Jadiwangi App**; bundle Android development berhasil dihasilkan melalui QR preview.
+- [x] Pada host ARM64, `METRO_MAX_WORKERS=1` diterapkan agar Metro SDK 58 tidak gagal membuat Android bundle. Layanan Expo kembali dikelola supervisor dan bundle Android tervalidasi HTTP 200.
+- [x] QR Expo Go Android telah dikonfirmasi pengguna dapat dibuka.
+- [x] Route staf diselaraskan dengan dashboard: Owner/Pegawai dapat membuka **Buat Order**, **Transaksi Hari Ini**, dan **Konfirmasi Top-up**; pelanggan tetap tidak dapat masuk ke route staf/owner.
+
 ## Backlog (prioritized)
 - P1: Filter tanggal pada Laporan (rentang custom), export/print laporan.
 - P1: Saldo deposit pelanggan (pakai untuk bayar).

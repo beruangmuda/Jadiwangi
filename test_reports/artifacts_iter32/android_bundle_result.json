@@ -1,0 +1,7 @@
+{
+  "url": "https://wangi-dashboard.preview.emergentagent.com/node_modules/expo-router/entry.bundle?platform=android&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.bytecode=1&transform.routerRoot=app&unstable_transformProfile=hermes-stable",
+  "status": 200,
+  "bytes": 10803641,
+  "content_type": "application/javascript; charset=UTF-8",
+  "prefix": "var __BUNDLE_START_TIME__=globalThis.nativePerformanceNow?nativePerformanceNow():Date.now(),__DEV__=true,process=globalThis.process||{},__METRO_GLOBAL_PREFIX__='',__requireCycleIgnorePatterns=[/(^|\\/|"
+}

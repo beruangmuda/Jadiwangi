@@ -1,3 +1,4 @@
+/* eslint-disable import/namespace */
 import { useEffect } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Stack, useRouter, useSegments } from "expo-router";
@@ -6,6 +7,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { useFonts } from "expo-font";
+// SDK 58 uses an export map that the current ESLint resolver cannot inspect; Metro resolves this module correctly.
 import * as SplashScreen from "expo-splash-screen";
 
 import { ErrorBoundary } from "@/src/components/error-boundary";
@@ -59,10 +61,10 @@ export default function RootLayout() {
 }
 
 const roleHome: Record<Role, string> = { owner: "/(owner)", pegawai: "/(employee)", pelanggan: "/(customer)" };
-const employeeRoutes = new Set(["(employee)", "hari-ini", "siap-diambil", "timbang", "proses"]);
-const ownerRoutes = new Set(["(owner)", "manage", "topup"]);
-const customerRoutes = new Set(["(customer)"]);
-const staffRoutes = new Set(["order-baru"]);
+const employeeRoutes = new Set(["(employee)", "siap-diambil", "timbang", "proses"]);
+const ownerRoutes = new Set(["(owner)", "manage"]);
+const customerRoutes = new Set(["(customer)", "topup"]);
+const staffRoutes = new Set(["order-baru", "hari-ini"]);
 
 function AuthGate({ children, fontsLoaded }: { children: React.ReactNode; fontsLoaded: boolean }) {
   const { session, loading } = useAuth();
@@ -70,8 +72,11 @@ function AuthGate({ children, fontsLoaded }: { children: React.ReactNode; fontsL
   const segments = useSegments();
   const { colors } = useTheme();
   const firstRoute = segments[0] || "index";
+  const secondRoute = segments[1] || "";
   const isLogin = firstRoute === "login";
-  const roleMismatch = !!session && ((employeeRoutes.has(firstRoute) && session.role !== "pegawai") || (ownerRoutes.has(firstRoute) && session.role !== "owner") || (customerRoutes.has(firstRoute) && session.role !== "pelanggan") || (staffRoutes.has(firstRoute) && !["owner", "pegawai"].includes(session.role)));
+  const staffManageTopup = firstRoute === "manage" && secondRoute === "topup";
+  const ownerOnlyRoute = ownerRoutes.has(firstRoute) && !staffManageTopup;
+  const roleMismatch = !!session && ((employeeRoutes.has(firstRoute) && session.role !== "pegawai") || (ownerOnlyRoute && session.role !== "owner") || (customerRoutes.has(firstRoute) && session.role !== "pelanggan") || ((staffRoutes.has(firstRoute) || staffManageTopup) && !["owner", "pegawai"].includes(session.role)));
   const mustRedirectToLogin = !loading && !session && !isLogin;
   const mustRedirectToRoleHome = !loading && !!session && (isLogin || firstRoute === "index" || roleMismatch);
 
