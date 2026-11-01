@@ -245,6 +245,11 @@ Aplikasi POS untuk Jadiwangi Laundry ("Jadiwangi App") dengan 3 peran: Owner (ak
 - [x] QR Expo Go Android telah dikonfirmasi pengguna dapat dibuka.
 - [x] Route staf diselaraskan dengan dashboard: Owner/Pegawai dapat membuka **Buat Order**, **Transaksi Hari Ini**, dan **Konfirmasi Top-up**; pelanggan tetap tidak dapat masuk ke route staf/owner.
 
+## Update (2026-11, iterasi 33) — Reset Awal & WhatsApp Tertunda
+- [x] Atas persetujuan eksplisit Owner, seluruh data operasional dihapus: outlet, layanan, promo, pelanggan demo, pegawai demo, order, item, transaksi, pengeluaran, laporan, kehadiran, kasbon, top-up, review, voucher, dan work log.
+- [x] Hanya tiga akun tersisa: Owner (`owner` / `owner123`), Pegawai (`pegawai` / `pegawai123`), dan Pelanggan (`pelanggan` / `pelanggan123`). Tidak ada data operasional yang tersisa setelah backend restart; seed demo terkunci.
+- [ ] WhatsApp Business Cloud API untuk notifikasi status pesanan dan struk pembayaran: menunggu `META_PHONE_NUMBER_ID`, `META_ACCESS_TOKEN`, `META_APP_SECRET`, serta `META_VERIFY_TOKEN` dimasukkan melalui Secrets.
+
 ## Backlog (prioritized)
 - P1: Filter tanggal pada Laporan (rentang custom), export/print laporan.
 - P1: Saldo deposit pelanggan (pakai untuk bayar).

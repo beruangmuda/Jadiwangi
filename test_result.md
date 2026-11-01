@@ -460,10 +460,21 @@
 ##         -working: true
 ##         -agent: "main"
 ##         -comment: "Proyek dinaikkan resmi ke Expo SDK 58 memakai expo install --fix. Expo Doctor 20/20 PASS; manifest Android publik mengembalikan exposdk:58.0.0/Jadiwangi App; bundle Android 10.8MB HTTP 200. Pengguna mengonfirmasi QR sekarang dapat dibuka di Android. METRO_MAX_WORKERS=1 menjaga Metro SDK 58 stabil pada host ARM64."
+##   - task: "Reset seluruh data operasional"
+##     implemented: true
+##     working: true
+##     file: "Supabase PostgreSQL"
+##     stuck_count: 0
+##     priority: "high"
+##     needs_retesting: false
+##     status_history:
+##         -working: true
+##         -agent: "main"
+##         -comment: "Atas konfirmasi pengguna, semua outlet, layanan, promo, pelanggan demo, pegawai demo, order, pembayaran, laporan, foto referensi, kasbon, top-up, review, voucher, dan data operasional dihapus secara atomik. Tersisa akun Owner owner/owner123, Pegawai pegawai/pegawai123, Pelanggan pelanggan/pelanggan123. Startup backend diuji tidak menambah seed demo lagi."
 
 ## test_plan:
 ##   current_focus:
-##     - "Verifikasi pengguna pada perangkat native untuk hasil capture kamera fisik"
+##     - "Menunggu kredensial Meta Cloud API untuk WhatsApp status pesanan dan struk"
 ##   test_all: true
 ##   test_priority: "high_first"
 
@@ -532,3 +543,5 @@
 ##     -message: "ITERATION 32: SDK 58, manifest/bundle Android, hydration, login/logout tiga role, deep link, dan Owner Buat Order PASS. Ditemukan dua route staf terblokir: Pegawai→manage/topup dan Owner→hari-ini."
 ##     -agent: "main"
 ##     -message: "ITERATION 32 FIX: hari-ini dan manage/topup sekarang route staf Owner/Pegawai; screenshot kedua flow PASS. Upgrade SDK 58 resmi diverifikasi oleh Expo Doctor 20/20 dan manifest/bundle Android SDK 58."
+##     -agent: "main"
+##     -message: "ITERATION 33: Reset seluruh operasional dikonfirmasi pengguna dan selesai. Seluruh tabel operasi berjumlah 0; hanya Owner, Pegawai, Pelanggan tersisa dengan kredensial standar. WhatsApp Cloud API dirancang untuk status pesanan + struk, tetapi Secret Meta belum diisi sehingga belum diaktifkan."
