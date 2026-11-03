@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import Constants from "expo-constants";
 import { storage } from "@/src/utils/storage";
-import { api } from "@/src/api";
+import { api, setApiSessionToken } from "@/src/api";
 import { queryClient } from "@/src/query-client";
 
 export type Role = "owner" | "pegawai" | "pelanggan";
@@ -21,6 +21,7 @@ export type Session = {
   name?: string;
   employee?: any;
   customer?: any;
+  session_token?: string;
   outlets?: Outlet[];
   currentOutletId: string | null; // null = Semua Outlet (owner)
 };
@@ -58,13 +59,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       const saved = await storage.getItem<Session | null>(SESSION_KEY, null);
-      if (saved) setSession(saved);
+      if (saved?.session_token) { setSession(saved); setApiSessionToken(saved.session_token); }
+      else if (saved) { await storage.removeItem(SESSION_KEY); }
       setLoading(false);
     })();
   }, []);
 
   const persist = (s: Session | null) => {
     setSession(s);
+    setApiSessionToken(s?.session_token);
     const write = s
       ? Promise.all([storage.setItem(SESSION_KEY, s as any), storage.setItem(VERSION_KEY, APP_VERSION as any)])
       : storage.removeItem(SESSION_KEY);
@@ -73,11 +76,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const sessionFromRes = (res: any): Session => {
     if (res.role === "owner") {
-      return { role: "owner", name: res.name, outlets: res.outlets, currentOutletId: null };
+      return { role: "owner", name: res.name, outlets: res.outlets, currentOutletId: null, session_token: res.session_token };
     } else if (res.role === "pegawai") {
-      return { role: "pegawai", name: res.employee?.name, employee: res.employee, outlets: res.outlets, currentOutletId: res.employee?.outlet_id ?? null };
+      return { role: "pegawai", name: res.employee?.name, employee: res.employee, outlets: res.outlets, currentOutletId: res.employee?.outlet_id ?? null, session_token: res.session_token };
     }
-    return { role: "pelanggan", name: res.customer?.name, customer: res.customer, currentOutletId: res.customer?.outlet_id ?? null };
+    return { role: "pelanggan", name: res.customer?.name, customer: res.customer, currentOutletId: res.customer?.outlet_id ?? null, session_token: res.session_token };
   };
 
   const login: AuthCtx["login"] = async (username, password) => {
@@ -97,6 +100,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
+    await api.post("/auth/logout").catch(() => {});
+    setApiSessionToken(null);
     setSession(null);
     queryClient.clear();
     await Promise.all([storage.removeItem(SESSION_KEY), storage.removeItem(VERSION_KEY)]);

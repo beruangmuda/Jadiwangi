@@ -1,0 +1,32 @@
+{
+  "employee_id": "9e8d3f20-f2f9-4cbd-a5db-6b1a112c9407",
+  "attendance_ids": [],
+  "counts": {
+    "outlets": 0,
+    "services": 0,
+    "orders": 0,
+    "order_items": 0,
+    "transactions": 0,
+    "attendance": 0,
+    "daily_closings": 0,
+    "whatsapp_messages": 0,
+    "auth_sessions": 0,
+    "expenses": 0,
+    "adjustments": 0,
+    "kasbon": 0,
+    "work_logs": 0,
+    "topups": 0,
+    "reviews": 0,
+    "vouchers": 0,
+    "promos": 0,
+    "payroll_manual": 0
+  },
+  "deleted_attendance_ids": [
+    "c80107c2-1a98-4da5-84da-8519339d5466"
+  ],
+  "accounts": {
+    "employees": 1,
+    "customers": 1
+  },
+  "pii_fixture_found_in_logs": false
+}

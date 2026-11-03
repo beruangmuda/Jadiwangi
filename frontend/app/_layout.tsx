@@ -4,6 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Stack, useRouter, useSegments } from "expo-router";
 import { ActivityIndicator, LogBox, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { PortalProvider } from "@gorhom/portal";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { useFonts } from "expo-font";
@@ -42,19 +43,21 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <ErrorBoundary>
-          <QueryClientProvider client={queryClient}>
-            <KeyboardProvider>
-              <AuthProvider>
-                <AuthGate fontsLoaded={loaded}>
-                  <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "#FAFAFF" } }}>
-                    <Stack.Screen name="order-baru" options={{ presentation: "modal" }} />
-                  </Stack>
-                </AuthGate>
-              </AuthProvider>
-            </KeyboardProvider>
-          </QueryClientProvider>
-        </ErrorBoundary>
+        <PortalProvider>
+          <ErrorBoundary>
+            <QueryClientProvider client={queryClient}>
+              <KeyboardProvider>
+                <AuthProvider>
+                  <AuthGate fontsLoaded={loaded}>
+                    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "#FAFAFF" } }}>
+                      <Stack.Screen name="order-baru" options={{ presentation: "modal" }} />
+                    </Stack>
+                  </AuthGate>
+                </AuthProvider>
+              </KeyboardProvider>
+            </QueryClientProvider>
+          </ErrorBoundary>
+        </PortalProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

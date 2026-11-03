@@ -6,6 +6,7 @@ import logging
 import hashlib
 import hmac
 import asyncio
+import secrets
 from pathlib import Path
 from datetime import datetime, timezone, timedelta, date
 from decimal import Decimal
@@ -75,6 +76,10 @@ create table if not exists employees (
   id uuid primary key default gen_random_uuid(), name text not null, role_type text not null default 'admin',
   pin text not null default '0000', outlet_id uuid references outlets(id), active boolean not null default true,
   permissions jsonb not null default '{}'::jsonb, created_at timestamptz not null default now());
+create table if not exists auth_sessions (
+  id uuid primary key default gen_random_uuid(), token_hash text not null unique, role text not null,
+  employee_id uuid references employees(id) on delete cascade, customer_id uuid references customers(id) on delete cascade,
+  expires_at timestamptz not null, created_at timestamptz not null default now());
 create table if not exists orders (
   id uuid primary key default gen_random_uuid(), code text not null, customer_id uuid references customers(id),
   outlet_id uuid references outlets(id), status text not null default 'received', total numeric(12,2) not null default 0,
@@ -97,6 +102,14 @@ create table if not exists whatsapp_messages (
   payload jsonb not null default '{}'::jsonb, meta_message_id text, status text not null default 'queued',
   error_text text default '', created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
   unique(order_id,event_key));
+create table if not exists daily_closings (
+  id uuid primary key default gen_random_uuid(), outlet_id uuid not null references outlets(id),
+  business_date date not null, posted_by uuid not null references employees(id), posted_by_name text not null,
+  payload jsonb not null default '{}'::jsonb, payload_sha256 text not null default '',
+  order_count int not null default 0, customer_count int not null default 0, total_weight_kg numeric(12,2) not null default 0,
+  total_amount numeric(14,2) not null default 0, dashboard_status text not null default 'pending_backroom',
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
+  unique(outlet_id,business_date));
 create table if not exists expenses (
   id uuid primary key default gen_random_uuid(), outlet_id uuid references outlets(id),
   category text not null default 'Operasional', amount numeric(12,2) not null default 0, note text default '',
@@ -392,6 +405,7 @@ alter table whatsapp_messages add column if not exists attempt_count int not nul
 alter table whatsapp_messages add column if not exists next_attempt_at timestamptz not null default now();
 alter table whatsapp_messages add column if not exists lease_until timestamptz;
 create index if not exists whatsapp_messages_recovery_idx on whatsapp_messages(status,next_attempt_at);
+create index if not exists daily_closings_outlet_day_idx on daily_closings(outlet_id,business_date desc);
 update orders set express=true where express=false and exists (
   select 1 from order_items oi where oi.order_id=orders.id and oi.service_name ilike '%(Express)%'
 );
@@ -1150,6 +1164,42 @@ class AdjustmentBody(BaseModel):
     reason: str = ""
 
 
+class DailyClosingBody(BaseModel):
+    pass
+
+
+def session_token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+async def issue_session(conn, role: str, employee_id: Optional[str] = None, customer_id: Optional[str] = None) -> str:
+    token = secrets.token_urlsafe(32)
+    await conn.execute("delete from auth_sessions where expires_at<now()")
+    await conn.execute(
+        """insert into auth_sessions(token_hash,role,employee_id,customer_id,expires_at)
+           values($1,$2,$3::uuid,$4::uuid,now()+interval '7 days')""",
+        session_token_hash(token), role, employee_id, customer_id)
+    return token
+
+
+def bearer_token(request: Request) -> str:
+    value = request.headers.get("authorization", "")
+    if not value.lower().startswith("bearer "):
+        raise HTTPException(401, "Sesi login diperlukan")
+    return value.split(" ", 1)[1].strip()
+
+
+async def require_employee_session(request: Request, conn):
+    token = bearer_token(request)
+    session = await conn.fetchrow(
+        """select s.*,e.* from auth_sessions s join employees e on e.id=s.employee_id
+           where s.token_hash=$1 and s.role='pegawai' and s.expires_at>now() and e.active=true""",
+        session_token_hash(token))
+    if not session:
+        raise HTTPException(401, "Sesi Pegawai tidak valid atau kedaluwarsa")
+    return session
+
+
 @api.post("/auth/login")
 async def login(body: LoginBody):
     uname = (body.username or "").strip().lower()
@@ -1160,7 +1210,8 @@ async def login(body: LoginBody):
         if owner_user and uname == owner_user.lower():
             if await run_in_threadpool(verify_password, body.password, owner_hash):
                 outlets = rows_to_list(await conn.fetch("select * from outlets order by created_at"))
-                return {"role": "owner", "name": "Owner", "outlets": outlets}
+                token = await issue_session(conn, "owner")
+                return {"role": "owner", "name": "Owner", "outlets": outlets, "session_token": token}
             raise HTTPException(401, "Username atau kata sandi salah")
 
         # pegawai
@@ -1171,12 +1222,14 @@ async def login(body: LoginBody):
                 "insert into attendance(employee_id,outlet_id,day) values($1,$2,(now() at time zone 'Asia/Jakarta')::date) on conflict (employee_id, day) do nothing",
                 emp["id"], emp["outlet_id"])
             outlets = rows_to_list(await conn.fetch("select * from outlets order by created_at"))
-            return {"role": "pegawai", "employee": row_to_dict(emp), "outlets": outlets}
+            token = await issue_session(conn, "pegawai", str(emp["id"]))
+            return {"role": "pegawai", "employee": row_to_dict(emp), "outlets": outlets, "session_token": token}
 
         # pelanggan (username = phone, case-insensitive)
         cust = await conn.fetchrow("select * from customers where lower(phone)=lower($1)", body.username.strip())
         if cust and await run_in_threadpool(verify_password, body.password, cust["password_hash"]):
-            return {"role": "pelanggan", "customer": row_to_dict(cust)}
+            token = await issue_session(conn, "pelanggan", customer_id=str(cust["id"]))
+            return {"role": "pelanggan", "customer": row_to_dict(cust), "session_token": token}
 
     raise HTTPException(401, "Username atau kata sandi salah")
 
@@ -1204,7 +1257,16 @@ async def register(body: RegisterBody):
         row = await conn.fetchrow(
             "insert into customers(name,phone,email,outlet_id,password_hash) values($1,$2,$3,$4,$5) returning *",
             body.name.strip(), phone, body.email, outlet, pw)
-        return {"role": "pelanggan", "customer": row_to_dict(row)}
+        token = await issue_session(conn, "pelanggan", customer_id=str(row["id"]))
+        return {"role": "pelanggan", "customer": row_to_dict(row), "session_token": token}
+
+
+@api.post("/auth/logout")
+async def logout_session(request: Request):
+    token = bearer_token(request)
+    async with pool.acquire() as conn:
+        await conn.execute("delete from auth_sessions where token_hash=$1", session_token_hash(token))
+    return {"ok": True}
 
 
 @api.patch("/customers/{cid}/outlet")
@@ -2151,6 +2213,73 @@ async def dashboard(outlet_id: Optional[str] = None):
             "complaints": rows_to_list(complaints),
             "pending_topups": int(pending_topups or 0),
         }
+
+
+async def build_daily_closing_payload(conn, outlet_id: str, business_date: date, employee) -> tuple[dict, dict]:
+    rows = await conn.fetch(
+        """select o.id,o.code,o.status,o.total,o.weight_kg,o.unit_qty,o.payment_status,o.payment_method,
+                  c.name as customer_name,c.phone as customer_phone,
+                  coalesce(jsonb_agg(jsonb_build_object('name',i.service_name,'unit',i.unit,'quantity',i.qty,'amount',i.subtotal)
+                    order by i.service_name) filter(where i.id is not null),'[]'::jsonb) as services
+           from orders o join customers c on c.id=o.customer_id left join order_items i on i.order_id=o.id
+           where o.outlet_id=$1 and o.status<>'cancelled' and (o.created_at at time zone 'Asia/Jakarta')::date=$2
+           group by o.id,c.id order by o.created_at asc""", outlet_id, business_date)
+    orders = []
+    for row in rows:
+        services = row["services"] if isinstance(row["services"], list) else json.loads(row["services"])
+        orders.append({"order_id": str(row["id"]), "code": row["code"],
+            "customer": {"name": row["customer_name"], "whatsapp_phone": normalize_whatsapp_phone(row["customer_phone"])},
+            "services": services, "weight_kg": float(row["weight_kg"] or 0), "unit_qty": int(row["unit_qty"] or 0),
+            "payment": {"method": row["payment_method"], "amount": float(row["total"]), "status": row["payment_status"]}, "status": row["status"]})
+    unique_customers = {order["customer"]["whatsapp_phone"] or order["customer"]["name"] for order in orders}
+    totals = {"order_count": len(orders), "customer_count": len(unique_customers),
+              "weight_kg": round(sum(order["weight_kg"] for order in orders), 2),
+              "gross_amount": round(sum(order["payment"]["amount"] for order in orders), 2)}
+    return {"schema_version": "1.0", "closing_id": f"{outlet_id}:{business_date.isoformat()}", "branch_id": str(outlet_id),
+            "business_date": business_date.isoformat(), "closed_at": now_utc().isoformat(),
+            "closed_by": {"employee_id": str(employee["id"]), "display_name": employee["name"]}, "currency": "IDR",
+            "orders": orders, "totals": totals}, totals
+
+
+@api.get("/closings/today")
+async def get_today_closing(request: Request):
+    async with pool.acquire() as conn:
+        employee = await require_employee_session(request, conn)
+        if not employee["outlet_id"]:
+            return {"ready": False, "reason": "Pegawai belum ditugaskan ke outlet"}
+        business_date = await conn.fetchval("select (now() at time zone 'Asia/Jakarta')::date")
+        closing = await conn.fetchrow("select * from daily_closings where outlet_id=$1 and business_date=$2", employee["outlet_id"], business_date)
+        if not closing:
+            return {"ready": True, "business_date": business_date.isoformat(), "dashboard_status": "not_posted"}
+        return {"ready": True, "id": str(closing["id"]), "business_date": closing["business_date"].isoformat(),
+                "dashboard_status": closing["dashboard_status"], "order_count": closing["order_count"],
+                "customer_count": closing["customer_count"], "total_weight_kg": float(closing["total_weight_kg"]),
+                "total_amount": float(closing["total_amount"]), "updated_at": closing["updated_at"].isoformat()}
+
+
+@api.post("/closings/daily")
+async def post_daily_closing(request: Request, b: DailyClosingBody):
+    """Store a complete daily snapshot; external delivery waits for Backroom's receiver API."""
+    async with pool.acquire() as conn:
+        employee = await require_employee_session(request, conn)
+        if not employee["outlet_id"]:
+            raise HTTPException(400, "Pegawai belum ditugaskan ke outlet. Minta Owner mengatur outlet terlebih dahulu.")
+        business_date = await conn.fetchval("select (now() at time zone 'Asia/Jakarta')::date")
+        payload, totals = await build_daily_closing_payload(conn, str(employee["outlet_id"]), business_date, employee)
+        payload_hash = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
+        closing = await conn.fetchrow(
+            """insert into daily_closings(outlet_id,business_date,posted_by,posted_by_name,payload,payload_sha256,order_count,customer_count,total_weight_kg,total_amount,dashboard_status)
+               values($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,'pending_backroom')
+               on conflict(outlet_id,business_date) do update set posted_by=excluded.posted_by,posted_by_name=excluded.posted_by_name,
+                    payload=excluded.payload,payload_sha256=excluded.payload_sha256,order_count=excluded.order_count,customer_count=excluded.customer_count,
+                    total_weight_kg=excluded.total_weight_kg,total_amount=excluded.total_amount,dashboard_status='pending_backroom',updated_at=now() returning *""",
+            employee["outlet_id"], business_date, employee["id"], employee["name"], json.dumps(payload), payload_hash,
+            totals["order_count"], totals["customer_count"], totals["weight_kg"], totals["gross_amount"])
+        return {"id": str(closing["id"]), "business_date": closing["business_date"].isoformat(),
+                "dashboard_status": closing["dashboard_status"], "order_count": closing["order_count"],
+                "customer_count": closing["customer_count"], "total_weight_kg": float(closing["total_weight_kg"]),
+                "total_amount": float(closing["total_amount"]),
+                "message": "Closing tersimpan. Menunggu endpoint Backroom untuk pengiriman aman."}
 
 
 def _to_date(s):

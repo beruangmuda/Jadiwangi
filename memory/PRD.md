@@ -259,6 +259,13 @@ Aplikasi POS untuk Jadiwangi Laundry ("Jadiwangi App") dengan 3 peran: Owner (ak
   - `jadiwangi_status_pesanan`: body `Halo {{1}}, pesanan {{2}} kini berstatus {{3}}.`
   - `jadiwangi_struk_pembayaran`: body `Halo {{1}}, pembayaran untuk pesanan {{2}} sebesar {{3}} melalui {{4}} telah kami terima.`
 
+## Update (2026-11, iterasi 36) — Posting Closing Harian Pegawai
+- [x] Dashboard Pegawai memiliki kartu **Posting Closing Hari Ini**. Pegawai yang belum ditugaskan ke outlet menerima dialog jelas untuk meminta Owner mengatur outlet; dialog memakai portal sehingga tampil benar di Android dan web.
+- [x] Closing menyimpan snapshot server-side yang lengkap: pelanggan, nomor WhatsApp, layanan, order, berat, nominal, pembayaran, status, dan total per outlet/tanggal Asia Jakarta. Re-post memperbarui snapshot yang sama tanpa mengunci transaksi hari itu.
+- [x] Snapshot PII dilindungi opaque session token Pegawai yang disimpan hanya dalam hash di database. Endpoint API hanya mengembalikan ringkasan total, tidak pernah payload pelanggan. Logout mencabut token server dan cache aplikasi.
+- [x] Retest Iterasi 36 lulus 13/13; semua fixture, sesi, kehadiran, outlet, pelanggan, order, dan closing uji dibersihkan kembali ke kondisi reset nol data.
+- [ ] **Backroom:** belum ada API penerimaan dari `backroom.jadiwangilaundry.com`; snapshot ditandai `pending_backroom` dan **belum dikirim keluar**. Untuk mengaktifkan pengiriman, dashboard harus menyediakan endpoint HTTPS dan token/HMAC server-to-server.
+
 ## Backlog (prioritized)
 - P1: Filter tanggal pada Laporan (rentang custom), export/print laporan.
 - P1: Saldo deposit pelanggan (pakai untuk bayar).

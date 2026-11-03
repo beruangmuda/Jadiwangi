@@ -1,9 +1,14 @@
 const BASE = `${process.env.EXPO_PUBLIC_BACKEND_URL}/api`;
+let sessionToken = "";
+
+export function setApiSessionToken(token?: string | null) {
+  sessionToken = token || "";
+}
 
 async function request(path: string, options: RequestInit = {}) {
   const res = await fetch(`${BASE}${path}`, {
     ...options,
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+    headers: { "Content-Type": "application/json", ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}), ...(options.headers || {}) },
   });
   const text = await res.text();
   let data: any = null;

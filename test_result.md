@@ -485,10 +485,21 @@
 ##         -working: true
 ##         -agent: "testing"
 ##         -comment: "Iterasi 34 membuktikan claim konkurensi, recovery, retry, isolasi settlement, nomor Indonesia, dan redaksi token. Ditemukan callback nested malformed serta progres delivered→read; sudah diperbaiki dan self-test PASS." 
+##   - task: "Posting Closing Harian Pegawai"
+##     implemented: true
+##     working: true
+##     file: "backend/server.py, frontend/app/(employee)/index.tsx, frontend/src/api.ts, frontend/src/auth.tsx, frontend/app/_layout.tsx"
+##     stuck_count: 0
+##     priority: "high"
+##     needs_retesting: false
+##     status_history:
+##         -working: true
+##         -agent: "testing"
+##         -comment: "ITERATION 36 PASS 13/13: opaque sesi server Pegawai melindungi Closing, endpoint summary tidak mengekspos PII, snapshot lengkap hanya server-side, upsert idempoten tidak mengunci transaksi, dialog Portal tampil di atas dashboard/FAB, logout mencabut token. Semua data fixture dibersihkan dan tiga akun reset dipertahankan."
 
 ## test_plan:
 ##   current_focus:
-##     - "Rotasi META_VERIFY_TOKEN dan persetujuan template Meta WhatsApp"
+##     - "Rotasi META_VERIFY_TOKEN/template WhatsApp dan API penerimaan Backroom"
 ##   test_all: true
 ##   test_priority: "high_first"
 
@@ -562,6 +573,12 @@
 ##     -agent: "main"
 ##     -message: "ITERATION 34: WhatsApp Cloud API diimplementasikan dengan antrean idempoten, signature webhook, retry/recovery, dan integrasi timbang/tahap/pembayaran. Meta API/token diuji read-only; tidak ada pesan nyata. Perlu user merotasi META_VERIFY_TOKEN yang pernah muncul di log lama dan membuat template jadiwangi_status_pesanan + jadiwangi_struk_pembayaran (id) sebelum pengiriman real." 
 ##     -agent: "testing"
+##     -message: "ITERATION 36: Posting Closing Harian security retest PASS 13/13. Auth token Pegawai, PII server-side, upsert, UI Portal, legacy session, logout revoke, zero-data cleanup tervalidasi. Backroom tetap pending_backroom karena endpoint eksternal belum ada."
+##     -agent: "testing"
 ##     -message: "WHATSAPP BACKEND REVIEW (report iteration_33.json): 16 core pytest PASS; 3 risk checks FAIL. Verification token appears in access logs (value suppressed); signed array callback returns 500; simultaneous delivery sends same ID twice using MOCKED transport. Real PostgreSQL queue uniqueness, template payloads, weigh/advance/pay/settlement hooks and settlement idempotence PASS with rollback and MOCKED scheduling. No actual WhatsApp sent. Syntax PASS; Ruff 93 findings. Queue recovery remains review-only concern. All temporary operational data rolled back and zero counts verified."
 ##     -agent: "testing"
 ##     -message: "WHATSAPP SECURITY RETEST (iteration_34.json): 12/17 PASS; 5 failures reproduced once each. PASS: configured challenge/token scrub, signed array 400, signature enforcement, empty payload, Indonesia-only phones, real SQL atomic concurrent claim (one MOCKED send), actual recovery scan/scheduling, retry backoff, and committed Midtrans settlement despite queue SQL failures. Remaining callback defects: entry missing changes=500, id array=500, non-object change/value accepted=200, delivered-to-read ignored. Syntax PASS; Ruff 97 findings. All private TEST schemas dropped; public operational counts remain zero. No real Meta outbound calls, no auth/UI tests, and no production-code edits. Verification-token rotation remains pending user action; values never printed."
+##     -agent: "testing"
+##     -message: "DAILY CLOSING REVIEW (iteration_35.json): Backend 6/8 PASS; two privacy failures reproduced. No-outlet GET ready=false and POST 400 PASS; fixture snapshot PII/items/totals/Jakarta date/persistence, same-ID upsert and unlocked updates PASS. GET/POST incorrectly expose full customer payload without authentication. Mobile Pegawai labels/touch target/safe no-POST PASS, but no-outlet tap shows no alert because installed RN-web Alert.alert is empty. Closing card text contrast is poor. Backroom delivery MOCKED/deferred, not implemented; no external Backroom/WhatsApp initiated. All fixtures and login attendance cleaned; operational tables and message queue remain zero. No production code changed."
+##     -agent: "testing"
+##     -message: "SECURE CLOSING RETEST (iteration_36.json): 13/13 public backend tests PASS: opaque hash-backed session, missing/random/expired/revoked/non-Pegawai/inactive identity 401; no-outlet safe 200/400; summary-only API with complete PII DB snapshot, same-ID upsert and unlocked transactions. Mobile web Portal setup instructions visible above pipeline/FAB, unforced Mengerti tap PASS, bearer GET/no unsafe POST PASS, logout revocation and tokenless legacy hydration PASS. Initial version-marker assertion was overly strict; hydration recreates harmless APP_VERSION but session is removed and old bearer revoked. Cache clear confirmed in code, not runtime introspection. No native Alert/Modal remains in employee index. All 18 operational/session tables final zero; fixture PII absent in backend logs. No real Backroom/WhatsApp sent; Backroom delivery MOCKED/deferred. Physical Android and assigned-outlet UI success/error remain untested. No production code edits."
