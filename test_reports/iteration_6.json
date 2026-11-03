@@ -1,0 +1,70 @@
+{
+  "summary": "Tested real public integration/growth APIs and desktop/mobile UI. Final pytest run: 11 passed, 3 failed. Login, JWT protection, key creation/hash-only storage, rejection of missing/wrong keys, valid 202 transactions, sequential and 16-way concurrent deduplication, five-period new-customer/count/revenue metrics, daily returning-customer metrics, key copying and one-time UI display passed. Live UI growth syncing failed. All test transactions were removed by exact Mongo ids; no product code changed.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {
+        "endpoint": "POST /api/integrations/jadiwangi-app/transactions",
+        "issue": "Timezone-naive timestamp is rejected for a new event, but returns 202 duplicate for an already accepted event. Timezone validation is after duplicate lookup (server.py:517-522). Move timezone validation into the model or before duplicate handling."
+      },
+      {
+        "endpoint": "POST /api/integrations/jadiwangi-app/transactions",
+        "issue": "phone='abcde' returns 202 and is normalized to an empty customer_key. Multiple invalid phones can collapse unrelated customers into one growth identity. Validate normalized phone digits, not only raw string length."
+      },
+      {
+        "endpoint": "GET /api/growth (deterministic method test)",
+        "issue": "growth_periods(datetime(2028,2,29,...)) raises ValueError because local.replace(year=local.year-1) requests February 29 in a non-leap year. Reproduced at method level, not as a current-date HTTP 500. Clamp prior-year YTD endpoint to a valid calendar date."
+      }
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "GrowthPanel copy controls",
+        "issue": "Endpoint/key copy controls are icon-only without aria-label or title, leaving them unnamed for assistive technology (code review). Both were clickable and clipboard functionality passed.",
+        "selector": "[data-testid='copy-webhook-endpoint-button'], [data-testid='copy-webhook-key-button']",
+        "priority": "LOW"
+      }
+    ],
+    "integration_issues": [
+      {
+        "flow": "Incoming app transaction to open growth dashboard",
+        "issue": "After a real transaction was accepted, GET /api/growth incremented daily transaction_count/revenue but the open UI card stayed unchanged. Reload displayed the correct values. GrowthPanel fetches only once on mount and has no polling, push subscription or refresh control, despite claiming figures update for every incoming transaction.",
+        "affected_selectors": ["[data-testid='growth-daily-card']", "[data-testid='growth-panel']"]
+      }
+    ],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_jadiwangi_growth_integration.py",
+    "/app/backend/tests/cleanup_jadiwangi_ui_transaction.py",
+    "/app/test_reports/pytest/jadiwangi_growth_results.xml"
+  ],
+  "action_items": [
+    "Refresh the growth panel after externally posted transactions through polling/push, and provide a manual refresh fallback.",
+    "Apply timezone-aware validation to duplicate requests too.",
+    "Reject non-numeric/empty normalized customer phone identities.",
+    "Handle leap-day previous-year YTD date boundaries safely.",
+    "Give the two copy controls accessible labels.",
+    "Reconnect any existing external sender: testing rotated the integration key three times; previous keys are invalid and the final generated secret was not retained or logged."
+  ],
+  "critical_code_review_comments": [
+    "GrowthPanel.jsx:11-12 loads once only, causing the reproduced stale-card issue. The zero-valued fallback also hides loading/fetch failure as real zero metrics; add explicit loading/error states instead of relying only on a toast.",
+    "server.py:531 silently caps transaction history at 50,000 without aggregation or pagination; at higher volume totals and first-seen classification can be incomplete. period_metrics also repeatedly scans all rows per customer and period, producing quadratic work.",
+    "server.py:517-525 uses find-then-insert with unique indexes but does not handle DuplicateKeyError. Both executed 16-request concurrency tests passed; the race-to-500 risk is code-review-only, not an observed API failure."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_jadiwangi_growth_integration.py",
+    "/app/backend/tests/cleanup_jadiwangi_ui_transaction.py",
+    "/app/test_reports/iteration_6.json"
+  ],
+  "success_rate": {"backend": "78.6% (11/14 final pytest cases)", "frontend": "88.9% (8/9 functional checks)"},
+  "test_credentials": "Read /app/memory/test_credentials.md before login; tested the documented primary manager account. No account credentials changed.",
+  "seed_data_creation": "No seed/reset/upload operations performed. Temporary TEST_ transactions created through the real API were removed after each pytest case by exact ids; the one UI transaction was deleted and absence verified using cleanup_jadiwangi_ui_transaction.py.",
+  "test_side_effects": "Integration key intentionally rotated three times: initial pytest fixture, UI connect button, final pytest fixture. Existing sender key invalidated. API key values were never printed or captured in screenshots. No MOCKED product APIs or integrations.",
+  "flaky_tests": [],
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run only the new focused suite with REACT_APP_BACKEND_URL exported from frontend/.env and pytest -n 0. Running the suite rotates the shared integration key once. Do not run older dashboard tests blindly: earlier reports mention destructive sample restoration. Browser automation tested login, all five growth cards, connection/key-copy controls, real ingestion, stale-card reproduction, reload key disappearance, and 390x844 mobile layout with no horizontal page overflow. No overall spacing/contrast or broken-image defect observed in this scope. The leap-day failure is a deterministic extracted-method test; no server clock changed. Final JUnit overwrites the initial 11-pass/2-fail run with 11-pass/3-fail results.",
+  "rca of the issue": "Live-update reproduction: open dashboard, create key, POST a unique TEST_ transaction, verify GET growth increments, observe unchanged card, reload to see correct metrics. Root cause: mount-only useEffect. Duplicate timezone reproduction: accept an aware event then resend same event with a naive timestamp; duplicate early return bypasses timezone check. Phone identity reproduction: POST phone='abcde'; length-only model validation allows normalization to ''. Leap-day reproduction: invoke growth_periods for 2028-02-29; previous-year replace raises ValueError. Report-only: no functionality fixes applied."
+}

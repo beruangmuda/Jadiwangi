@@ -4,6 +4,7 @@ import os
 import re
 import secrets
 import hashlib
+import hmac
 import uuid
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
@@ -11,16 +12,18 @@ from pathlib import Path
 from typing import Annotated
 from html import escape
 from urllib.parse import quote
+from zoneinfo import ZoneInfo
 
 import bcrypt
 import httpx
 import pandas as pd
 from dotenv import load_dotenv
-from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, FastAPI, File, Header, HTTPException, UploadFile, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 from motor.motor_asyncio import AsyncIOMotorClient
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pymongo.errors import DuplicateKeyError
 from starlette.middleware.cors import CORSMiddleware
 
 ROOT_DIR = Path(__file__).parent
@@ -114,6 +117,36 @@ class ResetPassword(BaseModel):
     new_password: str = Field(min_length=8, max_length=128)
 
 
+class AppTransaction(BaseModel):
+    event_id: str = Field(min_length=8, max_length=128)
+    transaction_id: str = Field(min_length=1, max_length=128)
+    customer_name: str = Field(min_length=1, max_length=200)
+    phone: str = Field(min_length=5, max_length=40)
+    transaction_at: datetime
+    total: float = Field(gt=0)
+    service: str = Field(min_length=1, max_length=120)
+    outlet: str = Field(min_length=1, max_length=120)
+
+    @field_validator("transaction_at")
+    @classmethod
+    def transaction_time_must_include_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None:
+            raise ValueError("transaction_at harus menyertakan zona waktu")
+        return value
+
+    @field_validator("phone")
+    @classmethod
+    def phone_must_normalize_to_identity(cls, value: str) -> str:
+        if len(re.sub(r"\D", "", value)) < 9:
+            raise ValueError("Nomor WhatsApp tidak valid")
+        return value
+
+
+class WebhookKeyResponse(BaseModel):
+    webhook_key: str
+    endpoint_path: str = "/api/integrations/jadiwangi-app/transactions"
+
+
 def create_token(email: str) -> str:
     expires = datetime.now(timezone.utc) + timedelta(hours=TOKEN_EXPIRY_HOURS)
     return jwt.encode({"sub": email, "exp": expires}, jwt_secret, algorithm="HS256")
@@ -140,6 +173,39 @@ async def manager_account() -> dict:
     }
     await db.manager_accounts.insert_one(account.copy())
     return account
+
+
+async def webhook_config() -> dict | None:
+    return await db.integration_settings.find_one({"integration": "jadiwangi_app"}, {"_id": 0})
+
+
+def growth_periods(now: datetime) -> dict[str, tuple[datetime, datetime, datetime, datetime]]:
+    jakarta = ZoneInfo("Asia/Jakarta")
+    local = now.astimezone(jakarta)
+    day = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    week = day - timedelta(days=day.weekday())
+    month = day.replace(day=1)
+    next_month = (month.replace(year=month.year + 1, month=1) if month.month == 12 else month.replace(month=month.month + 1))
+    previous_month = (month - timedelta(days=1)).replace(day=1)
+    year = day.replace(month=1, day=1)
+    def prior_year(value: datetime) -> datetime:
+        try:
+            return value.replace(year=value.year - 1)
+        except ValueError:
+            return value.replace(year=value.year - 1, day=28)
+    return {
+        "daily": (day, day + timedelta(days=1), day - timedelta(days=1), day),
+        "weekly": (week, week + timedelta(days=7), week - timedelta(days=7), week),
+        "monthly": (month, next_month, previous_month, month),
+        "yearly": (year, year.replace(year=year.year + 1), year.replace(year=year.year - 1), year),
+        "ytd": (year, local, year.replace(year=year.year - 1), prior_year(local)),
+    }
+
+
+def period_metrics(rows: list[dict], first_seen: dict[str, datetime], start: datetime, end: datetime) -> dict:
+    current = [row for row in rows if start <= row["transaction_at"] < end]
+    customers = {row["customer_key"] for row in current}
+    return {"new_customers": sum(1 for key in customers if first_seen[key] >= start), "returning_customers": sum(1 for key in customers if first_seen[key] < start), "transaction_count": len(current), "revenue": round(sum(row["total"] for row in current), 2)}
 
 
 def assert_safe_email(subject: str, html: str) -> None:
@@ -450,6 +516,57 @@ async def reset_password(payload: ResetPassword):
     return {"message": "Kata sandi berhasil diperbarui. Silakan masuk kembali."}
 
 
+@api_router.post("/integrations/jadiwangi-app/key", response_model=WebhookKeyResponse)
+async def create_jadiwangi_app_key(_: str = Depends(manager_required)):
+    raw_key = f"jw_{secrets.token_urlsafe(32)}"
+    await db.integration_settings.update_one(
+        {"integration": "jadiwangi_app"},
+        {"$set": {"key_hash": hashlib.sha256(raw_key.encode("utf-8")).hexdigest(), "integration": "jadiwangi_app", "rotated_at": datetime.now(timezone.utc).isoformat()}},
+        upsert=True,
+    )
+    return WebhookKeyResponse(webhook_key=raw_key)
+
+
+@api_router.post("/integrations/jadiwangi-app/transactions", status_code=202)
+async def receive_jadiwangi_transaction(payload: AppTransaction, x_jadiwangi_key: Annotated[str, Header()]):
+    config = await webhook_config()
+    provided_hash = hashlib.sha256(x_jadiwangi_key.encode("utf-8")).hexdigest()
+    if not config or not hmac.compare_digest(provided_hash, config.get("key_hash", "")):
+        raise HTTPException(status_code=401, detail="Kunci integrasi tidak valid.")
+    existing = await db.app_transactions.find_one({"$or": [{"event_id": payload.event_id}, {"transaction_id": payload.transaction_id}]}, {"_id": 0})
+    if existing:
+        return {"status": "duplicate", "transaction_id": payload.transaction_id}
+    transaction_at = payload.transaction_at
+    record = payload.model_dump()
+    record.update({"customer_key": normalize_phone(payload.phone), "transaction_at": transaction_at.astimezone(timezone.utc), "received_at": datetime.now(timezone.utc)})
+    try:
+        await db.app_transactions.insert_one(record)
+    except DuplicateKeyError:
+        return {"status": "duplicate", "transaction_id": payload.transaction_id}
+    return {"status": "accepted", "transaction_id": payload.transaction_id}
+
+
+@api_router.get("/growth")
+async def get_growth(_: str = Depends(manager_required)):
+    raw_rows = await db.app_transactions.find({}, {"_id": 0}).to_list(None)
+    rows = []
+    for row in raw_rows:
+        moment = row.get("transaction_at")
+        if isinstance(moment, str):
+            moment = datetime.fromisoformat(moment)
+        moment = moment.replace(tzinfo=timezone.utc) if moment.tzinfo is None else moment
+        rows.append({"transaction_at": moment.astimezone(ZoneInfo("Asia/Jakarta")), "customer_key": row["customer_key"], "total": float(row["total"])})
+    first_seen = {}
+    for row in rows:
+        key = row["customer_key"]
+        first_seen[key] = min(first_seen.get(key, row["transaction_at"]), row["transaction_at"])
+    result = {}
+    for name, (start, end, previous_start, previous_end) in growth_periods(datetime.now(timezone.utc)).items():
+        current, previous = period_metrics(rows, first_seen, start, end), period_metrics(rows, first_seen, previous_start, previous_end)
+        result[name] = {"current": current, "growth_pct": {key: None if previous[key] == 0 else round((current[key] - previous[key]) / previous[key] * 100, 1) for key in current}}
+    return result
+
+
 @api_router.get("/dashboard", response_model=DashboardData)
 async def get_dashboard(threshold: int = 30, _: str = Depends(manager_required)):
     if threshold < 1 or threshold > 730:
@@ -524,3 +641,10 @@ app.add_middleware(
 @app.on_event("shutdown")
 async def shutdown_db_client():
     client.close()
+
+
+@app.on_event("startup")
+async def create_transaction_indexes():
+    await db.app_transactions.create_index("event_id", unique=True)
+    await db.app_transactions.create_index("transaction_id", unique=True)
+    await db.app_transactions.create_index([("customer_key", 1), ("transaction_at", 1)])

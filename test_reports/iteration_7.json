@@ -1,0 +1,32 @@
+{
+  "summary": "Focused retest passed: 16/16 backend cases in final serial pytest run and 8/8 UI checks. Timezone-naive new and duplicate event/transaction IDs return 422; abcde phone returns 422; accepted transactions persist and sequential/concurrent retries are duplicate-safe. Real growth increments, manual refresh, automatic polling, both accessible copy controls, one-time key display, five cards and mobile layout passed. All test transactions cleaned; no product code changed.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_jadiwangi_growth_integration.py",
+    "/app/backend/tests/cleanup_jadiwangi_ui_transaction.py",
+    "/app/test_reports/pytest/jadiwangi_growth_iteration7.xml"
+  ],
+  "action_items": [
+    "Reconnect any external sender with a newly generated integration key: testing rotated the shared key three times, invalidating earlier keys. Final secret was neither printed nor retained.",
+    "Optional follow-up: use database aggregation for large history and explicit initial-loading/error presentation in GrowthPanel. These are code-review concerns, not failing retest flows."
+  ],
+  "critical_code_review_comments": [
+    "server.py:551 now uses to_list(None), removing the silent 50,000-row cap. All history is still loaded into memory and scanned for each period on every dashboard poll; database aggregation would reduce scaling risk. No production-volume benchmark performed.",
+    "GrowthPanel.jsx:11,16 tracks loading but uses zero-valued metrics when data is null. Initial fetch errors therefore leave plausible zero figures with only a toast; existing data stays visible after later failures without a stale/error indicator. Review-only; no fault injection performed."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_jadiwangi_growth_integration.py",
+    "/app/test_reports/iteration_7.json",
+    "/app/test_reports/pytest/jadiwangi_growth_iteration7.xml"
+  ],
+  "success_rate": {"backend": "100% (16/16 final serial cases)", "frontend": "100% (8/8 focused checks)"},
+  "test_credentials": "Read /app/memory/test_credentials.md; used documented primary manager login. No password/email/reset operations executed.",
+  "seed_data_creation": "No seed/reset/upload operations. API fixtures removed their own exact Mongo ids and verified absence after each case. UI transactions TEST_ui_growth_manual_6cd7cb939d8748a1980864202859b39f and TEST_ui_growth_polling_91c5963102474706baf652a39ce8cf02 each deleted by exact Mongo id and absence verified.",
+  "test_side_effects": "Shared integration key rotated three times: initial pytest invocation inherited configured xdist workers (all module cases stayed on one worker), explicit -n 0 serial rerun, UI connection button. Earlier keys invalid. No key printed or included in screenshots; UI key node hidden before further actions. No MOCKED product API/integration; >50,000-row leap-day method test uses a MOCKED in-memory database cursor with 50,001 synthetic rows, not real Mongo ingestion at that volume.",
+  "flaky_tests": [],
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run only focused test_jadiwangi_growth_integration.py with REACT_APP_BACKEND_URL exported from frontend/.env and explicit -n 0. It rotates the shared key once. Final run 16 passed in 7.76 seconds. Leap-day YTD clamps prior-year boundary to Feb 28; deterministic full growth-method test validates all five period metrics at 50,001 synthetic rows and Feb 29, 2028. Real API tests cover five-period new customers/count/revenue and daily returning customers. UI real API count/revenue/new-customer updates passed via refresh and polling within 40 seconds. Desktop 1920x1080 and mobile 390x844 verified. Initial smoke used an incorrect selector portal-email-input and timed out despite page loading; corrected to portal-login-email-input in successful UI run. No product selector or functionality changes required.",
+  "rca of the issue": "Previously reported defects are resolved: model field validators run before duplicate handling; normalized phone digit length rejects abcde; prior_year helper clamps leap day; DuplicateKeyError is handled; growth history has no fixed to_list limit; GrowthPanel polls every 30 seconds and has manual refresh; both copy buttons have aria-label and title. No unresolved runtime failure observed in requested scope."
+}

@@ -1,0 +1,17 @@
+import { useEffect, useState } from "react";
+import axios from "axios";
+import { Copy, Link2, RefreshCw } from "lucide-react";
+import { toast } from "sonner";
+
+const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+const headers = () => ({ Authorization: `Bearer ${localStorage.getItem("jadiwangi_token")}` });
+const labels = { daily: "Hari ini", weekly: "Minggu ini", monthly: "Bulan ini", yearly: "Tahun ini", ytd: "YTD" };
+export default function GrowthPanel() {
+  const [data, setData] = useState(null); const [key, setKey] = useState(""); const [loading, setLoading] = useState(true);
+  const load = () => { setLoading(true); return axios.get(`${API}/growth`, { headers: headers() }).then(({ data: result }) => setData(result)).catch(() => toast.error("Pertumbuhan belum dapat dimuat.")).finally(() => setLoading(false)); };
+  useEffect(() => { load(); const timer = setInterval(load, 30000); return () => clearInterval(timer); }, []);
+  const generate = async () => { try { const { data: result } = await axios.post(`${API}/integrations/jadiwangi-app/key`, {}, { headers: headers() }); setKey(result.webhook_key); toast.success("Kunci pengiriman dibuat. Salin sekarang sebelum menutup halaman."); } catch { toast.error("Kunci belum dapat dibuat."); } };
+  const copy = async (text) => { await navigator.clipboard.writeText(text); toast.success("Disalin."); };
+  const endpoint = `${process.env.REACT_APP_BACKEND_URL}/api/integrations/jadiwangi-app/transactions`;
+  return <section className="growth-panel" data-testid="growth-panel"><div className="growth-heading"><div><span className="eyebrow">PERTUMBUHAN PELANGGAN</span><h2 data-testid="growth-heading">Performa dari Jadiwangi App</h2><p data-testid="growth-description">Angka diperbarui otomatis setiap 30 detik setelah transaksi baru dikirim.</p></div><div className="growth-actions"><button className="secondary-button" onClick={load} disabled={loading} title="Perbarui angka" data-testid="refresh-growth-button"><RefreshCw size={16} /></button><button className="secondary-button" onClick={generate} data-testid="generate-webhook-key-button"><Link2 size={16} /> Hubungkan Jadiwangi App</button></div></div>{key && <div className="webhook-setup" data-testid="webhook-setup-card"><b>Gunakan sekali ini di Jadiwangi App</b><span>Endpoint</span><code data-testid="webhook-endpoint-value">{endpoint}</code><button onClick={() => copy(endpoint)} aria-label="Salin endpoint webhook" title="Salin endpoint" data-testid="copy-webhook-endpoint-button"><Copy size={14} /></button><span>API key</span><code data-testid="webhook-key-value">{key}</code><button onClick={() => copy(key)} aria-label="Salin API key" title="Salin API key" data-testid="copy-webhook-key-button"><Copy size={14} /></button><small>Kirim JSON transaksi dengan header <b>X-Jadiwangi-Key</b>. Kunci ini hanya ditampilkan sekali.</small></div>}<div className="growth-grid">{Object.entries(labels).map(([period, label]) => { const item = data?.[period]?.current || { new_customers: 0, returning_customers: 0, transaction_count: 0, revenue: 0 }; return <article key={period} data-testid={`growth-${period}-card`}><span>{label}</span><strong>{item.new_customers} pelanggan baru</strong><small>{item.returning_customers} kembali · {item.transaction_count} transaksi</small><b>Rp{Number(item.revenue).toLocaleString("id-ID")}</b></article>; })}</div></section>;
+}
