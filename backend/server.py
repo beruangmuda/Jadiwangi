@@ -89,6 +89,7 @@ class DashboardData(BaseModel):
     at_risk_value: float
     source_name: str
     updated_at: str
+    upload_history: list[dict] = []
 
 
 class ContactUpdate(BaseModel):
@@ -391,6 +392,8 @@ def aggregate_transactions(frame: pd.DataFrame) -> list[dict]:
         raw_date = str(row.get(mapping["date"], "")).strip()
         date = pd.to_datetime(raw_date, errors="coerce", dayfirst=not bool(re.match(r"^\d{4}[-/]\d{1,2}[-/]\d{1,2}", raw_date)))
         if not name or not phone or pd.isna(date):
+            if name and name.lower() != "nan":
+                frame.attrs["invalid_rows"] = frame.attrs.get("invalid_rows", 0) + 1
             continue
         raw_value = row.get(mapping["value"], 0) if mapping["value"] else 0
         value = raw_value if isinstance(raw_value, (int, float)) else pd.to_numeric(str(raw_value).replace("Rp", "").replace(".", "").replace(",", "."), errors="coerce")
@@ -443,15 +446,15 @@ def sample_customers() -> list[dict]:
     return [make_customer(f"CUST-{index:03d}", name, normalize_phone(phone), today - timedelta(days=days), count, value, service, usual_day, usual_time, outlet) for index, (name, phone, days, count, value, service, usual_day, usual_time, outlet) in enumerate(rows, start=1)]
 
 
-async def save_customers(customers: list[dict], source_name: str, upload_count: int = 0) -> None:
-    await db.customer_sets.delete_many({"owner": admin_email})
-    await db.customer_sets.insert_one({
+async def save_customers(customers: list[dict], source_name: str, upload_count: int = 0, upload_history: list[dict] | None = None) -> None:
+    await db.customer_sets.replace_one({"owner": admin_email}, {
         "owner": admin_email,
         "customers": customers,
         "source_name": source_name,
         "upload_count": upload_count,
+        "upload_history": (upload_history or [])[:12],
         "updated_at": datetime.now(timezone.utc).isoformat(),
-    })
+    }, upsert=True)
 
 
 async def get_dataset() -> dict:
@@ -492,6 +495,7 @@ def dashboard_response(dataset: dict, threshold: int) -> DashboardData:
         at_risk_value=sum(item.lifetime_value for item in dormant),
         source_name=dataset.get("source_name", "Data transaksi"),
         updated_at=dataset.get("updated_at", datetime.now(timezone.utc).isoformat()),
+        upload_history=dataset.get("upload_history", []),
     )
 
 
@@ -640,6 +644,7 @@ async def upload_transactions(file: UploadFile = File(...), _: str = Depends(man
     stored_customers = [] if dataset.get("source_name") == "Data contoh Jadiwangi" else dataset.get("customers", [])
     existing_by_phone = {customer.get("phone"): customer for customer in stored_customers if customer.get("phone")}
     merged_customers = stored_customers.copy()
+    counts = {"new_customers": 0, "updated_customers": 0, "skipped_customers": 0}
     for incoming in incoming_customers:
         existing = existing_by_phone.get(incoming["phone"])
         if existing:
@@ -648,11 +653,23 @@ async def upload_transactions(file: UploadFile = File(...), _: str = Depends(man
                 incoming["contact_status"] = existing.get("contact_status", "Belum dihubungi")
                 incoming["last_contacted_at"] = existing.get("last_contacted_at")
                 merged_customers[merged_customers.index(existing)] = incoming
+                counts["updated_customers"] += 1
+            else:
+                counts["skipped_customers"] += 1
         else:
             incoming["id"] = f"CUST-{uuid.uuid4().hex[:8].upper()}"
             merged_customers.append(incoming)
+            existing_by_phone[incoming["phone"]] = incoming
+            counts["new_customers"] += 1
+    summary = {
+        "file_name": file.filename or "File transaksi",
+        "uploaded_at": datetime.now(timezone.utc).isoformat(),
+        **counts,
+        "invalid_rows": int(frame.attrs.get("invalid_rows", 0)),
+    }
+    history = [summary] + ([] if dataset.get("source_name") == "Data contoh Jadiwangi" else dataset.get("upload_history", []))
     new_upload_count = int(dataset.get("upload_count", 0)) + 1
-    await save_customers(merged_customers, f"Database gabungan • {new_upload_count} file", new_upload_count)
+    await save_customers(merged_customers, f"Database gabungan • {new_upload_count} file", new_upload_count, history)
     return dashboard_response(await get_dataset(), 30)
 
 
@@ -668,7 +685,7 @@ async def mark_contacted(customer_id: str, payload: ContactUpdate, _: str = Depe
             break
     if not updated:
         raise HTTPException(status_code=404, detail="Pelanggan tidak ditemukan.")
-    await save_customers(dataset["customers"], dataset.get("source_name", "Data transaksi"))
+    await save_customers(dataset["customers"], dataset.get("source_name", "Data transaksi"), int(dataset.get("upload_count", 0)), dataset.get("upload_history", []))
     return Customer(**updated)
 
 

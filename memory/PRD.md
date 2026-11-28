@@ -70,3 +70,8 @@ Ak ingin membuat dashboard untuk analisa pelanggan di jadiwangi. masuknya dari t
 - Root cause: paket `openpyxl` belum terpasang (file .xlsx gagal dibaca) + format laporan (header di baris ke-7, outlet di metadata).
 - Fix: install openpyxl/xlrd, deteksi baris header otomatis (`locate_table`), alias kolom Customer/Hp/Tgl Dibuat/Tagihan/Nama Layanan, outlet dari "Nama Outlet:", nilai numerik tidak dirusak, nomor "+62 08…" dinormalisasi.
 - File "Export Transaksi Januari 2026.xlsx" berhasil diimpor: 97 pelanggan, outlet Jadiwangi Pulomas.
+
+## 2026-11-28 — Ringkasan Hasil Upload
+- Upload menyimpan `upload_history` (maks 12): pelanggan baru, diperbarui, dilewati (data lebih lama), baris tidak valid.
+- UI: kartu "Hasil unggahan terakhir" + daftar 5 unggahan sebelumnya; toast berisi ringkasan.
+- Fix: tandai follow-up tidak lagi mereset jumlah file; save_customers pakai replace_one upsert (tanpa delete).
