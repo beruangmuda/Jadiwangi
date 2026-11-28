@@ -435,9 +435,7 @@ async def get_dataset() -> dict:
     document = await db.customer_sets.find_one({"owner": admin_email}, {"_id": 0})
     if document:
         return document
-    customers = sample_customers()
-    await save_customers(customers, "Data contoh Jadiwangi")
-    return {"customers": customers, "source_name": "Data contoh Jadiwangi", "upload_count": 0, "updated_at": datetime.now(timezone.utc).isoformat()}
+    return {"customers": [], "source_name": "Belum ada data transaksi", "upload_count": 0, "updated_at": datetime.now(timezone.utc).isoformat()}
 
 
 def enrich_contact_window(customer: dict) -> dict:

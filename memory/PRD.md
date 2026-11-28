@@ -49,6 +49,8 @@ Ak ingin membuat dashboard untuk analisa pelanggan di jadiwangi. masuknya dari t
 - Grafik churn 12 bulan ditambahkan. Churn dihitung dari pelanggan aktif bulan lalu yang tidak kembali bulan ini; bulan tanpa basis pelanggan ditampilkan sebagai jeda data, bukan 0%.
 - Pengujian akhir churn, tren naik/turun, state kosong, desktop, dan mobile lulus 100%.
 - Area unggah kini menjelaskan bahwa setiap file membangun riwayat pelanggan bulanan berkelanjutan untuk perbandingan year-on-year yang akurat.
+- Pada 28 November 2026, seluruh data operasional pelanggan, unggahan, transaksi pertumbuhan, churn, dan tautan reset dihapus atas persetujuan pengelola. Akun pengelola serta konfigurasi koneksi Jadiwangi App dipertahankan.
+- Dashboard tidak lagi menanam data contoh secara otomatis saat database kosong.
 
 ## Backlog Prioritas
 ### P0
