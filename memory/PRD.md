@@ -65,3 +65,8 @@ Ak ingin membuat dashboard untuk analisa pelanggan di jadiwangi. masuknya dari t
 ## Next Tasks
 - Ganti kredensial awal pengelola sebelum digunakan tim operasional.
 - Unggah file transaksi asli dan validasi pemetaan kolom pada data operasional.
+
+## 2026-11-28 — Fix upload Excel ekspor POS
+- Root cause: paket `openpyxl` belum terpasang (file .xlsx gagal dibaca) + format laporan (header di baris ke-7, outlet di metadata).
+- Fix: install openpyxl/xlrd, deteksi baris header otomatis (`locate_table`), alias kolom Customer/Hp/Tgl Dibuat/Tagihan/Nama Layanan, outlet dari "Nama Outlet:", nilai numerik tidak dirusak, nomor "+62 08…" dinormalisasi.
+- File "Export Transaksi Januari 2026.xlsx" berhasil diimpor: 97 pelanggan, outlet Jadiwangi Pulomas.

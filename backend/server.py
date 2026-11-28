@@ -273,6 +273,8 @@ async def manager_required(
 
 def normalize_phone(value: object) -> str:
     digits = re.sub(r"\D", "", str(value or ""))
+    if digits.startswith("620"):
+        digits = digits[3:]
     if digits.startswith("0"):
         return "62" + digits[1:]
     if digits.startswith("8"):
@@ -284,10 +286,10 @@ def normalize_columns(frame: pd.DataFrame) -> dict[str, str]:
     normalized = {re.sub(r"[^a-z0-9]", "", str(column).lower()): column for column in frame.columns}
     aliases = {
         "name": ["nama", "namapelanggan", "customer", "customername", "pelanggan"],
-        "phone": ["nohp", "nomorhp", "nomorhpwhatsapp", "nomorwhatsapp", "nohpwa", "whatsapp", "phone", "telepon", "nomorwa"],
-        "date": ["tanggal", "tanggaltransaksi", "tanggalterakhir", "tanggalterakhircuci", "date", "transactiondate"],
-        "value": ["total", "totalnilai", "totalnilaitransaksi", "nilai", "nominal", "omzet", "ltv", "harga"],
-        "service": ["layanan", "service", "jenislaundry", "produk", "tipeservice"],
+        "phone": ["nohp", "nomorhp", "nomorhpwhatsapp", "nomorwhatsapp", "nohpwa", "whatsapp", "phone", "telepon", "nomorwa", "hp"],
+        "date": ["tanggal", "tanggaltransaksi", "tanggalterakhir", "tanggalterakhircuci", "date", "transactiondate", "tgldibuat", "tanggaldibuat", "tglmasuk"],
+        "value": ["total", "totalnilai", "totalnilaitransaksi", "tagihan", "nilai", "nominal", "omzet", "ltv", "harga", "dibayar"],
+        "service": ["layanan", "namalayanan", "service", "jenislaundry", "produk", "tipeservice"],
         "outlet": ["outlet", "cabang", "lokasi", "lokasioutlet", "cabangoutlet"],
     }
     resolved = {}
@@ -299,6 +301,27 @@ def normalize_columns(frame: pd.DataFrame) -> dict[str, str]:
             detail="Kolom wajib tidak ditemukan. Pastikan ada Nama Pelanggan, Nomor HP/WhatsApp, dan Tanggal Transaksi.",
         )
     return resolved
+
+
+def locate_table(raw: pd.DataFrame) -> pd.DataFrame:
+    """Find the header row in report-style exports and carry metadata outlet into rows."""
+    outlet = None
+    for index in range(min(len(raw), 30)):
+        cells = [str(cell).strip() for cell in raw.iloc[index].tolist() if not pd.isna(cell)]
+        if cells and re.sub(r"[^a-z]", "", cells[0].lower()) in {"namaoutlet", "outlet", "cabang"} and len(cells) > 1:
+            outlet = cells[1]
+            continue
+        frame = raw.iloc[index + 1:].reset_index(drop=True)
+        frame.columns = [str(cell).strip() if not pd.isna(cell) else f"kolom_{pos}" for pos, cell in enumerate(raw.iloc[index].tolist())]
+        try:
+            mapping = normalize_columns(frame)
+        except HTTPException:
+            continue
+        if outlet and not mapping["outlet"]:
+            frame["Outlet"] = outlet
+        return frame
+    normalize_columns(raw)
+    return raw
 
 
 def customer_status(days_inactive: int) -> str:
@@ -370,7 +393,7 @@ def aggregate_transactions(frame: pd.DataFrame) -> list[dict]:
         if not name or not phone or pd.isna(date):
             continue
         raw_value = row.get(mapping["value"], 0) if mapping["value"] else 0
-        value = pd.to_numeric(str(raw_value).replace("Rp", "").replace(".", "").replace(",", "."), errors="coerce")
+        value = raw_value if isinstance(raw_value, (int, float)) else pd.to_numeric(str(raw_value).replace("Rp", "").replace(".", "").replace(",", "."), errors="coerce")
         service = str(row.get(mapping["service"], "Laundry reguler")).strip() if mapping["service"] else "Laundry reguler"
         outlet = str(row.get(mapping["outlet"], "Tidak tercatat")).strip() if mapping["outlet"] else "Tidak tercatat"
         timestamp = date.to_pydatetime()
@@ -608,9 +631,10 @@ async def upload_transactions(file: UploadFile = File(...), _: str = Depends(man
         raise HTTPException(status_code=422, detail="Format file belum didukung. Gunakan CSV, XLS, atau XLSX.")
     content = await file.read()
     try:
-        frame = pd.read_csv(io.BytesIO(content)) if suffix == ".csv" else pd.read_excel(io.BytesIO(content))
+        raw = pd.read_csv(io.BytesIO(content), header=None, dtype=object) if suffix == ".csv" else pd.read_excel(io.BytesIO(content), header=None)
     except Exception as exc:
         raise HTTPException(status_code=422, detail="File tidak dapat dibaca. Periksa format dan isi file.") from exc
+    frame = locate_table(raw)
     incoming_customers = aggregate_transactions(frame)
     dataset = await get_dataset()
     stored_customers = [] if dataset.get("source_name") == "Data contoh Jadiwangi" else dataset.get("customers", [])
