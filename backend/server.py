@@ -208,6 +208,27 @@ def period_metrics(rows: list[dict], first_seen: dict[str, datetime], start: dat
     return {"new_customers": sum(1 for key in customers if first_seen[key] >= start), "returning_customers": sum(1 for key in customers if first_seen[key] < start), "transaction_count": len(current), "revenue": round(sum(row["total"] for row in current), 2)}
 
 
+def shift_month(value: datetime, months_back: int) -> datetime:
+    month_index = value.year * 12 + value.month - 1 - months_back
+    year, month = divmod(month_index, 12)
+    return value.replace(year=year, month=month + 1, day=1, hour=0, minute=0, second=0, microsecond=0)
+
+
+def churn_history(rows: list[dict], now: datetime) -> list[dict]:
+    jakarta = ZoneInfo("Asia/Jakarta")
+    month_start = now.astimezone(jakarta).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    history = []
+    for offset in range(11, -1, -1):
+        current_start = shift_month(month_start, offset)
+        previous_start = shift_month(current_start, 1)
+        active_previous = {row["customer_key"] for row in rows if previous_start <= row["transaction_at"] < current_start}
+        active_current = {row["customer_key"] for row in rows if current_start <= row["transaction_at"] < shift_month(current_start, -1)}
+        churned = active_previous - active_current
+        rate = None if not active_previous else round(len(churned) / len(active_previous) * 100, 1)
+        history.append({"month": current_start.strftime("%Y-%m"), "label": current_start.strftime("%b %y"), "rate": rate, "churned_customers": len(churned), "base_customers": len(active_previous)})
+    return history
+
+
 def assert_safe_email(subject: str, html: str) -> None:
     if any(tag in html.lower() for tag in ("<form", "<input", "<textarea", "<select")):
         raise ValueError("Email tidak boleh memuat form atau input.")
@@ -564,6 +585,7 @@ async def get_growth(_: str = Depends(manager_required)):
     for name, (start, end, previous_start, previous_end) in growth_periods(datetime.now(timezone.utc)).items():
         current, previous = period_metrics(rows, first_seen, start, end), period_metrics(rows, first_seen, previous_start, previous_end)
         result[name] = {"current": current, "growth_pct": {key: None if previous[key] == 0 else round((current[key] - previous[key]) / previous[key] * 100, 1) for key in current}}
+    result["churn_history"] = churn_history(rows, datetime.now(timezone.utc))
     return result
 
 

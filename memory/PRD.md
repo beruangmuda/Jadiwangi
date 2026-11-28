@@ -44,6 +44,10 @@ Ak ingin membuat dashboard untuk analisa pelanggan di jadiwangi. masuknya dari t
 - Login mendukung email pengelola utama dan email admin lama sebagai kompatibilitas, keduanya memakai satu kata sandi aktif dan sesi akun yang sama.
 - Perbaikan login telah diverifikasi pada backend serta portal browser: 100% pengujian akses lulus.
 - Dependensi frontend diselaraskan: React dan React DOM menggunakan 18.3.1, sedangkan date-fns menggunakan 3.6.0.
+- Jadiwangi App dapat mengirim transaksi JSON langsung ke dashboard memakai endpoint terlindungi dan API key yang dibuat oleh pengelola dari tombol “Hubungkan Jadiwangi App”.
+- Panel pertumbuhan kini memantau pelanggan baru/kembali, transaksi, dan omzet untuk periode harian, mingguan, bulanan, tahunan, serta YTD.
+- Grafik churn 12 bulan ditambahkan. Churn dihitung dari pelanggan aktif bulan lalu yang tidak kembali bulan ini; bulan tanpa basis pelanggan ditampilkan sebagai jeda data, bukan 0%.
+- Pengujian akhir churn, tren naik/turun, state kosong, desktop, dan mobile lulus 100%.
 
 ## Backlog Prioritas
 ### P0

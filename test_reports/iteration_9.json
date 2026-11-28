@@ -1,0 +1,31 @@
+{
+  "summary": "Focused final churn retest passed: 7/7 backend tests serial; real public API preserves null for zero-base months. Empty history draws no numeric dots/line. Real mixed history plots genuine 0% and 100%, with exactly five numeric dots and two disconnected segments across internal null months. Numeric tooltips, manual refresh, all five growth cards and stable desktop/mobile layouts passed. No product code changed.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_monthly_churn.py",
+    "/app/backend/tests/monthly_churn_ui_fixture.py",
+    "/app/test_reports/pytest/monthly_churn_iteration9.xml"
+  ],
+  "action_items": [
+    "No blocking fix required for requested churn behavior. Optional: if an explicit unavailable tooltip is desired, allow null tooltip payloads (Tooltip filterNull=false) or add a visible empty state; currently null months intentionally display a gap and no tooltip, never 0%."
+  ],
+  "critical_code_review_comments": [
+    "GrowthPanel directly uses churn_history and connectNulls=false; the prior null-to-zero coercion is removed.",
+    "ChurnTooltip's null-label branch is not reached during real null-month hover: Recharts default filterNull removes null payloads and the custom tooltip returns early for empty payload. The requested optional label could not be activated; no false numeric tooltip appears."
+  ],
+  "updated_files": [
+    "/app/backend/tests/monthly_churn_ui_fixture.py",
+    "/app/test_reports/pytest/monthly_churn_iteration9.xml",
+    "/app/test_reports/iteration_9.json"
+  ],
+  "success_rate": {"backend": "100% (7/7)", "frontend": "100% of executed required checks; optional null-label tooltip not activatable"},
+  "test_credentials": "Read /app/memory/test_credentials.md and used its documented manager credentials. No credentials changed.",
+  "seed_data_creation": "No seed/reset/upload operations. Four TEST_ transactions created by pytest and five TEST_ UI trend transactions created directly in real MongoDB. All nine deleted only by captured exact _ids; absence assertions passed. UI fixture state file removed. Existing data untouched.",
+  "test_side_effects": "No integration key accessed, displayed, generated or rotated. No MOCKED API/database/integration. Tests use real public API plus deterministic pure calculation inputs.",
+  "flaky_tests": [],
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run test_monthly_churn.py only with frontend env exported and explicit -n 0; other integration suites can rotate keys. UI fixture now uses iteration9_churn_fixture_ids.json and five records, producing rates [null,null,null,null,0,100,null,null,null,100,0,100] on the current November 2026 container clock. Genuine tooltips verified: Sep 26 '100% · 1 dari 1 pelanggan', Oct 26 '0% · 0 dari 1 pelanggan'. Desktop 1920x1080 and mobile 390x844 tested. Allow >2 seconds for Recharts resize animation: intermediate resize screenshot briefly shows old coordinates, but fresh mobile load and settled coordinates confirm all five dots inside SVG with two disconnected segments. Final mobile evidence is iteration9_mixed_mobile_final.jpeg. Polling and connection/key controls deliberately outside this focused retest. All test rows cleaned.",
+  "rca of the issue": "Original null-to-zero plotting defect is resolved: backend rate=null remains null through GrowthPanel, so Recharts omits numeric points and breaks paths. Numeric zero remains a dot at y=210 and numeric 100 remains a dot at y=20 in the 240px chart; desktop path has exactly two M subpaths across internal null history. Hidden null tooltip is explained by Recharts null-payload filtering, not coercion."
+}

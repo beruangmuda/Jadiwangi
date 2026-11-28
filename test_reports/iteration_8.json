@@ -1,0 +1,44 @@
+{
+  "summary": "Monthly churn verification: 7/7 pytest cases passed against public API and extracted pure calculation functions. Real Mongo fixtures validated all 12 churn buckets; September-only customer yields October 100%, consecutive-month/duplicate transactions yield 0%, empty basis yields null, and Jakarta/year boundaries pass. Desktop/mobile chart, correct title/definition, five existing growth cards, manual refresh and real rising/falling chart coordinates verified. One confirmed defect: frontend converts null churn to 0%. All seven inserted transactions removed by exact Mongo ids; no product code changed.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {
+        "flow": "Zero-base monthly churn visualization",
+        "issue": "API correctly returns rate=null, base_customers=0. GrowthPanel.jsx:17 replaces null with 0, rendering a numeric 0% point and tooltip '0% · 0 dari 0 pelanggan'. Reproduced on real empty-history API response. Undefined churn is indistinguishable from genuine 0% retention and creates misleading trend segments.",
+        "affected_selectors": ["[data-testid='monthly-churn-chart']", ".recharts-tooltip-wrapper"]
+      }
+    ],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_monthly_churn.py",
+    "/app/backend/tests/monthly_churn_ui_fixture.py",
+    "/app/test_reports/pytest/monthly_churn_iteration8.xml"
+  ],
+  "action_items": [
+    "Preserve API null rates in chart data. Show gaps/no-data state for zero-base months rather than 0%; if tooltip is provided, label it 'Belum ada basis pelanggan'. Keep genuine rate=0 plotted normally.",
+    "Retest null visualization alongside mixed 100%/0% history after fix; nonzero-point tooltip remains unverified because automated hover returned no tooltip text. Polling was not reached in that script, so do not count it as retested."
+  ],
+  "critical_code_review_comments": [
+    "GrowthPanel.jsx:17 is the confirmed null-to-zero defect; remove the rate ?? 0 coercion and provide an explicit empty-history presentation.",
+    "server.py:572-588 loads all transactions and repeatedly scans them for both growth and 12 churn buckets on every 30-second dashboard poll. Consider one monthly grouped aggregation for larger histories; no load benchmark performed.",
+    "Existing test_jadiwangi_growth_integration.py:214-238 extracts get_growth but its AST harness omits newly required shift_month/churn_history helpers. This is a code-review finding, not an executed regression in this iteration; update that harness before running the older full suite."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_monthly_churn.py",
+    "/app/backend/tests/monthly_churn_ui_fixture.py",
+    "/app/test_reports/pytest/monthly_churn_iteration8.xml",
+    "/app/test_reports/iteration_8.json"
+  ],
+  "success_rate": {"backend": "100% (7/7)", "frontend": "87.5% (7/8 completed check groups; nonzero tooltip and polling inconclusive/not completed)"},
+  "test_credentials": "Read /app/memory/test_credentials.md and used documented primary manager credentials. No credentials changed.",
+  "seed_data_creation": "No seed/reset/upload/key-generation operations. Four temporary TEST_ transactions in pytest fixture plus three temporary TEST_ UI trend transactions inserted into real app_transactions. Each removed only by captured _id; cleanup absence assertions passed. Fixture id state file removed after cleanup. No existing transaction or integration configuration changed.",
+  "test_side_effects": "No API key rotated, displayed, logged or accessed. No MOCKED API, database or integration. Pure-function tests use deterministic input rows without mocking external dependencies.",
+  "flaky_tests": [],
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run test_monthly_churn.py only with REACT_APP_BACKEND_URL exported from frontend/.env and -n 0. Do not blindly rerun previous suites that rotate integration keys or reset sample data. Current container/public API clock was November 2026; deterministic method test explicitly fixes October 2026 for September-to-October example. API returned 12 chronological buckets Dec 2025-Nov 2026. Desktop 1920x1080 and mobile 390x844 had no horizontal page overflow. Real UI fixture produced Sep=100%, Oct=0%, Nov=100%; plotted 100% dot y-coordinate was above 0% dot and screenshot confirms rising/falling line. Two trend tooltip attempts stopped without claiming a product defect: first short animation wait, second 2-second wait yielded 12 dots but hovering 100% dot yielded empty tooltip text. Zero-base tooltip did reproduce successfully in earlier UI run. No further selector retries performed. Polling statement from iteration 7 was not independently retested here.",
+  "rca of the issue": "Open dashboard with no historical app transactions, GET /api/growth returns all rate=null and base_customers=0, but GrowthPanel maps each item to rate: item.rate ?? 0. Recharts receives fabricated zeroes and draws a flat 0% line; hovering Dec 25 explicitly showed '0% · 0 dari 0 pelanggan'. Preserve null and render undefined data as unavailable, not a numeric rate."
+}
