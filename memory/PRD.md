@@ -48,6 +48,7 @@ Ak ingin membuat dashboard untuk analisa pelanggan di jadiwangi. masuknya dari t
 - Panel pertumbuhan kini memantau pelanggan baru/kembali, transaksi, dan omzet untuk periode harian, mingguan, bulanan, tahunan, serta YTD.
 - Grafik churn 12 bulan ditambahkan. Churn dihitung dari pelanggan aktif bulan lalu yang tidak kembali bulan ini; bulan tanpa basis pelanggan ditampilkan sebagai jeda data, bukan 0%.
 - Pengujian akhir churn, tren naik/turun, state kosong, desktop, dan mobile lulus 100%.
+- Area unggah kini menjelaskan bahwa setiap file membangun riwayat pelanggan bulanan berkelanjutan untuk perbandingan year-on-year yang akurat.
 
 ## Backlog Prioritas
 ### P0
