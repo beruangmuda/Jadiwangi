@@ -2,7 +2,7 @@ import { Employees } from './src/Employees';
 import type { Profile } from './src/profiles';
 import { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Image, useWindowDimensions, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Image, Platform, useWindowDimensions, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { PayrollScreen, type PayrollEntry } from './src/PayrollScreen';
@@ -39,8 +39,10 @@ export default function App() {
 }
 
 function PayrollApp() {
-  const compact = useWindowDimensions().width < 620;
-  const [tab, setTab] = useState<Tab>('Gaji');
+  const width = useWindowDimensions().width;
+  const desktop = Platform.OS === 'web' && width >= 1100;
+  const compact = width < 620;
+  const [tab, setTab] = useState<Tab>(desktop ? 'Laporan' : 'Gaji');
   const [book, setBook] = useState<Book>(emptyBook);
   const [connection, setConnection] = useState<Connection | null>(null);
   const [fields, setFields] = useState<Connection>(emptyConnection);
@@ -160,15 +162,15 @@ function PayrollApp() {
 
   const months = summarizeYear(demo ? exampleBook(year) : book, year, demo ? 'Karyawan A' : profile?.name);
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={[styles.safe, desktop && {flexDirection:'row'}]}>
       <StatusBar barStyle="light-content" />
-      <View style={styles.header}>
-        <View style={styles.headerInner}>
+      <View style={[styles.header, desktop && styles.rail]}>
+        <View style={[styles.headerInner, desktop && styles.railInner]}>
           <View style={styles.brand}><Image accessibilityLabel="Logo Jadiwangi Laundry" source={require('./assets/jadiwangi.png')} style={{width:54,height:54,borderRadius:27}} /><View>
-            <Text style={styles.brandName}>Jadiwangi Laundry</Text>
+            <Text style={[styles.brandName, desktop && {fontSize:17}]}>Jadiwangi Laundry</Text>
             <Text style={styles.branch}>Penggajian</Text></View>
           </View>
-          <View accessibilityRole="tablist" style={[styles.nav, compact && {width:'100%'}]}>
+          <View accessibilityRole="tablist" style={[styles.nav, compact && {width:'100%'}, desktop && styles.railNav]}>
             {tabs.map((item) => (
               <Pressable
                 accessibilityRole="tab" accessibilityState={{ selected: item === tab }}
@@ -184,7 +186,7 @@ function PayrollApp() {
       {initializing ? (
         <View style={styles.progress}><ActivityIndicator color="#67DBFF" /><Text style={styles.muted}>Memuat data gaji…</Text></View>
       ) : (
-        <ScrollView key={tab} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
+        <ScrollView key={tab} style={desktop && {flex:1,minWidth:0}} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.page, desktop && {paddingHorizontal:32,paddingTop:28}]}>
           <View style={styles.content}>
             {demo ? (
               <View style={styles.info}><Text style={styles.infoText}>Data contoh. Angka ini untuk melihat cara kerja grafik.</Text>
@@ -246,6 +248,9 @@ function PayrollApp() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#090B13' },
   header: { backgroundColor: '#111624', borderBottomWidth: 1, borderBottomColor: '#27334a' },
+  rail: {width:240, borderRightWidth:1, borderRightColor:'#27334a'},
+  railInner: {flexDirection:'column', alignItems:'stretch', justifyContent:'flex-start', flexWrap:'nowrap', paddingTop:28, gap:32},
+  railNav: {flexDirection:'column', gap:8, padding:6},
   headerInner: {
     width: '100%', alignSelf: 'center', maxWidth: 1120, paddingHorizontal: 15, paddingVertical: 10,
     flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10,

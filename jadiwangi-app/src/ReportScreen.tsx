@@ -306,6 +306,8 @@ function MonthEditor({ row, onSave, onCancel }: {
 }
 
 export function ReportScreen({ year, months, onYearChange, onSaveMonth, embedded = false, loading, error, onRetry }: ReportProps) {
+  const { width } = useWindowDimensions();
+  const desktop = Platform.OS === 'web' && width >= 1100;
   const rows = byYear(year, months);
   const [index, setIndex] = useState<number | null>(null);
   const [editingMonth, setEditingMonth] = useState<string | null>(null);
@@ -354,6 +356,8 @@ export function ReportScreen({ year, months, onYearChange, onSaveMonth, embedded
       ) : (
         <>
           <AnnualTotals months={rows} />
+          <View style={desktop ? styles.desktopColumns : {gap:15}}>
+          <View style={desktop && {flex:1,minWidth:0}}>
           <Card title="Perbandingan bulanan">
             <View style={styles.periodRow}>
               <Text accessibilityLiveRegion="polite" style={styles.monthTitle}>{formatPayrollMonth(row.month)}</Text>
@@ -373,7 +377,9 @@ export function ReportScreen({ year, months, onYearChange, onSaveMonth, embedded
               </Pressable>
             ))}
           </Card>
-          <Trend months={rows} selected={selected} onSelect={selectMonth} editing={editing} />
+          </View>
+          <View style={desktop && {flex:1.25,minWidth:0}}><Trend months={rows} selected={selected} onSelect={selectMonth} editing={editing} /></View>
+          </View>
         </>
       )}
     </View>
@@ -392,6 +398,7 @@ export function ReportScreen({ year, months, onYearChange, onSaveMonth, embedded
 export default ReportScreen;
 
 const styles = StyleSheet.create({
+  desktopColumns: {flexDirection:'row', gap:16, alignItems:'flex-start'},
   screen: { flex: 1, backgroundColor: colors.paper },
   scroll: { flexGrow: 1, padding: 15, paddingBottom: 32 },
   content: { width: '100%', maxWidth: 1080, alignSelf: 'center', gap: 15 },
