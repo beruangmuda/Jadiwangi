@@ -1,5 +1,5 @@
 const REQUEST_LIMIT = 32 * 1024;
-const TOKEN_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
+const TOKEN_PATTERN = /^[A-Za-z0-9_-]{14,128}$/;
 const PERIOD_PATTERN = /^[1-9]\d{3}-(?:0[1-9]|1[0-2])$/;
 
 const PAYROLL_HEADERS = [

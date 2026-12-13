@@ -12,7 +12,7 @@ type Action =
 
 const storeKey = 'jadiwangi.payroll.connection.v1';
 const endpointPattern = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
-const tokenPattern = /^[A-Za-z0-9_-]{32,128}$/;
+const tokenPattern = /^[A-Za-z0-9_-]{14,128}$/;
 
 export function validConnection({ endpoint, token }: Connection) {
   return endpointPattern.test(endpoint.trim()) && tokenPattern.test(token.trim());

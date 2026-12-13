@@ -23,7 +23,7 @@ Tab **Karyawan** dibuat otomatis saat profil pertama disimpan. Pemilik dengan de
 Database memakai tab **Penggajian**, **Omzet**, dan arsip opsional **Arsip Gaji**. Jaga spreadsheet tetap privat. Setelan ini dilakukan sekali oleh pemilik spreadsheet.
 
 1. Buka spreadsheet database, pilih **Ekstensi → Apps Script**, lalu isi editor dengan `google-sheets/Code.gs`.
-2. Di **Setelan proyek → Properti skrip**, buat `SPREADSHEET_ID` dengan ID spreadsheet dan `API_TOKEN` dengan kunci acak minimal 32 karakter. Kunci dapat dibuat dengan `openssl rand -hex 32`. Simpan kunci hanya di properti skrip dan Setelan aplikasi.
+2. Di **Setelan proyek → Properti skrip**, buat `SPREADSHEET_ID` dengan ID spreadsheet dan `API_TOKEN` dengan kunci pribadi sepanjang 14–128 karakter (huruf, angka, tanda hubung, atau garis bawah). Kunci dapat dibuat dengan `openssl rand -hex 32`. Simpan kunci hanya di properti skrip dan Setelan aplikasi.
 3. Pilih **Deploy → New deployment → Web app**. Jalankan sebagai pemilik. Endpoint menerima koneksi aplikasi lewat URL `/exec`. Pada akun yang mengizinkan akses **Anyone**, kunci akses melindungi setiap permintaan. Berbagi endpoint saja tidak membuka spreadsheet. Konfirmasi akses Google ketika diminta.
 4. Di aplikasi buka **Setelan**, isi URL web app dan kunci akses, lalu pilih **Hubungkan**. Aplikasi memeriksa akses sebelum menyimpan Setelan. Kunci di Android dan iOS tersimpan di penyimpanan aman perangkat. Pada pratinjau web setelan berlaku selama halaman dibuka.
 
