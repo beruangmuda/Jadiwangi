@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "Gaji Jadiwangi Laundry",
+    "slug": "jadiwangi-payroll",
+    "scheme": "jadiwangi-payroll",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#090B13",
+    "ios": {
+      "bundleIdentifier": "app.jadiwangi.payroll",
+      "buildNumber": "1",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "app.jadiwangi.payroll",
+      "versionCode": 1,
+      "allowBackup": false
+    },
+    "web": {
+      "bundler": "metro",
+      "lang": "id"
+    },
+    "plugins": ["expo-secure-store"]
+  }
+}
