@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  useWindowDimensions,
   Platform,
   Pressable,
   ScrollView,
@@ -168,13 +169,22 @@ function MonthlyComparison({ row }: { row: MonthlyReport }) {
   );
 }
 
-function Trend({ months }: { months: readonly MonthlyReport[] }) {
+function Trend({ months, selected, onSelect, editing }: { months: readonly MonthlyReport[]; selected: number; onSelect: (index: number) => void; editing: boolean }) {
+  const compact = useWindowDimensions().width < 600;
+  const start = compact && selected >= 6 ? 6 : 0;
+  const visible = compact ? months.slice(start, start + 6) : months;
   const { high, low, span, hasNumbers } = scale(months.flatMap((row) => series.map(({ key }) => row[key])));
   const baseline = high === 0 && low === 0 ? chartHeight : Math.round(chartHeight * high / span);
   const hasMissing = months.some((row) => series.some(({ key }) => row[key] === null));
 
   return (
     <Card title="Tren Januari–Desember">
+      {compact && <View style={styles.halves}>{['Jan–Jun', 'Jul–Des'].map((label, half) => (
+        <Pressable key={label} accessibilityRole="button" accessibilityState={{selected: start === half * 6, disabled: editing}} disabled={editing}
+          onPress={() => onSelect(half * 6 + selected % 6)} style={[styles.half, start === half * 6 && styles.activeHalf]}>
+          <Text style={styles.secondaryText}>{label}</Text>
+        </Pressable>
+      ))}</View>}
       <View style={styles.legend}>
         {series.map(({ key, label, color }) => (
           <View key={key} style={styles.legendItem}>
@@ -190,16 +200,15 @@ function Trend({ months }: { months: readonly MonthlyReport[] }) {
         </View>
       )}
       <View
-        accessible
-        accessibilityRole="image"
-        accessibilityLabel={hasNumbers
-          ? 'Grafik perbandingan gaji bersih karyawan terpilih, gaji bersih semua pegawai, dan omzet. Pilih bulan untuk membaca nilainya.'
-          : 'Grafik Januari sampai Desember. Belum ada data.'}
+        accessible={false}
         style={styles.chart}
       >
         <View style={[styles.baseline, { top: Math.min(baseline, chartHeight - 1) }]} />
-        {months.map((row, index) => (
-          <View key={row.month} style={styles.trendMonth}>
+        {visible.map((row, index) => (
+          <Pressable key={row.month} accessibilityRole="button" disabled={editing}
+            accessibilityState={{ selected: selected === start + index, disabled: editing }}
+            accessibilityLabel={formatPayrollMonth(row.month) + '. ' + series.map(({key,label}) => label + ' ' + (row[key] === null ? 'belum ada data' : formatPayrollRupiah(row[key]))).join(', ')}
+            onPress={() => onSelect(start + index)} style={styles.trendMonth}>
             <View style={styles.monthBars}>
               {series.map(({ key, color }) => {
                 const value = row[key];
@@ -215,8 +224,8 @@ function Trend({ months }: { months: readonly MonthlyReport[] }) {
                 );
               })}
             </View>
-            <Text numberOfLines={1} adjustsFontSizeToFit style={styles.monthLabel}>{abbreviations[index]}</Text>
-          </View>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.monthLabel, compact && {fontSize:13}, selected === start + index && {color:colors.accent,fontWeight:"bold"}]}>{abbreviations[start + index]}</Text>
+          </Pressable>
         ))}
       </View>
       {hasMissing && (
@@ -344,6 +353,7 @@ export function ReportScreen({ year, months, onYearChange, onSaveMonth, embedded
         </View>
       ) : (
         <>
+          <AnnualTotals months={rows} />
           <Card title="Perbandingan bulanan">
             <View style={styles.periodRow}>
               <Text accessibilityLiveRegion="polite" style={styles.monthTitle}>{formatPayrollMonth(row.month)}</Text>
@@ -363,8 +373,7 @@ export function ReportScreen({ year, months, onYearChange, onSaveMonth, embedded
               </Pressable>
             ))}
           </Card>
-          <Trend months={rows} />
-          <AnnualTotals months={rows} />
+          <Trend months={rows} selected={selected} onSelect={selectMonth} editing={editing} />
         </>
       )}
     </View>
@@ -389,14 +398,14 @@ const styles = StyleSheet.create({
   card: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 20, padding: 14, gap: 11 },
   pageTitle: { color: colors.text, fontSize: 21, fontWeight: '800' },
   title: { color: colors.text, fontSize: 17, fontWeight: '800' },
-  caption: { color: colors.muted, fontSize: 12, lineHeight: 17 },
+  caption: { color: colors.muted, fontSize: 14, lineHeight: 20 },
   label: { color: colors.text, fontSize: 13, fontWeight: '600', flexShrink: 1 },
-  amount: { color: colors.text, fontSize: 13, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  amount: { color: colors.text, fontSize: 17, fontWeight: '800', fontVariant: ['tabular-nums'] },
   periodRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 9 },
   periodCopy: { flex: 1, minWidth: 0, gap: 3 },
   monthTitle: { color: colors.accent, fontSize: 14, fontWeight: '700', flex: 1 },
   arrowGroup: { flexDirection: 'row', gap: 6 },
-  arrowButton: { width: 44, height: 44, borderRadius: 11, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.input, alignItems: 'center', justifyContent: 'center' },
+  arrowButton: { width: 48, height: 48, borderRadius: 11, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.input, alignItems: 'center', justifyContent: 'center' },
   arrow: { color: colors.accent, fontSize: 23, fontWeight: '700', lineHeight: 28 },
   faded: { opacity: 0.65 },
   comparison: { gap: 11 },
@@ -405,6 +414,9 @@ const styles = StyleSheet.create({
   track: { height: 7, borderRadius: 5, backgroundColor: colors.border, overflow: 'hidden' },
   horizontalBar: { position: 'absolute', top: 0, bottom: 0, borderRadius: 3 },
   zeroMark: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: colors.muted },
+  halves: {flexDirection:'row', gap:8},
+  half: {flex:1, alignItems:'center', justifyContent:'center', minHeight:48, borderWidth:1, borderColor:colors.border, borderRadius:12},
+  activeHalf: {backgroundColor:'#21364D', borderColor:colors.accent},
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 9 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   legendDot: { width: 8, height: 8, borderRadius: 4 },
@@ -418,7 +430,7 @@ const styles = StyleSheet.create({
   monthLabel: { color: colors.muted, fontSize: 9, textAlign: 'center' },
   annualMetrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 11 },
   annualMetric: { flexBasis: 165, flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 3, paddingTop: 8, borderTopWidth: 1, borderColor: colors.border },
-  annualValue: { color: colors.text, fontSize: 17, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  annualValue: { color: colors.text, fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] },
   status: { minHeight: 105, alignItems: 'center', justifyContent: 'center', gap: 9, padding: 14 },
   secondaryButton: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 11, borderWidth: 1, borderColor: colors.border, backgroundColor: '#193450' },
   secondaryText: { color: colors.accent, fontSize: 13, fontWeight: '700' },
