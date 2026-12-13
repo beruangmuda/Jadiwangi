@@ -426,7 +426,7 @@ const styles = StyleSheet.create({
   columns: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 15 },
   formColumn: { flexBasis: 382, flexGrow: 1.3, flexShrink: 1, minWidth: 0, gap: 15 },
   resultsColumn: { flexBasis: 305, flexGrow: 1, flexShrink: 1, minWidth: 0 },
-  hero: { backgroundColor: '#132440', borderColor: '#2B4268', borderWidth: 1, borderRadius: 22, padding: 17, gap: 7 },
+  hero: { backgroundColor: '#18273D', borderLeftWidth: 4, borderLeftColor: '#C6A2FF', borderColor: '#354660', borderWidth: 1, borderRadius: 22, padding: 17, gap: 7 },
   heroLabel: { color: colors.accent, fontSize: 14, fontWeight: '700' },
   heroAmount: { color: colors.text, fontSize: 34, fontWeight: '800', fontVariant: ['tabular-nums'] },
   heroMetrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 5 },

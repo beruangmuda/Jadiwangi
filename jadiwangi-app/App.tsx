@@ -2,7 +2,7 @@ import { Employees } from './src/Employees';
 import type { Profile } from './src/profiles';
 import { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Image, useWindowDimensions, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { PayrollScreen, type PayrollEntry } from './src/PayrollScreen';
@@ -39,6 +39,7 @@ export default function App() {
 }
 
 function PayrollApp() {
+  const compact = useWindowDimensions().width < 620;
   const [tab, setTab] = useState<Tab>('Gaji');
   const [book, setBook] = useState<Book>(emptyBook);
   const [connection, setConnection] = useState<Connection | null>(null);
@@ -163,16 +164,16 @@ function PayrollApp() {
       <StatusBar barStyle="light-content" />
       <View style={styles.header}>
         <View style={styles.headerInner}>
-          <View style={styles.brand}>
+          <View style={styles.brand}><Image accessibilityLabel="Logo Jadiwangi Laundry" source={require('./assets/jadiwangi.png')} style={{width:54,height:54,borderRadius:27}} /><View>
             <Text style={styles.brandName}>Jadiwangi Laundry</Text>
-            <Text style={styles.branch}>Penggajian</Text>
+            <Text style={styles.branch}>Penggajian</Text></View>
           </View>
-          <View accessibilityRole="tablist" style={styles.nav}>
+          <View accessibilityRole="tablist" style={[styles.nav, compact && {width:'100%'}]}>
             {tabs.map((item) => (
               <Pressable
                 accessibilityRole="tab" accessibilityState={{ selected: item === tab }}
                 key={item} onPress={() => changeTab(item)}
-                style={({ pressed }) => [styles.tab, item === tab && styles.active, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.tab, compact && {flex:1,alignItems:'center'}, item === tab && styles.active, pressed && styles.pressed]}
               >
                 <Text style={[styles.tabLabel, item === tab && styles.activeText]}>{item}</Text>
               </Pressable>
@@ -249,20 +250,20 @@ const styles = StyleSheet.create({
     width: '100%', alignSelf: 'center', maxWidth: 1120, paddingHorizontal: 15, paddingVertical: 10,
     flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10,
   },
-  brand: { gap: 2 },
-  brandName: { color: '#F5F6FF', fontSize: 16, fontWeight: '800' },
+  brand: { flexDirection:'row', alignItems:'center', gap: 12 },
+  brandName: { color: '#F5F6FF', fontSize: 22, fontWeight: '800' },
   branch: { color: '#AAB4CB', fontSize: 12 },
-  nav: { flexDirection: 'row', gap: 4 },
+  nav: { flexDirection: 'row', gap: 4, backgroundColor:'#0B101B', padding:4, borderRadius:14 },
   tab: { justifyContent: 'center', minHeight: 40, borderRadius: 9, paddingHorizontal: 9 },
   active: { backgroundColor: '#193348' },
   tabLabel: { color: '#BCC8E3', fontSize: 13, fontWeight: '700' },
   activeText: { color: '#67DBFF' },
-  page: { flexGrow: 1, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 36 },
+  page: { flexGrow: 1, paddingHorizontal: 12, paddingTop: 18, paddingBottom: 36 },
   content: { width: '100%', maxWidth: 1120, alignSelf: 'center', gap: 10 },
   progress: { flex: 1, gap: 12, justifyContent: 'center', alignItems: 'center' },
   card: {
-    backgroundColor: '#111624', borderColor: '#27334a', borderWidth: 1, borderRadius: 16,
-    padding: 16, gap: 14, width: '100%', maxWidth: 600, alignSelf: 'center',
+    backgroundColor: '#111624', borderColor: '#27334a', borderWidth: 1, borderRadius: 20,
+    padding: 18, gap: 14, width: '100%', maxWidth: 600, alignSelf: 'center',
   },
   title: { color: '#F5F6FF', fontSize: 25, fontWeight: '800' },
   muted: { color: '#AAB4CB', fontSize: 14, lineHeight: 21 },
