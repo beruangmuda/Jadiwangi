@@ -53,3 +53,8 @@ test('COGS takes 100% actual payroll and recorded utilities, ignoring legacy all
  assert.equal(report.productionLabor,2000000);assert.equal(report.productionUtility,200000);
  assert.equal(report.cogs,2700000);assert.equal(report.cogsPerKg,2700);
 });
+test('when a closed detergent cycle covers the month, replace detergent purchase cost without double counting',()=>{
+ const r=calcBusinessReport({month:'2026-12',rows:[txn('a','Detergen (jerigen)',500000,'2 jerigen'),txn('b','Bahan laundry',200000,'Pewangi'),txn('c','Listrik',100000)],revenue:10000000,payrollCost:2000000,payrollNet:1900000,payrollComplete:true,settings:{},laundryVolumeKg:1050,detergentConsumed:300000,detergentPurchasesInMonth:500000});
+ assert.equal(r.costs['Bahan laundry'],700000);assert.equal(r.expenses,800000);
+ assert.equal(r.materialCost,500000);assert.equal(r.cogs,2600000);assert.equal(r.cogsPerKg,2476);
+});

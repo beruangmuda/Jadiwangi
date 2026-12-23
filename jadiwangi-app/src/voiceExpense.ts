@@ -1,8 +1,9 @@
 import type { LedgerDraft, Outlet } from './finance';
+import {hasDetergent,parseJerrycans,parseJerrycanAnswer,withJerrycanNote} from './detergentCycle.ts';
 export type ExpenseCategory='Bahan laundry'|'Listrik & air'|'Air PAM'|'Listrik'|'WiFi'|'Sewa ruko'|'Tabungan sewa ruko'|'Pembayaran gaji/kasbon'|'Operasional'|'Petty cash'|'Transportasi'|'Lainnya';
 export type PaymentMethod=LedgerDraft['method'];
-export type ExpenseState={amount?:number;category?:ExpenseCategory;description?:string;method?:PaymentMethod;date:string;outlet?:Outlet;issue?:string;cancelled?:boolean;blockedOutlet?:string;unpaid?:boolean};
-export type Question='amount'|'description'|'category'|'method'|'date'|'outlet'|'unpaid'|'complete'|'cancelled';
+export type ExpenseState={amount?:number;category?:ExpenseCategory;description?:string;method?:PaymentMethod;date:string;outlet?:Outlet;issue?:string;cancelled?:boolean;blockedOutlet?:string;unpaid?:boolean;jerrycans?:number|null};
+export type Question='amount'|'description'|'category'|'method'|'date'|'outlet'|'unpaid'|'jerrycans'|'complete'|'cancelled';
 const words:Record<string,number>={nol:0,satu:1,dua:2,tiga:3,empat:4,lima:5,enam:6,tujuh:7,delapan:8,sembilan:9,sepuluh:10,sebelas:11,seratus:100,seribu:1000,sejuta:1000000};
 const w=Object.keys(words).filter(k=>!['seribu','sejuta'].includes(k)).join('|')+'|belas|puluh|ratus|koma';
 const moneyRegex=new RegExp('\\b(?:rp\\.?\\s*)?([0-9]+(?:[.,][0-9]+)*|(?:(?:'+w+')\\s+)*(?:'+w+'))\\s*(juta|jt|ribu|rb|rupiah)\\b|\\brp\\.?\\s*([0-9]+(?:[.,][0-9]+)*)|\\b(seribu|sejuta)\\b','gi');
@@ -35,7 +36,7 @@ function amounts(text:string,expected:Question):{values:number[];spans:string[];
    const s=text.replace(/^(?:total|nominal|harganya|jumlahnya)\s*/i,'').trim().replace(/[.!?]$/,'');
    if(/^\d{3,}$|^[1-9][0-9]{0,2}(?:\.[0-9]{3})+$/.test(s)){const n=numberText(s,1);if(n!==null){values.push(n);spans.push(s);}}
  }
- const distinct=[...new Set(values)];return {values:distinct,spans,ambiguity:matches.length+bare.length>1||distinct.length>1||/\b(masing[- ]masing|per\s+(?:kg|liter|pcs|botol|bungkus|buah|unit)|\d+\s*(?:x|kali)\s*\d+)\b/i.test(text)||matches.some(m=>!m[0])};
+ const distinct=[...new Set(values)];return {values:distinct,spans,ambiguity:matches.length+bare.length>1||distinct.length>1||/\b(masing[- ]masing|per\s+(?:kg|liter|pcs|botol|bungkus|buah|unit|jerigen|jirigen|jerrycan)|\d+\s*(?:x|kali)\s*\d+)\b/i.test(text)||matches.some(m=>!m[0])};
 }
 function category(t:string):ExpenseCategory|undefined{
  if(/\b(petty[ -]?cash|kas kecil)\b/i.test(t))return 'Petty cash';
@@ -71,7 +72,7 @@ function validDate(s:string){const dt=new Date(s+'T12:00:00Z');return /^\d{4}-\d
 function shift(s:string,d:number){const x=new Date(s+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+d);return x.toISOString().slice(0,10)}
 export function nextQuestion(s:ExpenseState):Question{
  if(s.cancelled)return 'cancelled';if(s.blockedOutlet)return 'outlet';if(s.unpaid)return 'unpaid';if(s.issue==='date')return 'date';
- if(!s.amount)return 'amount';if(!s.description)return 'description';if(!s.category)return 'category';if(!s.outlet)return 'outlet';if(!s.method)return 'method';return 'complete';
+ if(!s.amount)return 'amount';if(!s.description)return 'description';if(!s.category)return 'category';if(!s.outlet)return 'outlet';if(!s.method)return 'method';if(hasDetergent(s.description)&&s.jerrycans===undefined)return 'jerrycans';return 'complete';
 }
 export function questionText(s:ExpenseState,activeOutlet:string,outlets:Outlet[]=[{id:activeOutlet,name:activeOutlet}]):string{
  switch(nextQuestion(s)){
@@ -83,6 +84,7 @@ export function questionText(s:ExpenseState,activeOutlet:string,outlets:Outlet[]
  case 'description':return 'Pengeluaran itu untuk apa? Sebutkan barang atau keperluannya.';
  case 'category':return 'Masuk kategori apa: bahan laundry, listrik, air PAM, WiFi, sewa ruko, tabungan sewa, petty cash, operasional, transportasi, atau lainnya?';
  case 'method':return s.issue==='ambiguousMethod'?'Aku mendengar beberapa metode pembayaran. Pilih satu metode yang digunakan.':'Pembayarannya menggunakan tunai, QRIS, transfer, atau metode lainnya?';
+ case 'jerrycans':return 'Berapa jerigen detergen yang kamu beli? Sebut jumlah jerigen, atau tidak tahu jika memang belum diketahui.';
  case 'complete':return 'Semua informasi sudah lengkap.';
  }
 }
@@ -90,6 +92,15 @@ export function applyExpense(previous:ExpenseState,utterance:string,today:string
  const text=utterance.trim().slice(0,500),t=text.toLowerCase().replace(/\s+/g,' '),expected=nextQuestion(previous);if(!text)return previous;
  if(/\b(batal(?:kan)?|jangan (?:catat|simpan)|hapus draft|tidak jadi)\b/.test(t))return {...previous,cancelled:true};
  const state:ExpenseState={...previous,issue:undefined,cancelled:false};
+ if(expected==='jerrycans'){
+  const qty=parseJerrycanAnswer(text);
+  if(qty!==null)return {...state,jerrycans:qty};
+  if(/^(?:tidak tahu|nggak tahu|gak tahu|belum tahu|bukan jerigen|bukan jirigen|tidak ada|lewati)[.!?]?$/i.test(text))return {...state,jerrycans:null};
+ }
+ if(hasDetergent(t)||hasDetergent(state.description??'')){
+  const qty=parseJerrycans(text);
+  if(qty!==null)state.jerrycans=qty;
+ }
  if(/\b(belum (?:lunas|bayar|dibayar|beli)|utang|hutang|bayar nanti|rencana|mau beli|akan beli)\b/.test(t))state.unpaid=true;
  else if(state.unpaid&&/\b(sudah (?:lunas|bayar|dibayar))\b/.test(t))state.unpaid=false;
  const exact=outlets.filter(o=>outletAliases(o).includes(normalizeOutlet(t).replace(/^(?:outlet|cabang) /,'')));
@@ -107,7 +118,7 @@ export function applyExpense(previous:ExpenseState,utterance:string,today:string
  else if(/\bhari ini\b/.test(t))state.date=today;
  else if(dateMatch){const ds=dateMatch[1]||dateMatch[4]+'-'+dateMatch[3].padStart(2,'0')+'-'+dateMatch[2].padStart(2,'0');if(validDate(ds)&&ds<=today)state.date=ds;else state.issue='date';}
  else if(/\b(tanggal|tgl|bulan lalu|minggu lalu|besok|tadi malam)\b/.test(t)||expected==='date')state.issue='date';
- const a=amounts(t,expected);
+ const a=amounts(t.replace(/\b\d+\s*(?:jirigen|jerigen|jerrycan|jerry\s+can)\b/gi,' '),expected);
  if(a.ambiguity){delete state.amount;state.issue=state.issue||'ambiguousAmount';}
  else if(a.values.length===1)state.amount=a.values[0];
  else if(expected==='amount'&&/\b(seratus|puluh|ratus|sejuta|seribu)\b/.test(t)){state.amount=undefined;}
@@ -128,5 +139,5 @@ export function applyExpense(previous:ExpenseState,utterance:string,today:string
 }
 export function toExpenseDraft(s:ExpenseState,clientId:string):LedgerDraft{
  if(nextQuestion(s)!=='complete'||!s.amount||!s.category||!s.description||!s.outlet||!s.method)throw Error('Informasi pengeluaran belum lengkap.');
- return {client_id:clientId,business_date:s.date,kind:'expense',category:s.category,amount:s.amount,method:s.method,note:s.description};
+ return {client_id:clientId,business_date:s.date,kind:'expense',category:s.category,amount:s.amount,method:s.method,note:hasDetergent(s.description)?withJerrycanNote(s.description,s.jerrycans??null):s.description};
 }

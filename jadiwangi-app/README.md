@@ -89,3 +89,10 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 ## 1.4.9 — COGS biaya aktual otomatis
 - Estimasi COGS = total biaya gaji pegawai (gaji kotor setelah potongan terlambat, kasbon tidak dikurangkan sebagai biaya) + pembelian bahan laundry aktual + listrik/PAM aktual. Semua berasal dari outlet/bulan yang dipilih; tidak ada input persentase biaya produksi. COGS/kg tetap dibagi kg terbesar antara cuci kiloan dan setrika.
 - Kolom persentase lama pada database dipertahankan untuk kompatibilitas tetapi tidak digunakan lagi. Input omzet dan saving sewa tetap tersedia; data asli tidak berubah.
+
+## 1.5.0 — Siklus pembelian detergen dan kg ekuivalen
+- Detergen dicatat bersama jumlah jerigen, nominal, tanggal dan outlet, melalui suara maupun form. Jika jumlah jerigen belum disebut, asisten meminta informasi; pengguna dapat menjawab tidak tahu. Jumlah dicatat di catatan transaksi tanpa migration baru. Pembelian tanggal yang sama digabung; pembelian berikutnya menutup siklus sebelumnya.
+- Asumsi: order dilakukan pada reorder point 1 jerigen dan barang masuk pada tanggal pembelian; pada siklus normal, jumlah yang terpakai sama dengan jumlah yang dibeli. Volume tiap slip bulanan diprorata terhadap hari dalam siklus (tanggal awal inklusif, tanggal pembelian berikutnya eksklusif), kg terbesar dari cuci/setrika ditambah pcs (1 pcs = 1 kg ekuivalen). Biaya per kg ekuivalen = nominal khusus detergen dibagi volume tersebut. Pembelian campuran atau volume yang tidak tersedia tidak menghasilkan biaya siklus palsu.
+- COGS keseluruhan dibagi kg ekuivalen. Jika siklus tertutup mencakup semua hari bulan dan volume tersedia, biaya detergen terpakai diprorata berdasarkan kg ekuivalen dan menggantikan (bukan menambah) pembelian detergen pada COGS. Jika belum lengkap, tampilkan COGS sementara berdasarkan pengeluaran aktual; laporan arus kas tetap memakai pembayaran aktual.
+
+- Reorder point 1 jerigen. Gunakan konsumsi historis per hari (maksimal 3 siklus tertutup) untuk memperkirakan sisa stok dan tanggal reorder; bukan stok fisik dan tidak memesan otomatis.

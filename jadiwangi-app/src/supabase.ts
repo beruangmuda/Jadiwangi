@@ -93,6 +93,15 @@ export async function listMonthlyLedger(c:Connection,outletId:string,start:strin
   fail(r.error);return {rows:(r.data??[]).map(row=>({...row,amount:Number(row.amount)}) as LedgerEntry),count:r.count};
  });
 }
+// Purchase cycles need the previous and next purchase, including dates outside the selected month.
+export async function listDetergentLedger(c:Connection,outletId:string):Promise<LedgerEntry[]>{
+ if(!outletId)return [];
+ const {db,owner}=await auth(c);
+ return readAllReportPages<LedgerEntry>(async(offset,limit)=>{
+  const r=await db.from('jw2_ledger').select('id,client_id,business_date,kind,category,amount,method,note',{count:'exact'}).eq('owner_id',owner).eq('outlet_id',outletId).eq('kind','expense').or('note.ilike.%deterjen%,note.ilike.%detergen%,category.ilike.%deterjen%,category.ilike.%detergen%').order('business_date',{ascending:true}).order('id',{ascending:true}).range(offset,offset+limit-1);
+  fail(r.error);return {rows:(r.data??[]).map(row=>({...row,amount:Number(row.amount)}) as LedgerEntry),count:r.count};
+ });
+}
 export async function saveLedger(c:Connection,outlet:string,draft:LedgerDraft):Promise<LedgerEntry>{
   const {db,owner}=await auth(c);const row={...draft,owner_id:owner,outlet_id:outlet};
   const {error}=await db.from('jw2_ledger').upsert(row,{onConflict:'owner_id,outlet_id,client_id',ignoreDuplicates:true});fail(error);
