@@ -1,3 +1,4 @@
+import {expenseCategories,unresolvedExpenseLabel} from './expenseCategories';
 import {useEffect,useState} from 'react';
 import {ActivityIndicator,Pressable,StyleSheet,Switch,Text,TextInput,View} from 'react-native';
 import type {Book,MonthRecord} from './data';
@@ -27,6 +28,7 @@ export function BusinessOverview({initialDetails=false,row,book,outletId,demo,re
  const [editing,setEditing]=useState(false),[saving,setSaving]=useState(false),[message,setMessage]=useState('');
  const [form,setForm]=useState({revenue:'',rent:'',complete:false});
  const [showMaterials,setShowMaterials]=useState(false);
+ const [showMonthly,setShowMonthly]=useState(initialDetails);
  const [showCogsDetails,setShowCogsDetails]=useState(initialDetails);
  useEffect(()=>{setEditing(false);setShowMaterials(false);},[scope]);
  useEffect(()=>{let active=true;
@@ -54,15 +56,18 @@ export function BusinessOverview({initialDetails=false,row,book,outletId,demo,re
  const report=calcBusinessReport({month:row.month,rows:data,revenue:row.revenue,payrollNet:row.payrollNet,payrollComplete:row.payrollComplete,settings,laundryVolumeKg:volume.missing===0&&row.payrollComplete?equivalent:null});
  return <View style={s.wrap} onLayout={event=>{const height=Math.ceil(event.nativeEvent.layout.height);if(height!==contentHeight)setContentHeight(height);}}>
  <View style={s.hero}><Text style={s.muted}>Sisa setelah gaji bersih & pengeluaran</Text><Text accessibilityLiveRegion="polite" style={[s.heroValue,{color:report.operating===null?c.muted:report.operating>=0?c.positive:c.danger}]}>{amount(report.operating)}</Text><Text style={s.muted}>{report.operating===null?'Lengkapi omzet dan slip gaji.':loading?'Memperbarui data bulan ini…':error?'Data terakhir ditampilkan; gagal memperbarui.':row.payrollComplete?'Berdasarkan biaya tercatat, sebelum cadangan dan pajak.':'Sementara · data gaji belum ditandai lengkap.'}</Text></View>
+ <Pressable accessibilityRole="button" accessibilityLabel={showMonthly?'Sembunyikan detail ringkasan bulanan':'Tampilkan detail ringkasan bulanan'} accessibilityState={{expanded:showMonthly}} style={s.btn} onPress={()=>{if(!saving)setShowMonthly(v=>!v)}}><Text style={s.btnText}>{showMonthly?'Sembunyikan detail ▲':'Detail ringkasan bulanan ▼'}</Text></Pressable>
+ {showMonthly&&<>
  {!!error&&<Pressable accessibilityRole="button" onPress={()=>setRetry(x=>x+1)} style={s.btn}><Text style={s.btnText}>Muat ulang transaksi</Text></Pressable>}
  <Row label="Omzet" value={report.turnover}/><Text style={s.muted}>{report.incomeSource==='manual'?'Omzet manual dipakai; pemasukan transaksi tidak ditambahkan lagi.':report.incomeSource==='ledger'?'Total pemasukan yang tercatat bulan ini.':'Masukkan omzet atau catat pemasukan.'}</Text>
  <Row label="Total gaji bersih pegawai" value={report.payrollNet} pct={report.pct(report.payrollNet)}/>
  <Row label="Omzet setelah gaji bersih" value={report.afterPayroll} strong/>
  <Text style={s.muted}>Gaji bersih diambil dari slip setelah kasbon dan potongan terlambat. Laporan menggunakan gaji bersih, bukan total biaya tenaga kerja sebelum kasbon.</Text>
  <Text style={s.heading}>Pengeluaran & proporsi omzet</Text>
- {report.expenseBreakdown.length?report.expenseBreakdown.map(g=><Row key={g.category} label={g.category} value={g.amount} pct={report.pct(g.amount)}/>):<Text style={s.muted}>Belum ada pengeluaran.</Text>}
+ {expenseCategories.map(category=>{const value=category==='Kasbon'?report.kasbonRecorded:report.expenseBreakdown.find(g=>g.category===category)?.amount??0;return <Row key={category} label={category==='Kasbon'?'Kasbon (terpisah)':category} value={value} pct={report.pct(value)}/>})}
+ {report.expenseBreakdown.filter(g=>g.category===unresolvedExpenseLabel).map(g=><Row key={g.category} label={g.category} value={g.amount} pct={report.pct(g.amount)}/>)}
  <Row label="Total pengeluaran selain gaji" value={report.expenses} pct={report.pct(report.expenses)} strong/>
- {!!report.salaryTransactions&&<Text style={s.muted}>Pembayaran gaji/kasbon tercatat {rp(report.salaryTransactions)} dipisahkan dari laporan berbasis gaji bersih. Cocokkan dengan slip.</Text>}
+ {!!report.salaryTransactions&&<Text style={s.muted}>Kasbon dan pembayaran gaji lama sebesar {rp(report.salaryTransactions)} dipisahkan dari laporan berbasis gaji bersih. Cocokkan dengan slip.</Text>}
  {!!report.costs['Petty cash']&&<Text style={s.muted}>Petty cash dihitung sebagai pengeluaran sesuai praktikmu. Jangan catat ulang transaksi yang sudah dibiayai dari penarikan tersebut.</Text>}
  <View style={s.box}><Text style={s.heading}>Saving sewa ruko</Text>
  <Row label="Target sewa per tahun" value={settings.annualRent??null}/>
@@ -89,7 +94,7 @@ export function BusinessOverview({initialDetails=false,row,book,outletId,demo,re
  <Row label="Bahan laundry (pembelian aktual)" value={report.costs['Bahan laundry']}/>
  <Pressable accessibilityRole="button" accessibilityState={{expanded:showMaterials}} style={s.btn} onPress={()=>setShowMaterials(v=>!v)}><Text style={s.btnText}>{showMaterials?'Tutup rincian pembelian':'Lihat '+report.materialPurchases.length+' pembelian bahan'}</Text></Pressable>
  {showMaterials&&<View style={{gap:5}}>{report.materialPurchases.length===0?<Text style={s.muted}>Belum ada pembelian bahan tercatat.</Text>:report.materialPurchases.map(r=><View key={r.id} style={s.line}><View style={{flex:1}}><Text style={s.label}>{r.note||r.category}</Text><Text style={s.muted}>{r.business_date.split('-').reverse().join('-')}</Text></View><Text style={s.money}>{rp(r.amount)}</Text></View>)}</View>}
- <Text style={s.muted}>Nominal mengikuti pengeluaran kategori bahan laundry pada outlet dan periode yang dipilih.</Text>
+ <Text style={s.muted}>Nominal mengikuti Detergen, Pewangi, Plastik & Hanger, Dettol, dan Kertas Print pada outlet dan periode yang dipilih.</Text>
  <Row label="Total gaji bersih pegawai" value={report.productionLabor}/>
  <Row label="Listrik & PAM (pengeluaran aktual)" value={report.productionUtility}/>
  <Row label="Total biaya produksi (basis gaji bersih)" value={row.payrollComplete?report.cogs:null} pct={row.payrollComplete?report.pct(report.cogs):null} strong/>
@@ -109,6 +114,7 @@ export function BusinessOverview({initialDetails=false,row,book,outletId,demo,re
  {!!message&&<Text accessibilityRole="alert" style={{color:c.danger}}>{message}</Text>}
  <View style={{flexDirection:'row',gap:10}}><Pressable accessibilityRole="button" disabled={saving} style={s.btn} onPress={()=>setEditing(false)}><Text style={s.btnText}>Batal</Text></Pressable><Pressable accessibilityRole="button" disabled={saving} style={s.btn} onPress={()=>void submit()}><Text style={s.btnText}>{saving?'Menyimpan…':'Simpan data bulan'}</Text></Pressable></View>
  </View>:<Pressable accessibilityRole="button" style={s.btn} onPress={edit}><Text style={s.btnText}>Input omzet & target sewa</Text></Pressable>)}
+ </>}
  </View>;
 }
 const s=StyleSheet.create({wrap:{gap:10},hero:{backgroundColor:'#17332A',borderRadius:14,padding:14,gap:6},heroValue:{fontSize:25,fontWeight:'800',color:c.text},heading:{color:c.text,fontWeight:'800',fontSize:17,marginTop:6},label:{fontSize:13,color:c.text,flex:1,flexShrink:1},muted:{color:c.muted,fontSize:12,lineHeight:17},money:{color:c.text,fontSize:14,fontWeight:'700'},line:{flexDirection:'row',alignItems:'center',gap:8,paddingVertical:6,borderBottomWidth:1,borderBottomColor:c.border},strong:{borderColor:'#366b59',paddingVertical:10},box:{padding:12,borderRadius:12,borderWidth:1,borderColor:c.border,backgroundColor:c.input,gap:7},btn:{padding:12,borderRadius:10,borderColor:'#65518C',borderWidth:1,alignItems:'center',backgroundColor:'#251C3A'},btnText:{fontWeight:'700',color:'#DDCCFF',fontSize:14},input:{minHeight:44,padding:10,backgroundColor:c.surface,color:c.text,borderColor:c.border,borderWidth:1,borderRadius:8}});

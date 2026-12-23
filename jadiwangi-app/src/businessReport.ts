@@ -64,6 +64,7 @@ export function calcBusinessReport({month,rows,revenue,payrollNet,payrollComplet
  materialPurchases.sort((a,b)=>b.business_date.localeCompare(a.business_date)||a.id.localeCompare(b.id));
  const reserves=costs['Tabungan sewa ruko'];
  const salaryTransactions=costs['Pembayaran gaji/kasbon'];
+ const kasbonRecorded=matching.filter(r=>r.kind==='expense'&&historicalExpenseCategory(r)==='Kasbon').reduce((sum,r)=>sum+r.amount,0);
  const expenses=costCategories.filter(k=>k!=='Tabungan sewa ruko'&&k!=='Pembayaran gaji/kasbon').reduce((n,k)=>n+costs[k],0);
  const afterPayroll=turnover!==null&&payrollNet!==null?turnover-payrollNet:null;
  const operating=afterPayroll!==null?afterPayroll-expenses:null;
@@ -79,7 +80,7 @@ export function calcBusinessReport({month,rows,revenue,payrollNet,payrollComplet
  const cogsPerKg=cogs!==null&&laundryVolumeKg!=null&&laundryVolumeKg>0?Math.round(cogs/laundryVolumeKg):null;
  const pct=(x:number|null)=>x!==null&&turnover!==null&&turnover>0?x/turnover*100:null;
  const expenseBreakdown=[...expenseGroups].map(([category,amount])=>({category,amount})).sort((a,b)=>b.amount-a.amount||a.category.localeCompare(b.category));
- return {expenseBreakdown,turnover,incomeSource,ledgerRevenue,payrollNet,payrollComplete,afterPayroll,expenses,operating,costs,materialCost,materialPurchases,reserves,salaryTransactions,targetRent,reserve,available,productionLabor,productionUtility,cogs,cogsPerKg,pct};
+ return {expenseBreakdown,turnover,incomeSource,ledgerRevenue,payrollNet,payrollComplete,afterPayroll,expenses,operating,costs,materialCost,materialPurchases,reserves,salaryTransactions,kasbonRecorded,targetRent,reserve,available,productionLabor,productionUtility,cogs,cogsPerKg,pct};
 }
 
 export function monthlyActualFromPayroll(book:Book,month:string,parse:(v:PayrollNumber)=>number|null){

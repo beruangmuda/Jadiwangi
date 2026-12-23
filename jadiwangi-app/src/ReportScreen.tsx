@@ -321,6 +321,7 @@ export function ReportScreen({ outletName, year, months, onYearChange, onSaveMon
   const rows = byYear(year, months);
   const [index, setIndex] = useState<number | null>(null);
   const [editingMonth, setEditingMonth] = useState<string | null>(null);
+  const [salaryOpen,setSalaryOpen]=useState(false);
   const current = new Date();
   const available = rows.map((row) => series.some(({ key }) => row[key] !== null)).lastIndexOf(true);
   const currentIndex = current.getFullYear() === year ? current.getMonth() : -1;
@@ -366,8 +367,8 @@ export function ReportScreen({ outletName, year, months, onYearChange, onSaveMon
         </View>
       ) : (
         <>
-          <View style={desktop ? styles.desktopColumns : {gap:15}}>
-          <View style={desktop && {flex:1,minWidth:0}}>
+          <View style={{gap:15}}>
+          <View>
           <Card title={renderDetail ? "Ringkasan bulanan" : "Perbandingan bulanan"}>
             <View style={styles.periodRow}>
               <Text accessibilityLiveRegion="polite" style={styles.monthTitle}>{formatPayrollMonth(row.month)}</Text>
@@ -388,10 +389,13 @@ export function ReportScreen({ outletName, year, months, onYearChange, onSaveMon
             ))}
           </Card>
           </View>
-          <View style={desktop && {flex:1.25,minWidth:0}}><Trend key={year} months={rows} initialIndex={selected} /></View>
           </View>
-          <AnnualTotals months={rows} />
-          {extraTrend}
+          <Card title="Gaji tahunan & Tren Gaji Pegawai">
+            <Pressable accessibilityRole="button" accessibilityLabel={salaryOpen?'Sembunyikan detail gaji tahunan':'Tampilkan detail gaji tahunan'} accessibilityState={{expanded:salaryOpen}} style={styles.secondaryButton} onPress={()=>setSalaryOpen(v=>!v)}>
+              <Text style={styles.secondaryText}>{salaryOpen?'Sembunyikan detail ▲':'Detail gaji & tren ▼'}</Text>
+            </Pressable>
+            {salaryOpen&&<><AnnualTotals months={rows}/><Trend key={year} months={rows} initialIndex={selected}/>{extraTrend}</>}
+          </Card>
         </>
       )}
     </View>

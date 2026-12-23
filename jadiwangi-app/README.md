@@ -159,3 +159,8 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 - Pengeluaran dibatasi pada 10 kategori Owner: Detergen, Pewangi, Plastik & Hanger, Dettol, Kertas Print, Air PAM, Listrik PLN, Wifi, Petty Cash, Kasbon.
 - Ucapan yang ambigu meminta pilihan kategori berupa tombol; tidak membuat kategori baru. Laporan dan revisi memakai kategori yang sama. Label lama yang jelas dipetakan tanpa mengubah histori, dan yang ambigu ditandai untuk direvisi.
 - COGS tetap menjumlahkan bahan laundry, gaji bersih, dan utilitas aktual.
+
+### v1.5.15
+- Highlight Ringkasan Tahunan di atas menu Laporan: omzet, pengeluaran total termasuk gaji bersih, pendapatan bersih dan setelah dikurangi target sewa tahunan. Merah jika hasil setelah sewa tidak positif, hijau jika positif. Data yang belum lengkap tidak dibuat-buat.
+- Detail ringkasan bulanan dapat dibuka/tutup; proporsi omzet mengikuti 10 kategori baku dengan kasbon ditampilkan terpisah untuk menghindari penghitungan ganda.
+- Gaji tahunan dan tren gaji pegawai digabung dalam satu bagian yang dapat dibuka/tutup.
