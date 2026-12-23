@@ -25,6 +25,7 @@ export type MonthlyReport = {
 };
 
 type ReportProps = {
+  outletName?:string;
   year: number;
   months: readonly MonthlyReport[];
   onYearChange?: (year: number) => void;
@@ -314,7 +315,7 @@ function MonthEditor({ row, onSave, onCancel }: {
   );
 }
 
-export function ReportScreen({ year, months, onYearChange, onSaveMonth, embedded = false, loading, error, onRetry, renderDetail, extraTrend }: ReportProps) {
+export function ReportScreen({ outletName, year, months, onYearChange, onSaveMonth, embedded = false, loading, error, onRetry, renderDetail, extraTrend }: ReportProps) {
   const { width } = useWindowDimensions();
   const desktop = Platform.OS === 'web' && width >= 1100;
   const rows = byYear(year, months);
@@ -339,6 +340,7 @@ export function ReportScreen({ year, months, onYearChange, onSaveMonth, embedded
         <View style={styles.periodCopy}>
           <Text style={styles.caption}>Laporan cabang</Text>
           <Text accessibilityRole="header" style={styles.pageTitle}>Gaji &amp; omzet {year}</Text>
+          {outletName&&<View style={styles.outletTag}><Text style={styles.outletText}>Outlet aktif: {outletName}</Text></View>}
         </View>
         {onYearChange && (
           <View style={styles.arrowGroup}>
@@ -419,6 +421,7 @@ const styles = StyleSheet.create({
   label: { color: colors.text, fontSize: 13, fontWeight: '600', flexShrink: 1 },
   amount: { color: colors.text, fontSize: 17, fontWeight: '800', fontVariant: ['tabular-nums'] },
   periodRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 9 },
+  outletTag:{alignSelf:"flex-start",backgroundColor:"#251C3A",borderWidth:1,borderColor:"#48366A",borderRadius:10,paddingHorizontal:10,paddingVertical:6,marginTop:3},outletText:{fontSize:12,color:"#DDCCFF",fontWeight:"700"},
   periodCopy: { flex: 1, minWidth: 0, gap: 3 },
   monthTitle: { color: colors.accent, fontSize: 14, fontWeight: '700', flex: 1 },
   arrowGroup: { flexDirection: 'row', gap: 6 },

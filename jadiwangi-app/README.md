@@ -142,3 +142,7 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 
 ## 1.5.10 — Contoh perintah suara
 - Bubble pembuka dihapus. Contoh kalimat pengeluaran singkat tampil di bawah kolom input sebelum pengguna mulai; pertanyaan dan konfirmasi tetap tampil saat dibutuhkan.
+
+## 1.5.11 — Outlet laporan seragam
+- Pengeluaran dan Gaji & Omzet mengikuti outlet aktif Beranda; nama cabang hanya ditampilkan sebagai informasi.
+- Shortcut COGS pada Beranda dihapus. COGS tetap dapat dibuka pada Detail di Gaji & Omzet.
