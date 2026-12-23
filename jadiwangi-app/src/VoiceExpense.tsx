@@ -67,7 +67,7 @@ export function VoiceExpense({outletName,outlets,demo,disabled,onSave,onTranscri
  {onTranscribe?<><Text style={s.muted}>Rekaman maks. 30 detik dikirim ke OpenAI untuk transkripsi; audio tidak disimpan di database.</Text><Btn primary label={recording?'■ Selesai bicara':'🎙 Mulai bicara'} disabled={working||disabled} action={()=>void(recording?stopRecording():startRecording())}/></>:null}
  {nextQuestion(draft)==='outlet'&&<View style={s.actions}>{outlets.map(o=><Btn key={o.id} label={o.name} disabled={!available} action={()=>void submit(o.name)}/>)}</View>}
  <TextInput accessibilityLabel="Ucapan atau jawaban" value={text} onChangeText={setText} placeholder="Dikte lewat keyboard atau ketik…" placeholderTextColor={c.muted} style={s.input} editable={available} onSubmitEditing={()=>void submit(text)} returnKeyType="send" maxLength={500}/>
- {messages.length===0&&<Text style={s.example}>Contoh perintah: “Beli 2 jerigen detergen Rp50.000 untuk {outletName} hari ini.”</Text>}
+ {messages.length===0&&<Text style={s.example}>Contoh perintah: “Beli 2 jerigen detergen Rp50.000 untuk {demo?outletName.replace(/\s*·\s*contoh$/i,''):outletName} hari ini.”</Text>}
  <View style={s.actions}><Btn primary label="Kirim" disabled={!available||!text.trim()} action={()=>void submit(text)}/>{demo&&messages.length===0&&<Btn label="Coba contoh" disabled={!available} action={()=>void submit('Beli deterjen 45 ribu')}/>}</View></>}
  {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}
  {pendingSave&&<><Text style={s.muted}>Jangan masukkan transaksi baru sebelum status penyimpanan jelas.</Text><Btn primary label="Coba simpan transaksi yang sama" disabled={working} action={()=>void retry()}/></>}
