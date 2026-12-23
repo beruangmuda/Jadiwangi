@@ -57,3 +57,12 @@ test('payment filter changes totals and category/outlet breakdown, not just deta
  const tr=summarizeExpenses(entries,ids,period,'transfer');assert.equal(tr.total,200);assert.equal(tr.count,1);assert.equal(tr.outlets[0].key,'dep');assert.equal(tr.categories[0].key,'Bahan laundry');
  assert.equal(summarizeExpenses(entries,['pul'],period,'cash').total,50);assert.equal(summarizeExpenses(entries,ids,period,'qris').total,75);assert.equal(summarizeExpenses(entries,ids,period,'other').total,10);
 });
+
+test('active-outlet report combines all historical payment methods and new neutral expenses only within that outlet',()=>{
+ const p=reportPeriod('2026-12-23','month','2026-12');
+ const entries=(['cash','transfer','qris','other'] as const).map((method,i)=>({...row('a'+i,'pul','2026-12-23','expense',100*(i+1)),method}));
+ const rows=[...entries,row('other-outlet','dep','2026-12-23','expense',999),row('income','pul','2026-12-23','income',300)];
+ assert.equal(summarizeExpenses(rows,['pul'],p).total,1000);assert.equal(summarizeExpenses(rows,['pul'],p).count,4);
+ assert.equal(summarizeExpenses(rows,['dep'],p).total,999);
+ assert.equal(summarizeExpenses(rows,[],p).total,0);
+});

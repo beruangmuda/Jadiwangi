@@ -131,3 +131,7 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 - Pemilihan bulan/semester pada grafik Gaji & Omzet berdiri sendiri; tidak mengubah Ringkasan Bulanan, tidak memuat ulang transaksi atau menggeser posisi scroll. Nominal bulan dipilih tersedia pada kotak rincian grafik.
 - Grafik total gaji menjaga tinggi panel rincian ketika memilih bulan dengan lebih sedikit pegawai atau tanpa data.
 - Refresh periode yang sama mempertahankan hasil sebelumnya sampai hasil baru selesai; pemuatan bulan berbeda tidak menampilkan data periode lama. Dropdown web tidak menarik scroll melalui fokus. Pergantian menu utama/laporan secara sengaja kembali ke atas.
+
+## 1.5.8 — Pengeluaran lebih ringkas
+- Laporan Pengeluaran mengikuti outlet aktif Beranda; tidak ada filter outlet atau metode. Semua transaksi lama tetap dihitung pada outlet terpilih. Pilihan periode 4 tombol satu baris.
+- Pengeluaran baru manual dan suara tidak meminta metode pembayaran; disimpan sebagai jenis netral 'other'. Metode transaksi pemasukan tetap tersedia. Data lama tidak dimigrasi atau diubah.
