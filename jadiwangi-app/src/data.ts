@@ -1,4 +1,5 @@
 import type { Profile } from './profiles';
+import type { LedgerEntry } from './finance';
 import { calculatePayroll, type PayrollInput, type PayrollRates } from './payroll';
 import type { PayrollEntry } from './PayrollScreen';
 import type { MonthlyReport } from './ReportScreen';
@@ -21,7 +22,7 @@ export type PayrollRecord = {
 
 export type MonthRecord = { month: string; revenue: number | null; payrollComplete: boolean };
 export type ArchiveRecord = { id: string; month: string; employee: string; position: string; gross: number; net: number; source: string };
-export type Book = { profiles?: Profile[]; payroll: PayrollRecord[]; months: MonthRecord[]; archives: ArchiveRecord[] };
+export type Book = { profiles?: Profile[]; payroll: PayrollRecord[]; months: MonthRecord[]; archives: ArchiveRecord[]; ledger?: LedgerEntry[] };
 
 export const emptyBook: Book = { payroll: [], months: [], archives: [] };
 

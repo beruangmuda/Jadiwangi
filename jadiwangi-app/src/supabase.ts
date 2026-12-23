@@ -1,0 +1,84 @@
+import 'react-native-url-polyfill/auto';
+import { Platform, AppState } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { Book, MonthRecord, PayrollRecord, ArchiveRecord } from './data';
+import type { Profile } from './profiles';
+import type { LedgerEntry, LedgerDraft, Outlet } from './finance';
+import { jakartaDate } from './finance';
+
+export type Connection={endpoint:string;token:string};
+type Action={action:'list'}|{action:'saveProfile';profile:Profile;create:boolean}|{action:'savePayroll';payroll:Omit<PayrollRecord,'id'>}|{action:'saveMonth';month:MonthRecord};
+const key='jadiwangi.supabase.connection.v1';
+let webConfig:Connection|null=null;
+const memory=new Map<string,string>();
+const storage={
+  getItem:async(k:string)=>Platform.OS==='web'?(memory.get(k)??null):SecureStore.getItemAsync(k),
+  setItem:async(k:string,v:string)=>{if(Platform.OS==='web')memory.set(k,v);else await SecureStore.setItemAsync(k,v,{keychainAccessible:SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY});},
+  removeItem:async(k:string)=>{if(Platform.OS==='web')memory.delete(k);else await SecureStore.deleteItemAsync(k);},
+};
+let client:SupabaseClient|null=null, clientConfig='';
+function valid(c:Connection){return /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(c.endpoint)&& /^(sb_publishable_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_.-]+)$/.test(c.token)&&!c.token.startsWith('sb_secret_');}
+function ensure(c:Connection){
+  if(!valid(c)) throw Error('Gunakan URL proyek Supabase dan publishable/anon key (jangan service role key).');
+  // Reject legacy JWT service_role keys as well. No privileged key is accepted by the client.
+  if(c.token.startsWith('eyJ')){
+    try {const payload=JSON.parse(globalThis.atob(c.token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));if(payload.role!=='anon')throw Error();}
+    catch{throw Error('Hanya anon key atau publishable key yang boleh digunakan.');}
+  }
+  const identity=c.endpoint+'|'+c.token;
+  if(client&&clientConfig===identity)return client;
+  if(client)client.auth.stopAutoRefresh();
+  client=createClient(c.endpoint,c.token,{auth:{storage,persistSession:true,autoRefreshToken:Platform.OS!=='web',detectSessionInUrl:false}});
+  clientConfig=identity;
+  if(Platform.OS!=='web'&&AppState.currentState!=='active')client.auth.stopAutoRefresh();
+  return client;
+}
+if(Platform.OS!=='web')AppState.addEventListener('change',s=>{if(client){if(s==='active')client.auth.startAutoRefresh();else client.auth.stopAutoRefresh();}});
+function fail(e:any){if(e)throw Error(e.message||'Supabase belum dapat diakses.');}
+export async function loadConnection():Promise<Connection|null>{
+  if(Platform.OS==='web')return webConfig;
+  const v=await SecureStore.getItemAsync(key);if(!v)return null;
+  try{const c=JSON.parse(v);return valid(c)?c:null;}catch{return null;}
+}
+export async function storeConnection(c:Connection|null){if(Platform.OS==='web'){webConfig=c;return;}if(c)await SecureStore.setItemAsync(key,JSON.stringify(c));else await SecureStore.deleteItemAsync(key);}
+export async function signIn(c:Connection,email:string,password:string){const db=ensure(c);const {error}=await db.auth.signInWithPassword({email:email.trim(),password});fail(error);}
+export async function signOut(c:Connection){const db=ensure(c);const {error}=await db.auth.signOut({scope:'local'});if(error){await db.auth.signOut({scope:'local'}).catch(()=>{});fail(error);}}
+async function auth(c:Connection){const db=ensure(c);const {data,error}=await db.auth.getUser();fail(error);if(!data.user)throw Error('Masuk sebagai Owner terlebih dahulu.');return {db,owner:data.user.id};}
+export async function listOutlets(c:Connection):Promise<Outlet[]>{const {db,owner}=await auth(c);const {data,error}=await db.from('jw2_outlets').select('id,name').eq('owner_id',owner).order('name');fail(error);return data??[];}
+export async function createOutlet(c:Connection,name:string){const {db,owner}=await auth(c);const {error}=await db.from('jw2_outlets').insert({owner_id:owner,name:name.trim()});fail(error);return listOutlets(c);}
+const employeeKey=(v:string)=>v.trim().toLowerCase().replace(/\s+/g,' ');
+export async function readOrWrite(c:Connection,outlet:string,action:Action):Promise<Book>{
+  const {db,owner}=await auth(c);
+  if(!outlet)throw Error('Pilih atau buat outlet terlebih dahulu.');
+  const scope={owner_id:owner,outlet_id:outlet};
+  if(action.action==='saveProfile'){
+    const p=action.profile,row={...scope,employee_key:employeeKey(p.name),profile:p,updated_at:new Date().toISOString()};
+    const res=action.create?await db.from('jw2_profiles').insert(row):await db.from('jw2_profiles').update({profile:p,updated_at:row.updated_at}).eq('owner_id',owner).eq('outlet_id',outlet).eq('employee_key',row.employee_key).select('id').single();
+    fail(res.error);
+  }
+  if(action.action==='savePayroll'){
+    const p=action.payroll;const {error}=await db.from('jw2_payroll').upsert({...scope,employee_key:employeeKey(p.employee),period:p.month,detail:p,updated_at:new Date().toISOString()},{onConflict:'owner_id,outlet_id,employee_key,period'});fail(error);
+  }
+  if(action.action==='saveMonth'){
+    const m=action.month;const {error}=await db.from('jw2_months').upsert({...scope,period:m.month,revenue:m.revenue,payroll_complete:m.payrollComplete},{onConflict:'owner_id,outlet_id,period'});fail(error);
+  }
+  const [p,g,m,a,l]=await Promise.all([
+    db.from('jw2_profiles').select('profile').eq('owner_id',owner).eq('outlet_id',outlet).order('employee_key'),
+    db.from('jw2_payroll').select('id,detail').eq('owner_id',owner).eq('outlet_id',outlet),
+    db.from('jw2_months').select('period,revenue,payroll_complete').eq('owner_id',owner).eq('outlet_id',outlet),
+    db.from('jw2_archives').select('id,detail').eq('owner_id',owner).eq('outlet_id',outlet),
+    db.from('jw2_ledger').select('id,client_id,business_date,kind,category,amount,method,note').eq('owner_id',owner).eq('outlet_id',outlet).eq('business_date',jakartaDate()).order('created_at',{ascending:false}).limit(1000)
+  ]);
+  for(const res of [p,g,m,a,l])fail(res.error);
+  // Supabase API defaults to 1000 rows: do not silently report an incomplete day.
+  if([p,g,m,a,l].some(result=>(result.data?.length??0)>=1000))throw Error('Batas data tercapai; gunakan laporan basis data untuk rekonsiliasi sebelum melanjutkan.');
+  return {profiles:(p.data??[]).map(r=>r.profile as Profile),payroll:(g.data??[]).map(r=>({...r.detail,id:r.id}) as PayrollRecord),months:(m.data??[]).map(r=>({month:r.period,revenue:r.revenue===null?null:Number(r.revenue),payrollComplete:r.payroll_complete})),archives:(a.data??[]).map(r=>({...r.detail,id:r.id}) as ArchiveRecord),ledger:(l.data??[]).map(r=>({...r,amount:Number(r.amount)}) as LedgerEntry)};
+}
+export async function saveLedger(c:Connection,outlet:string,draft:LedgerDraft):Promise<LedgerEntry>{
+  const {db,owner}=await auth(c);const row={...draft,owner_id:owner,outlet_id:outlet};
+  const {error}=await db.from('jw2_ledger').upsert(row,{onConflict:'owner_id,outlet_id,client_id',ignoreDuplicates:true});fail(error);
+  const r=await db.from('jw2_ledger').select('id,client_id,business_date,kind,category,amount,method,note').eq('owner_id',owner).eq('outlet_id',outlet).eq('client_id',draft.client_id).single();fail(r.error);
+  if(!r.data||Number(r.data.amount)!==draft.amount||r.data.kind!==draft.kind||r.data.category!==draft.category||r.data.business_date!==draft.business_date||r.data.method!==draft.method||r.data.note!==draft.note)throw Error('ID transaksi sudah digunakan untuk data yang berbeda. Jangan simpan ulang sebelum rekonsiliasi.');
+  return {...r.data,amount:Number(r.data.amount)} as LedgerEntry;
+}

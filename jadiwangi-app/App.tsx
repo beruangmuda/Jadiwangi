@@ -1,297 +1,62 @@
-import { Employees } from './src/Employees';
-import type { Profile } from './src/profiles';
-import { useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator, Image, Platform, useWindowDimensions, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View,
-} from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { PayrollScreen, type PayrollEntry } from './src/PayrollScreen';
-import { ReportScreen } from './src/ReportScreen';
-import { emptyBook, exampleBook, jakartaMonth, summarizeYear, toPayrollRecord, type Book } from './src/data';
-import { loadConnection, readOrWrite, storeConnection, type Connection } from './src/sheets';
-
-type Tab = 'Gaji' | 'Laporan' | 'Setelan';
-const tabs: readonly Tab[] = ['Gaji', 'Laporan', 'Setelan'];
-const initialMonth = jakartaMonth();
-const initialYear = Number(initialMonth.slice(0, 4));
-const emptyConnection: Connection = { endpoint: '', token: '' };
-
-function messageFrom(cause: unknown) {
-  return cause instanceof Error ? cause.message : 'Terjadi kesalahan. Coba lagi.';
-}
-
-function Action({ label, onPress, disabled = false, emphasis = false }: {
-  label: string; onPress: () => void; disabled?: boolean; emphasis?: boolean;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button" accessibilityState={{ disabled }}
-      disabled={disabled} onPress={onPress}
-      style={({ pressed }) => [styles.action, emphasis && styles.primary, pressed && styles.pressed, disabled && styles.disabled]}
-    >
-      <Text style={[styles.actionText, emphasis && styles.primaryText]}>{label}</Text>
-    </Pressable>
-  );
-}
-
-export default function App() {
-  return <SafeAreaProvider><PayrollApp /></SafeAreaProvider>;
-}
-
-function PayrollApp() {
-  const width = useWindowDimensions().width;
-  const desktop = Platform.OS === 'web' && width >= 1100;
-  const compact = width < 620;
-  const [tab, setTab] = useState<Tab>(desktop ? 'Laporan' : 'Gaji');
-  const [book, setBook] = useState<Book>(emptyBook);
-  const [connection, setConnection] = useState<Connection | null>(null);
-  const [fields, setFields] = useState<Connection>(emptyConnection);
-  const [busy, setBusy] = useState(false);
-  const [initializing, setInitializing] = useState(true);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-  const [demo, setDemo] = useState(false);
-  const [month, setMonth] = useState(initialMonth);
-  const [year, setYear] = useState(initialYear);
-  const [employee, selectEmployee] = useState('');
-  const profiles = book.profiles ?? [];
-  const profile = profiles.find(p => p.name === employee) ?? profiles[0];
-  async function saveProfile(profile: Profile, create: boolean) {
-    if (!connection) throw new Error('Hubungkan Google Sheets di Setelan untuk menyimpan profil.');
-    await operate(async () => {
-      setBook(await readOrWrite(connection, { action: 'saveProfile', profile, create }));
-      setNotice('Profil ' + profile.name + ' tersimpan.');
-    });
-  }
-  const inFlight = useRef(false);
-
-  useEffect(() => {
-    let live = true;
-    async function initialize() {
-      try {
-        const previous = await loadConnection();
-        if (!live || !previous) return;
-        setConnection(previous);
-        setFields(previous);
-        const storedBook = await readOrWrite(previous, { action: 'list' });
-        if (live) setBook(storedBook);
-      } catch (cause) {
-        if (live) setError(messageFrom(cause));
-      } finally {
-        if (live) setInitializing(false);
-      }
-    }
-    void initialize();
-    return () => { live = false; };
-  }, []);
-
-  async function operate(work: () => Promise<void>) {
-    if (inFlight.current) throw new Error('Tunggu sampai proses sebelumnya selesai.');
-    inFlight.current = true;
-    setBusy(true);
-    setError('');
-    setNotice('');
-    try {
-      await work();
-    } catch (cause) {
-      setError(messageFrom(cause));
-      throw cause;
-    } finally {
-      inFlight.current = false;
-      setBusy(false);
-    }
-  }
-
-  function run(work: () => Promise<void>) {
-    void operate(work).catch(() => {});
-  }
-
-  function connect() {
-    run(async () => {
-      const next = { endpoint: fields.endpoint.trim(), token: fields.token.trim() };
-      const remote = await readOrWrite(next, { action: 'list' });
-      await storeConnection(next);
-      setBook(remote);
-      setConnection(next);
-      setFields(next);
-      setDemo(false);
-      setNotice('Google Sheets terhubung.');
-    });
-  }
-
-  function disconnect() {
-    run(async () => {
-      await storeConnection(null);
-      setConnection(null);
-      setBook(emptyBook);
-      setFields(emptyConnection);
-      setNotice('Koneksi Google Sheets dilepas dari perangkat ini.');
-    });
-  }
-
-  function refresh() {
-    if (connection) run(async () => {
-      setBook(await readOrWrite(connection, { action: 'list' }));
-      setNotice('Data Google Sheets sudah dimuat ulang.');
-    });
-  }
-
-  async function savePayroll(entry: PayrollEntry) {
-    if (!connection) throw new Error('Hubungkan Google Sheets di Setelan untuk menyimpan.');
-    await operate(async () => {
-      const payroll = toPayrollRecord(entry);
-      setBook(await readOrWrite(connection, { action: 'savePayroll', payroll }));
-      setMonth(entry.month);
-      setYear(Number(entry.month.slice(0, 4)));
-      setNotice('Gaji ' + payroll.employee + ' tersimpan di Google Sheets.');
-    });
-  }
-
-  async function saveMonth(month: string, revenue: number | null, payrollComplete: boolean) {
-    if (!connection) throw new Error('Hubungkan Google Sheets di Setelan untuk menyimpan.');
-    await operate(async () => {
-      setBook(await readOrWrite(connection, { action: 'saveMonth', month: { month, revenue, payrollComplete } }));
-      setNotice('Omzet dan cakupan gaji tersimpan.');
-    });
-  }
-
-  function changeTab(next: Tab) {
-    setTab(next);
-    setNotice('');
-  }
-
-  const months = summarizeYear(demo ? exampleBook(year) : book, year, demo ? 'Karyawan A' : profile?.name);
-  return (
-    <SafeAreaView style={[styles.safe, desktop && {flexDirection:'row'}]}>
-      <StatusBar barStyle="light-content" />
-      <View style={[styles.header, desktop && styles.rail]}>
-        <View style={[styles.headerInner, desktop && styles.railInner]}>
-          <View style={styles.brand}><Image accessibilityLabel="Logo Jadiwangi Laundry" source={require('./assets/jadiwangi.png')} style={{width:54,height:54,borderRadius:27}} /><View>
-            <Text style={[styles.brandName, desktop && {fontSize:17}]}>Jadiwangi Laundry</Text>
-            <Text style={styles.branch}>Penggajian</Text></View>
-          </View>
-          <View accessibilityRole="tablist" style={[styles.nav, compact && {width:'100%'}, desktop && styles.railNav]}>
-            {tabs.map((item) => (
-              <Pressable
-                accessibilityRole="tab" accessibilityState={{ selected: item === tab }}
-                key={item} onPress={() => changeTab(item)}
-                style={({ pressed }) => [styles.tab, compact && {flex:1,alignItems:'center'}, item === tab && styles.active, pressed && styles.pressed]}
-              >
-                <Text style={[styles.tabLabel, item === tab && styles.activeText]}>{item}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      </View>
-      {initializing ? (
-        <View style={styles.progress}><ActivityIndicator color="#67DBFF" /><Text style={styles.muted}>Memuat data gaji…</Text></View>
-      ) : (
-        <ScrollView key={tab} style={desktop && {flex:1,minWidth:0}} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.page, desktop && {paddingHorizontal:32,paddingTop:28}]}>
-          <View style={styles.content}>
-            {demo ? (
-              <View style={styles.info}><Text style={styles.infoText}>Data contoh. Angka ini untuk melihat cara kerja grafik.</Text>
-                <Action label="Tutup contoh" onPress={() => setDemo(false)} /></View>
-            ) : !connection && tab !== 'Setelan' ? (
-              <View style={styles.info}><Text style={styles.infoText}>Hubungkan Google Sheets untuk menyimpan dan melihat data gaji.</Text>
-                <Action label="Buka Setelan" onPress={() => changeTab('Setelan')} /></View>
-            ) : null}
-            {!!error && <Text accessibilityRole="alert" style={[styles.feedback, styles.error]}>{error}</Text>}
-            {!!notice && <Text accessibilityLiveRegion="polite" style={styles.feedback}>{notice}</Text>}
-            {tab === 'Gaji' && (
-              <><Employees profiles={profiles} selected={profile} select={selectEmployee} save={saveProfile} />
-              {profile && <PayrollScreen key={JSON.stringify([profile,month])} profile={profile} embedded month={month} onMonthChange={setMonth} onSave={connection && !demo ? savePayroll : undefined} />}</>
-            )}
-            {tab === 'Laporan' && (
-              <><Text style={styles.label}>Karyawan pembanding · {demo ? 'Karyawan A' : profile?.name ?? 'Pilih di menu Gaji'}</Text>
-              <ReportScreen
-                embedded year={year} onYearChange={setYear} months={months} onRetry={connection ? refresh : undefined}
-                onSaveMonth={connection && !demo ? saveMonth : undefined}
-              /></>
-            )}
-            {tab === 'Setelan' && (
-              <View style={styles.card}>
-                <Text accessibilityRole="header" style={styles.title}>Google Sheets</Text>
-                <Text style={styles.muted}>Gunakan URL web app Google Apps Script dan kunci akses dari database gaji.</Text>
-                <View>
-                  <Text style={styles.label}>URL Google Apps Script</Text>
-                  <TextInput
-                    accessibilityLabel="URL Google Apps Script" keyboardType="url" autoCapitalize="none" autoCorrect={false}
-                    placeholder="https://script.google.com/macros/s/…/exec" placeholderTextColor="#8998b5"
-                    style={styles.input} value={fields.endpoint} editable={!busy}
-                    onChangeText={(endpoint) => setFields((value) => ({ ...value, endpoint }))}
-                  />
-                </View>
-                <View>
-                  <Text style={styles.label}>Kunci akses</Text>
-                  <TextInput
-                    accessibilityLabel="Kunci akses" secureTextEntry autoCapitalize="none" autoCorrect={false}
-                    placeholder="Kunci akses database" placeholderTextColor="#8998b5"
-                    style={styles.input} value={fields.token} editable={!busy}
-                    onChangeText={(token) => setFields((value) => ({ ...value, token }))}
-                  />
-                </View>
-                <View style={styles.actions}>
-                  <Action label={busy ? 'Memproses…' : 'Hubungkan'} emphasis disabled={busy || !fields.endpoint.trim() || !fields.token.trim()} onPress={connect} />
-                  {connection && <Action label="Muat ulang data" disabled={busy} onPress={refresh} />}
-                  {connection && <Action label="Lepas koneksi" disabled={busy} onPress={disconnect} />}
-                </View>
-                {!connection && <Action label="Lihat grafik contoh" disabled={busy} onPress={() => { setDemo(true); changeTab('Laporan'); }} />}
-              </View>
-            )}
-          </View>
-        </ScrollView>
-      )}
-    </SafeAreaView>
-  );
-}
-
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#090B13' },
-  header: { backgroundColor: '#111624', borderBottomWidth: 1, borderBottomColor: '#27334a' },
-  rail: {width:240, borderRightWidth:1, borderRightColor:'#27334a'},
-  railInner: {flexDirection:'column', alignItems:'stretch', justifyContent:'flex-start', flexWrap:'nowrap', paddingTop:28, gap:32},
-  railNav: {flexDirection:'column', gap:8, padding:6},
-  headerInner: {
-    width: '100%', alignSelf: 'center', maxWidth: 1120, paddingHorizontal: 15, paddingVertical: 10,
-    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10,
-  },
-  brand: { flexDirection:'row', alignItems:'center', gap: 12 },
-  brandName: { color: '#F5F6FF', fontSize: 22, fontWeight: '800' },
-  branch: { color: '#AAB4CB', fontSize: 12 },
-  nav: { flexDirection: 'row', gap: 4, backgroundColor:'#0B101B', padding:4, borderRadius:14 },
-  tab: { justifyContent: 'center', minHeight: 40, borderRadius: 9, paddingHorizontal: 9 },
-  active: { backgroundColor: '#193348' },
-  tabLabel: { color: '#BCC8E3', fontSize: 13, fontWeight: '700' },
-  activeText: { color: '#67DBFF' },
-  page: { flexGrow: 1, paddingHorizontal: 12, paddingTop: 18, paddingBottom: 36 },
-  content: { width: '100%', maxWidth: 1120, alignSelf: 'center', gap: 10 },
-  progress: { flex: 1, gap: 12, justifyContent: 'center', alignItems: 'center' },
-  card: {
-    backgroundColor: '#111624', borderColor: '#27334a', borderWidth: 1, borderRadius: 20,
-    padding: 18, gap: 14, width: '100%', maxWidth: 600, alignSelf: 'center',
-  },
-  title: { color: '#F5F6FF', fontSize: 25, fontWeight: '800' },
-  muted: { color: '#AAB4CB', fontSize: 14, lineHeight: 21 },
-  label: { color: '#E4ECFF', fontWeight: '600', fontSize: 13, marginBottom: 7 },
-  input: {
-    minHeight: 45, color: '#F5F6FF', fontSize: 15, paddingHorizontal: 11, paddingVertical: 9,
-    borderRadius: 9, borderWidth: 1, borderColor: '#33415a', backgroundColor: '#0b101c',
-  },
-  info: {
-    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
-    gap: 7, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 12, backgroundColor: '#14273a',
-  },
-  infoText: { flex: 1, minWidth: 141, color: '#D2E8FB', fontSize: 12, lineHeight: 17 },
-  feedback: { color: '#B0F1D2', fontSize: 13, lineHeight: 18, paddingHorizontal: 4 },
-  error: { color: '#FF9BAC' },
-  actions: { flexDirection: 'row', gap: 7, flexWrap: 'wrap' },
-  action: {
-    minHeight: 40, paddingHorizontal: 11, borderRadius: 9, borderWidth: 1, borderColor: '#36566F',
-    alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start',
-  },
-  actionText: { color: '#87E3FB', fontWeight: '700', fontSize: 13 },
-  primary: { backgroundColor: '#67DBFF', borderColor: '#67DBFF' },
-  primaryText: { color: '#101522' },
-  pressed: { opacity: 0.72 },
-  disabled: { opacity: 0.45 },
-});
+import React,{useEffect,useRef,useState} from 'react';
+import {ActivityIndicator,Image,Platform,useWindowDimensions,Pressable,ScrollView,StatusBar,StyleSheet,Text,TextInput,View} from 'react-native';
+import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
+import {Employees} from './src/Employees';
+import {newProfile,type Profile} from './src/profiles';
+import {PayrollScreen,type PayrollEntry,payrollColors as c} from './src/PayrollScreen';
+import {ReportScreen} from './src/ReportScreen';
+import {emptyBook,exampleBook,jakartaMonth,summarizeYear,toPayrollRecord,type Book} from './src/data';
+import {Dashboard} from './src/Dashboard';
+import {exampleLedger,type LedgerDraft,type Outlet} from './src/finance';
+import {loadConnection,storeConnection,signIn,signOut,listOutlets,createOutlet,readOrWrite,saveLedger,type Connection} from './src/supabase';
+const tabs=['Beranda','Gaji','Laporan','Setelan'] as const;
+type Tab=typeof tabs[number];
+const emptyConnection={endpoint:'',token:''};
+const demoOutlet={id:'demo',name:'Pulomas · contoh'};
+function msg(e:unknown){return e instanceof Error?e.message:'Terjadi kesalahan. Coba lagi.'}
+function Btn({label,action,primary=false,disabled=false}:{label:string;action:()=>void;primary?:boolean;disabled?:boolean}){return <Pressable accessibilityRole="button" disabled={disabled} onPress={action} style={[s.button,primary&&s.primary,disabled&&s.disabled]}><Text style={[s.buttonText,primary&&{color:'#170d2d'}]}>{label}</Text></Pressable>}
+function makeDemo():Book{const book=exampleBook(Number(jakartaMonth().slice(0,4)));return {...book,profiles:[{...newProfile(),name:'Karyawan A',position:'Produksi',baseSalary:540000,allowance:100000}],ledger:exampleLedger()};}
+export default function App(){return <SafeAreaProvider><Main/></SafeAreaProvider>}
+function Main(){
+const width=useWindowDimensions().width,desktop=Platform.OS==='web'&&width>=1100;
+const [tab,setTab]=useState<Tab>('Beranda'),[book,setBook]=useState<Book>(emptyBook),[demoBook,setDemoBook]=useState<Book>(makeDemo);
+const [connection,setConnection]=useState<Connection|null>(null),[field,setField]=useState<Connection>(emptyConnection),[email,setEmail]=useState(''),[password,setPassword]=useState('');
+const [outlets,setOutlets]=useState<Outlet[]>([]),[outlet,setOutlet]=useState<Outlet|undefined>(),[outletName,setOutletName]=useState('');
+const [demo,setDemo]=useState(false),[initializing,setInitializing]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[updated,setUpdated]=useState('');
+const [month,setMonth]=useState(jakartaMonth),[year,setYear]=useState(Number(jakartaMonth().slice(0,4))),[employee,selectEmployee]=useState('');
+const lock=useRef(false),cache=useRef(new Map<string,Book>());
+function apply(id:string,res:Book){cache.current.set(id,res);setBook(res);setUpdated(new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'}).format(new Date())+' WIB');}
+async function loadOutlet(config:Connection,o:Outlet){setOutlet(o);setBook(cache.current.get(o.id)??emptyBook);selectEmployee('');const res=await readOrWrite(config,o.id,{action:'list'});apply(o.id,res);}
+useEffect(()=>{let live=true;(async()=>{try{const cfg=await loadConnection();if(!live)return;if(!cfg){setDemo(true);return;}setField(cfg);const options=await listOutlets(cfg);if(!live)return;setConnection(cfg);setOutlets(options);setDemo(false);if(options[0])await loadOutlet(cfg,options[0]);}catch(e){if(live){setConnection(null);setError('Masuk ulang untuk membuka database. '+msg(e));setDemo(false);}}finally{if(live)setInitializing(false);}})();return()=>{live=false}},[]);
+async function operate(fn:()=>Promise<void>){if(lock.current)throw Error('Tunggu proses sebelumnya.');lock.current=true;setBusy(true);setError('');setNotice('');try{await fn()}catch(e){setError(msg(e));throw e;}finally{lock.current=false;setBusy(false)}}
+function run(fn:()=>Promise<void>){void operate(fn).catch(()=>{});}
+function connect(){run(async()=>{if(connection)throw Error('Keluar dari akun aktif terlebih dahulu.');const cfg={endpoint:field.endpoint.trim().replace(/\/$/,''),token:field.token.trim()};await signIn(cfg,email,password);const options=await listOutlets(cfg);await storeConnection(cfg);cache.current.clear();setConnection(cfg);setOutlets(options);setBook(emptyBook);setDemo(false);setPassword('');if(options[0])await loadOutlet(cfg,options[0]);else setOutlet(undefined);setNotice('Supabase terhubung.');});}
+function logout(){run(async()=>{try{if(connection)await signOut(connection);}finally{await storeConnection(null);cache.current.clear();setConnection(null);setBook(emptyBook);setOutlets([]);setOutlet(undefined);setUpdated('');setDemo(false);setPassword('');setNotice('Koneksi dilepas.');}});}
+function refresh(){if(connection&&outlet)run(async()=>{apply(outlet.id,await readOrWrite(connection,outlet.id,{action:'list'}));setNotice('Data diperbarui.');});}
+function switchOutlet(o:Outlet){if(connection&&o.id!==outlet?.id)run(async()=>{await loadOutlet(connection,o);});}
+function addOutlet(){if(connection&&outletName.trim())run(async()=>{const options=await createOutlet(connection,outletName);setOutlets(options);const created=options.find(o=>o.name===outletName.trim());setOutletName('');if(created)await loadOutlet(connection,created);setNotice('Outlet ditambahkan.');});}
+const ready=!!connection&&!!outlet&&cache.current.has(outlet.id), visible=demo?demoBook:book, activeOutlet=demo?demoOutlet:outlet;
+const profiles=visible.profiles??[],profile=profiles.find(p=>p.name===employee)??profiles[0];
+async function saveProfile(p:Profile,create:boolean){if(!ready||!connection||!outlet||demo)throw Error('Hubungkan Supabase dan pilih outlet.');await operate(async()=>{apply(outlet.id,await readOrWrite(connection,outlet.id,{action:'saveProfile',profile:p,create}));setNotice('Profil tersimpan.');});}
+async function savePayroll(entry:PayrollEntry){if(!ready||!connection||!outlet||demo)throw Error('Hubungkan Supabase dan pilih outlet.');await operate(async()=>{apply(outlet.id,await readOrWrite(connection,outlet.id,{action:'savePayroll',payroll:toPayrollRecord(entry)}));setMonth(entry.month);setYear(Number(entry.month.slice(0,4)));setNotice('Slip gaji tersimpan.');});}
+async function saveMonth(m:string,revenue:number|null,payrollComplete:boolean){if(!ready||!connection||!outlet||demo)throw Error('Hubungkan Supabase dan pilih outlet.');await operate(async()=>{apply(outlet.id,await readOrWrite(connection,outlet.id,{action:'saveMonth',month:{month:m,revenue,payrollComplete}}));setNotice('Omzet dan cakupan gaji tersimpan.');});}
+async function saveTransaction(draft:LedgerDraft){if(demo){setDemoBook(old=>({...old,ledger:[{...draft,id:draft.client_id},...(old.ledger??[])]}));return;}if(!connection||!outlet)throw Error('Hubungkan Supabase dan pilih outlet.');await operate(async()=>{const row=await saveLedger(connection,outlet.id,draft);const current=cache.current.get(outlet.id)??book;const next={...current,ledger:[row,...(current.ledger??[]).filter(r=>r.id!==row.id)]};apply(outlet.id,next);setNotice('Transaksi berhasil tersimpan.');});}
+function changeTab(next:Tab){setTab(next);setNotice('');}
+const months=summarizeYear(visible,year,profile?.name);
+return <SafeAreaView style={[s.safe,desktop&&{flexDirection:'row'}]}><StatusBar barStyle="light-content"/>
+<View style={[s.header,desktop&&s.rail]}><View style={[s.headerInner,desktop&&s.railInner]}>
+<View style={s.brand}><Image source={require('./assets/jadiwangi.png')} style={s.logo} accessibilityLabel="Jadiwangi Laundry"/><View><Text style={s.brandName}>Jadiwangi Laundry</Text><Text style={s.sub}>Operations Manager</Text></View></View>
+<View accessibilityRole="tablist" style={[s.nav,desktop&&s.railNav]}>{tabs.map(item=><Pressable key={item} accessibilityRole="tab" accessibilityState={{selected:item===tab}} style={[s.tab,!desktop&&{flex:1},item===tab&&s.active]} onPress={()=>changeTab(item)}><Text style={[s.tabLabel,item===tab&&s.activeLabel]}>{item}</Text></Pressable>)}</View>
+{desktop&&<View style={s.sideFoot}><Text style={s.muted}>JADIWANGI APP · 1.2.0</Text><Text style={s.muted}>{demo?'Preview data contoh':'Owner-only pilot'}</Text></View>}</View></View>
+{initializing?<View style={s.loading}><ActivityIndicator color="#BC9AFF"/><Text style={s.muted}>Membuka aplikasi…</Text></View>:<ScrollView style={{flex:1,minWidth:0}} contentContainerStyle={[s.page,desktop&&{padding:28}]} keyboardShouldPersistTaps="handled"><View style={s.content}>
+{demo&&<View style={s.banner}><Text style={[s.muted,{flex:1}]}>Mode demo: angka contoh, tidak terhubung database asli.</Text><Btn label="Setelan" action={()=>changeTab('Setelan')}/></View>}
+{connection&&outlets.length>0&&<View style={s.outletBar}><Text style={s.label}>Outlet aktif</Text><View style={s.actions}>{outlets.map(o=><Pressable key={o.id} accessibilityRole="button" disabled={busy} accessibilityState={{selected:o.id===outlet?.id}} onPress={()=>switchOutlet(o)} style={[s.pick,o.id===outlet?.id&&s.active]}><Text style={s.tabLabel}>{o.name}</Text></Pressable>)}</View></View>}
+{busy&&!demo&&<Text accessibilityLiveRegion="polite" style={s.muted}>Memperbarui data… tampilan tetap tersedia.</Text>}{!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}{!!notice&&<Text accessibilityLiveRegion="polite" style={s.success}>{notice}</Text>}
+{tab==='Beranda'&&<Dashboard key={activeOutlet?.id??'new'} outlet={activeOutlet} rows={visible.ledger??[]} ready={ready&&!demo} busy={busy} demo={demo} updated={updated} onSave={saveTransaction} onRefresh={refresh} onSettings={()=>changeTab('Setelan')}/>}
+{tab==='Gaji'&&<><Text accessibilityRole="header" style={s.screenTitle}>Gaji pegawai</Text><Text style={s.muted}>{activeOutlet?.name??'Pilih outlet terlebih dahulu'} · Perhitungan real-time</Text>{!demo&&!ready?<View style={s.card}><Text style={s.muted}>Hubungkan Supabase dan buat outlet sebelum mendaftarkan pegawai.</Text><Btn label="Buka Setelan" action={()=>changeTab('Setelan')}/></View>:<><Employees profiles={profiles} selected={profile} select={selectEmployee} save={saveProfile}/>{profile&&<PayrollScreen key={JSON.stringify([profile,month,activeOutlet?.id])} profile={profile} embedded month={month} onMonthChange={setMonth} onSave={ready&&!demo?savePayroll:undefined}/>}</>}</>}
+{tab==='Laporan'&&<><Text style={s.label}>Karyawan pembanding · {profile?.name??'Pilih di menu Gaji'}</Text><ReportScreen embedded year={year} onYearChange={setYear} months={months} onRetry={ready?refresh:undefined} onSaveMonth={ready&&!demo?saveMonth:undefined}/></>}
+{tab==='Setelan'&&<View style={s.card}><Text accessibilityRole="header" style={s.screenTitle}>Database & akses</Text><Text style={s.muted}>Supabase PostgreSQL · Masuk akun Owner. Tidak menggunakan Emergent atau Google Sheets sebagai database runtime.</Text>
+{!connection?<><Text style={s.label}>URL proyek Supabase</Text><TextInput accessibilityLabel="URL Supabase" style={s.input} placeholder="https://project.supabase.co" placeholderTextColor={c.muted} autoCapitalize="none" keyboardType="url" editable={!busy} value={field.endpoint} onChangeText={endpoint=>setField(v=>({...v,endpoint}))}/><Text style={s.label}>Publishable / anon key</Text><TextInput accessibilityLabel="Publishable key" style={s.input} placeholder="sb_publishable_…" placeholderTextColor={c.muted} autoCapitalize="none" editable={!busy} value={field.token} onChangeText={token=>setField(v=>({...v,token}))}/><Text style={s.label}>Email Owner</Text><TextInput accessibilityLabel="Email Owner" style={s.input} autoCapitalize="none" keyboardType="email-address" editable={!busy} value={email} onChangeText={setEmail}/><Text style={s.label}>Kata sandi Owner</Text><TextInput accessibilityLabel="Kata sandi Owner" secureTextEntry style={s.input} editable={!busy} value={password} onChangeText={setPassword}/><View style={s.actions}><Btn primary label={busy?'Menghubungkan…':'Masuk Supabase'} disabled={busy||!field.endpoint||!field.token||!email||!password} action={connect}/><Btn label={demo?'Tutup demo':'Coba data demo'} disabled={busy} action={()=>{setDemo(!demo);setDemoBook(makeDemo());changeTab('Beranda')}}/></View><Text style={s.muted}>Setup awal: jalankan migration pada proyek baru/staging, buat akun Owner melalui Supabase Auth, gunakan public key. Jangan gunakan service role key.</Text></>:<><Text style={s.success}>Terhubung ke Supabase</Text><Text style={s.label}>Tambah outlet</Text><TextInput accessibilityLabel="Nama outlet" style={s.input} placeholder="Contoh Pulomas" placeholderTextColor={c.muted} value={outletName} onChangeText={setOutletName} editable={!busy}/><View style={s.actions}><Btn primary label="Tambah outlet" disabled={busy||!outletName.trim()} action={addOutlet}/><Btn label="Muat ulang" disabled={busy||!outlet} action={refresh}/><Btn label="Keluar" disabled={busy} action={logout}/></View></>}
+</View>}
+</View></ScrollView>}</SafeAreaView>}
+const s=StyleSheet.create({safe:{flex:1,backgroundColor:c.paper},header:{backgroundColor:'#111524',borderBottomWidth:1,borderBottomColor:c.border},rail:{width:242,borderRightWidth:1,borderRightColor:c.border},headerInner:{paddingHorizontal:16,paddingVertical:12,gap:12},railInner:{paddingTop:26,gap:30},brand:{flexDirection:'row',alignItems:'center',gap:10},logo:{width:44,height:44,borderRadius:12},brandName:{color:c.text,fontSize:17,fontWeight:'800'},sub:{color:c.muted,fontSize:12},nav:{flexDirection:'row',gap:5,padding:4,backgroundColor:'#090B13',borderRadius:14},railNav:{flexDirection:'column',gap:8},tab:{paddingHorizontal:11,minHeight:44,justifyContent:'center',alignItems:'center',borderRadius:10},active:{backgroundColor:'#39265B',borderColor:'#8761D4'},tabLabel:{fontWeight:'700',color:c.muted,fontSize:13},activeLabel:{color:'#DDCCFF'},sideFoot:{gap:5,paddingHorizontal:8},page:{padding:14,paddingBottom:44},content:{width:'100%',maxWidth:1150,alignSelf:'center',gap:12},loading:{flex:1,alignItems:'center',justifyContent:'center',gap:12},screenTitle:{fontSize:26,fontWeight:'800',color:c.text},label:{color:c.text,fontWeight:'600',fontSize:14},muted:{fontSize:13,color:c.muted,lineHeight:19},error:{color:c.danger,fontSize:14,lineHeight:20},success:{color:c.positive,fontSize:14,lineHeight:20},banner:{padding:10,backgroundColor:'#201938',borderWidth:1,borderColor:'#48366A',borderRadius:12,flexDirection:'row',gap:10,alignItems:'center'},outletBar:{gap:8,padding:12,borderRadius:14,backgroundColor:c.surface},pick:{borderWidth:1,borderColor:c.border,padding:10,borderRadius:9,minHeight:44,justifyContent:'center'},actions:{flexDirection:'row',flexWrap:'wrap',gap:8},button:{borderRadius:10,borderWidth:1,borderColor:'#65518C',minHeight:44,paddingHorizontal:13,justifyContent:'center',alignSelf:'flex-start',backgroundColor:'#251C3A'},buttonText:{color:'#DDCCFF',fontSize:14,fontWeight:'700'},primary:{backgroundColor:'#BC9AFF',borderColor:'#BC9AFF'},disabled:{opacity:.45},card:{backgroundColor:c.surface,borderWidth:1,borderColor:c.border,borderRadius:18,padding:18,gap:12,maxWidth:700,width:'100%',alignSelf:'center'},input:{minHeight:45,color:c.text,backgroundColor:c.input,borderWidth:1,borderColor:c.border,borderRadius:10,padding:11,fontSize:16}});

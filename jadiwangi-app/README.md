@@ -1,46 +1,25 @@
-# Gaji Jadiwangi Laundry
+# Jadiwangi Laundry 1.2.0 — Codex upgrade (Owner pilot)
 
-Aplikasi Expo untuk penggajian cabang laundry. Menu **Gaji** menghitung slip saat angka berubah. Menu **Laporan** membandingkan gaji bersih karyawan terpilih, gaji bersih pegawai yang tercatat, dan omzet pada bulan terpilih. Grafik tahunan menampilkan Januari sampai Desember serta jumlah gaji kotor dan bersih yang tersedia.
+Mobile Expo Android/iOS dan web. Baseline: branch `jadiwangi-app`, sebelumnya versi 1.1.1. **Tidak terhubung ke Emergent.** Database yang direncanakan: Supabase PostgreSQL. Ini branch pengembangan, bukan deployment produksi.
 
-## Profil karyawan
+## Fitur
+- Beranda keuangan harian: pemasukan/pengeluaran, arus kas bersih, aktivitas, input nominal/kategori/metode/catatan; rupiah dan hari bisnis WIB.
+- Pilih outlet, buat outlet, login Owner via Supabase Auth. Tampilan menampilkan demo yang jelas sebelum data asli terhubung; demo hanya di memori, tidak dikirim.
+- Modul gaji, profil karyawan, komponen tarif, arsip dan laporan 12 bulan masih tersedia. Form gaji dan laporan tidak kehilangan fungsi perhitungan.
+- Cache data per outlet dalam memori, navigasi tidak meminta database ulang; refresh manual, status data dan error jelas. Transaksi tidak ditandai berhasil sampai server mengakui.
 
-Hubungkan spreadsheet di Setelan. Di menu Gaji, pilih **Daftarkan karyawan**, isi nama unik dan jabatan, aktifkan komponen yang berlaku, lalu isi nominal tetap dan tarif. Pilih nama untuk mencatat kuantitas bulan berjalan. **Atur komposisi** mengubah tarif untuk perhitungan berikutnya. Slip yang telah disimpan tetap menyimpan nominal dan tarif pada saat pencatatan.
+## Setup staging (jangan mengubah database produksi)
+1. Gunakan proyek Supabase baru/dedicated untuk Codex. Jangan jalankan SQL pada proyek Emergent lama. Terapkan `supabase/migrations/202612230001_owner_finance.sql` hanya setelah review. Tabel berawalan `jw2_`; RLS menolak anon dan membatasi setiap row ke user Owner terautentikasi. Akun antar-owner tidak berbagi data.
+2. Buat akun Owner di Supabase Auth. Di menu Setelan, masukkan URL proyek dan **publishable/anon key** (bukan secret atau service role), email, password. Kata sandi tidak dipersist; token native melalui SecureStore, web hanya dalam sesi memori.
+3. Buat outlet pilot. Gunakan mode demo bila belum ada proyek. Jangan isi nama pelanggan asli pada demo.
+4. Jika perlu data lama, ekspor **salinan** spreadsheet, rekonsiliasi profil, gaji, arsip, serta omzet per bulan, lalu impor menggunakan identitas outlet yang tepat. Belum ada migrasi otomatis atau produksi dilakukan. Google Apps Script dan adaptor Sheets lama disimpan sebagai referensi historis, tidak diimpor App.
+5. Uji RLS dua akun, input transaksi duplikat, gagal jaringan, retry, perhitungan gaji, isolasi outlet dan pemulihan backup sebelum pilot. Belum ada portal pegawai/pelanggan, closing, voice input, gateway, atau pengiriman WA. Catatan transaksi adalah arus kas, bukan laba akuntansi. Konfirmasi transaksi masih memerlukan koneksi; pending draft hanya sesi memori. Data ledger append-only pada pilot, koreksi/reversal perlu ditambahkan sebelum live. Pelaporan besar perlu pagination, saat batas 1.000 terdeteksi aplikasi berhenti daripada melaporkan total parsial.
 
-Rumus upah cuci adalah total berat dalam kg ÷ 10 × tarif per 10 kg. Dengan tarif Rp3.000, berat 316,65 kg menghasilkan Rp94.995. Isikan berat sekali untuk seluruh periode.
-
-Tab **Karyawan** dibuat otomatis saat profil pertama disimpan. Pemilik dengan deployment lama perlu memperbarui Apps Script ke versi ini melalui **Deploy → Manage deployments → Edit → New version**.
-
-## Cara menghitung
-
-- Gaji kotor adalah gaji pokok, tunjangan, uang makan, setrika, cuci, dan antar jemput.
-- Uang makan dihitung dari satu total hari yang dibayar. Setrika dan cuci masing-masing memakai satu total kilogram.
-- Tarif awal adalah Rp15.000 per hari uang makan, Rp1.000 per kg setrika, Rp300 per kg cuci, dan Rp5.000 per trip. Setiap komponen dibulatkan ke rupiah.
-- Gaji bersih adalah gaji kotor dikurangi total kasbon. Gaji kotor di laporan tahunan menunjukkan biaya gaji sebelum kasbon.
-- Angka kosong di laporan menandakan data belum tercatat. Status **Lengkap** dipilih pemilik jika seluruh slip cabang untuk bulan itu sudah tercatat.
-
-## Menghubungkan Google Sheets
-
-Database memakai tab **Penggajian**, **Omzet**, dan arsip opsional **Arsip Gaji**. Jaga spreadsheet tetap privat. Setelan ini dilakukan sekali oleh pemilik spreadsheet.
-
-1. Buka spreadsheet database, pilih **Ekstensi → Apps Script**, lalu isi editor dengan `google-sheets/Code.gs`.
-2. Di **Setelan proyek → Properti skrip**, buat `SPREADSHEET_ID` dengan ID spreadsheet dan `API_TOKEN` dengan kunci pribadi sepanjang 14–128 karakter (huruf, angka, tanda hubung, atau garis bawah). Kunci dapat dibuat dengan `openssl rand -hex 32`. Simpan kunci hanya di properti skrip dan Setelan aplikasi.
-3. Pilih **Deploy → New deployment → Web app**. Jalankan sebagai pemilik. Endpoint menerima koneksi aplikasi lewat URL `/exec`. Pada akun yang mengizinkan akses **Anyone**, kunci akses melindungi setiap permintaan. Berbagi endpoint saja tidak membuka spreadsheet. Konfirmasi akses Google ketika diminta.
-4. Di aplikasi buka **Setelan**, isi URL web app dan kunci akses, lalu pilih **Hubungkan**. Aplikasi memeriksa akses sebelum menyimpan Setelan. Kunci di Android dan iOS tersimpan di penyimpanan aman perangkat. Pada pratinjau web setelan berlaku selama halaman dibuka.
-
-Satu baris gaji disimpan untuk tiap nama pegawai dan periode. Menyimpan nama dan periode yang sama memperbarui slip tersebut. Nama dan periode harus sama dengan yang digunakan pada arsip, termasuk ejaan nama.
-
-Kolom `Penggajian!A:M` adalah `id,periode,nama,jabatan,gaji_pokok,tunjangan,uang_makan,upah_setrika,upah_cuci,upah_antar,kasbon,diubah_pada,input_json`. Kolom `Omzet!A:C` adalah `periode,omzet,cakupan_gaji`. Gunakan periode `YYYY-MM`, nominal rupiah sebagai angka, dan cakupan `lengkap` atau `parsial`.
-
-Kolom `Arsip Gaji!A:G` adalah `id,periode,nama,jabatan,gaji_kotor,gaji_bersih,sumber`. Laporan menyertakan arsip historis yang telah direkonsiliasi. Komponen lama di luar formulir saat ini tercakup dalam angka historisnya.
-
-## Build
-
+## Development
 ```sh
 npm ci
 npm run typecheck
-npm run web
-npx expo run:android
-npx expo run:ios
+npm run test:unit
+npx expo export --platform web
 ```
-
-Build Android membutuhkan Android SDK. Build perangkat iOS membutuhkan macOS dan penandatanganan Apple. Profil `preview` di `eas.json` menghasilkan APK Android dan mendukung distribusi internal iOS setelah proyek Expo dan penandatanganan Apple dikonfigurasi.
+Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses database. Jangan commit credentials, .env, database export, atau data pribadi.
