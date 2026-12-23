@@ -8,6 +8,7 @@ import {ReportScreen} from './src/ReportScreen';
 import {emptyBook,exampleBook,jakartaMonth,summarizeYear,toPayrollRecord,type Book} from './src/data';
 import {Dashboard} from './src/Dashboard';
 import {ExpenseReportScreen} from './src/ExpenseReportScreen';
+import {FilterDropdown} from './src/FilterDropdown';
 import {exampleLedger,jakartaDate,type LedgerDraft,type Outlet} from './src/finance';
 import {loadConnection,storeConnection,signIn,signOut,listOutlets,createOutlet,readOrWrite,saveLedger,transcribeExpense,listExpenseReport,type Connection} from './src/supabase';
 const tabs=['Beranda','Gaji','Laporan','Setelan'] as const;
@@ -25,7 +26,7 @@ function makeDemoBooks():Record<string,Book>{
 export default function App(){return <SafeAreaProvider><Main/></SafeAreaProvider>}
 function Main(){
 const width=useWindowDimensions().width,desktop=Platform.OS==='web'&&width>=1100;
-const [voiceBusy,setVoiceBusy]=useState(false),[reportTab,setReportTab]=useState<'expenses'|'payroll'>('expenses');
+const [voiceBusy,setVoiceBusy]=useState(false),[outletOpen,setOutletOpen]=useState(false),[reportTab,setReportTab]=useState<'expenses'|'payroll'>('expenses');
 const [tab,setTab]=useState<Tab>('Beranda'),[book,setBook]=useState<Book>(emptyBook),[demoBooks,setDemoBooks]=useState<Record<string,Book>>(makeDemoBooks),[demoOutletId,setDemoOutletId]=useState(demoOutlets[0].id);
 const [connection,setConnection]=useState<Connection|null>(null),[field,setField]=useState<Connection>(emptyConnection),[email,setEmail]=useState(''),[password,setPassword]=useState('');
 const [outlets,setOutlets]=useState<Outlet[]>([]),[outlet,setOutlet]=useState<Outlet|undefined>(),[outletName,setOutletName]=useState('');
@@ -52,16 +53,16 @@ async function saveTransaction(draft:LedgerDraft,targetId:string){
  if(demo){setDemoBooks(old=>{const current=old[target.id]??emptyBook;return {...old,[target.id]:{...current,ledger:[{...draft,id:draft.client_id},...(current.ledger??[]).filter(r=>r.client_id!==draft.client_id)]}}});return;}
  if(!connection)throw Error('Hubungkan Supabase.');await operate(async()=>{const row=await saveLedger(connection,target.id,draft);if(target.id===outlet?.id){const current=cache.current.get(target.id)??book;apply(target.id,{...current,ledger:[row,...(current.ledger??[]).filter(r=>r.id!==row.id)]});}else{cache.current.delete(target.id);}setNotice('Transaksi berhasil tersimpan di '+target.name+'.');});
 }
-function changeTab(next:Tab){if(voiceBusy)return;setTab(next);setNotice('');}
+function changeTab(next:Tab){if(voiceBusy)return;setOutletOpen(false);setTab(next);setNotice('');}
 const months=summarizeYear(visible,year,profile?.name);
 return <SafeAreaView style={[s.safe,desktop&&{flexDirection:'row'}]}><StatusBar barStyle="light-content"/>
 <View style={[s.header,desktop&&s.rail]}><View style={[s.headerInner,desktop&&s.railInner]}>
 <View style={s.brand}><Image source={require('./assets/jadiwangi.png')} style={s.logo} accessibilityLabel="Jadiwangi Laundry"/><View><Text style={s.brandName}>Jadiwangi Laundry</Text><Text style={s.sub}>Operations Manager</Text></View></View>
 <View accessibilityRole="tablist" style={[s.nav,desktop&&s.railNav]}>{tabs.map(item=><Pressable key={item} accessibilityRole="tab" accessibilityState={{selected:item===tab}} style={[s.tab,!desktop&&{flex:1},item===tab&&s.active]} onPress={()=>changeTab(item)}><Text style={[s.tabLabel,item===tab&&s.activeLabel]}>{item}</Text></Pressable>)}</View>
-{desktop&&<View style={s.sideFoot}><Text style={s.muted}>JADIWANGI APP · 1.4.2</Text><Text style={s.muted}>{demo?'Preview data contoh':'Owner-only pilot'}</Text></View>}</View></View>
+{desktop&&<View style={s.sideFoot}><Text style={s.muted}>JADIWANGI APP · 1.4.3</Text><Text style={s.muted}>{demo?'Preview data contoh':'Owner-only pilot'}</Text></View>}</View></View>
 {initializing?<View style={s.loading}><ActivityIndicator color="#BC9AFF"/><Text style={s.muted}>Membuka aplikasi…</Text></View>:<ScrollView style={{flex:1,minWidth:0}} contentContainerStyle={[s.page,desktop&&{padding:28}]} keyboardShouldPersistTaps="handled"><View style={s.content}>
 {demo&&<View style={s.banner}><Text style={[s.muted,{flex:1}]}>Mode demo: angka contoh, tidak terhubung database asli.</Text><Btn label="Setelan" action={()=>changeTab('Setelan')}/></View>}
-{!(tab==='Laporan'&&reportTab==='expenses')&&(demo||connection&&outlets.length>0)&&<View style={s.outletBar}><Text style={s.label}>Outlet aktif</Text><View style={s.actions}>{(demo?demoOutlets:outlets).map(o=><Pressable key={o.id} accessibilityRole="button" disabled={busy||voiceBusy} accessibilityState={{selected:o.id===activeOutlet?.id}} onPress={()=>switchOutlet(o)} style={[s.pick,o.id===activeOutlet?.id&&s.active]}><Text style={s.tabLabel}>{o.name}</Text></Pressable>)}</View></View>}
+{!(tab==='Laporan'&&reportTab==='expenses')&&(demo||connection&&outlets.length>0)&&<View style={s.outletBar}><Text style={s.label}>Outlet aktif</Text><FilterDropdown label="Outlet aktif" value={activeOutlet?.id} options={(demo?demoOutlets:outlets).map(o=>({value:o.id,label:o.name}))} expanded={outletOpen} onExpandedChange={setOutletOpen} disabled={busy||voiceBusy} placeholder="Pilih outlet" onChange={id=>{const next=(demo?demoOutlets:outlets).find(o=>o.id===id);if(next)switchOutlet(next);}}/></View>}
 {busy&&!demo&&<Text accessibilityLiveRegion="polite" style={s.muted}>Memperbarui data… tampilan tetap tersedia.</Text>}{!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}{!!notice&&<Text accessibilityLiveRegion="polite" style={s.success}>{notice}</Text>}
 {tab==='Beranda'&&<Dashboard key={activeOutlet?.id??'new'} outlet={activeOutlet} outlets={demo?demoOutlets:outlets} rows={visible.ledger??[]} ready={ready&&!demo} busy={busy} demo={demo} updated={updated} onSave={d=>saveTransaction(d,activeOutlet?.id??'')} onVoiceSave={saveTransaction} onRefresh={refresh} onSettings={()=>changeTab('Setelan')} onTranscribe={connection&&!demo?(bytes,mime)=>transcribeExpense(connection,bytes,mime):undefined} onVoiceBusy={setVoiceBusy}/>}
 {tab==='Gaji'&&<><Text accessibilityRole="header" style={s.screenTitle}>Gaji pegawai</Text><Text style={s.muted}>{activeOutlet?.name??'Pilih outlet terlebih dahulu'} · Perhitungan real-time</Text>{!demo&&!ready?<View style={s.card}><Text style={s.muted}>Hubungkan Supabase dan buat outlet sebelum mendaftarkan pegawai.</Text><Btn label="Buka Setelan" action={()=>changeTab('Setelan')}/></View>:<><Employees profiles={profiles} selected={profile} select={selectEmployee} save={saveProfile}/>{profile&&<PayrollScreen key={JSON.stringify([profile,month,activeOutlet?.id])} profile={profile} embedded month={month} onMonthChange={setMonth} onSave={ready&&!demo?savePayroll:undefined}/>}</>}</>}

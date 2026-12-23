@@ -53,3 +53,7 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 ## 1.4.2 — Kalender rentang tanggal dan filter metode bayar
 - Tanggal mulai/sampai dipilih pada kalender dengan animasi modal native (dihilangkan jika reduced motion aktif); tanggal di luar batas tidak dapat dipilih. Terapkan periode setelah kedua tanggal dipilih.
 - Filter semua metode, Tunai, Transfer, QRIS, atau Lainnya. Total, grafik, outlet, kategori dan rincian langsung dihitung dari subset yang sama. Demo menyertakan beberapa metode bayar ilustrasi.
+
+## 1.4.3 — Dropdown outlet dan metode pembayaran
+- Pilihan Outlet aktif di Beranda dan filter Outlet serta Metode pembayaran di Laporan menggunakan dropdown ringkas, menampilkan nilai terpilih dan daftar pilihan hanya ketika dibuka.
+- Filter laporan tetap menghitung ulang sesuai outlet/metode; pergantian outlet aktif tetap menggunakan alur cache dan terkunci selama simpan atau pencatatan suara. Dropdown memakai komponen Expo Go/web yang sudah tersedia tanpa dependensi tambahan.
