@@ -85,3 +85,7 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 - Cuci kiloan tetap dihitung dari kg dan tarif lama. Cuci satuan adalah jumlah pcs bulat dengan tarif per pcs yang diatur pada profil pegawai (Rp0 sampai Owner mengisi tarif). Slip dan laporan gaji mempertahankan data lama; upah satuan terpisah masuk gaji kotor/bersih.
 - COGS/kg otomatis menggunakan nilai terbesar antara total kg cuci kiloan seluruh slip dan total kg setrika seluruh slip di outlet/bulan tersebut, bukan penjumlahan kedua proses. Tidak perlu lagi mengisi kg manual. Cuci satuan ditampilkan terpisah; biaya bersama belum dipisah per jenis layanan. Slip historis tanpa detail volume ditandai tidak lengkap.
 - Bahan laundry adalah jumlah pengeluaran pembelian sebenarnya pada outlet/bulan tersebut. Rincian tanggal, catatan, dan nominal setiap pembelian bisa dibuka langsung dari COGS. Tidak mengubah data pengeluaran atau harga sebelumnya. Database JSONB dan schema v1.4.7 tetap kompatibel.
+
+## 1.4.9 — COGS biaya aktual otomatis
+- Estimasi COGS = total biaya gaji pegawai (gaji kotor setelah potongan terlambat, kasbon tidak dikurangkan sebagai biaya) + pembelian bahan laundry aktual + listrik/PAM aktual. Semua berasal dari outlet/bulan yang dipilih; tidak ada input persentase biaya produksi. COGS/kg tetap dibagi kg terbesar antara cuci kiloan dan setrika.
+- Kolom persentase lama pada database dipertahankan untuk kompatibilitas tetapi tidak digunakan lagi. Input omzet dan saving sewa tetap tersedia; data asli tidak berubah.

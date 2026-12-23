@@ -8,7 +8,7 @@ test('operating result, cost proportions, payroll, and allocated reserve no doub
  const r=calcBusinessReport({month:'2026-12',rows:[...rows,rows[0]],revenue:10000000,payrollCost:2000000,payrollNet:1800000,payrollComplete:true,settings:{annualRent:24000000,productionLaborPct:80,productionUtilityPct:90},laundryVolumeKg:1000});
  assert.equal(r.turnover,10000000);assert.equal(r.afterPayroll,8000000);assert.equal(r.expenses,1100000);assert.equal(r.operating,6900000);
  assert.equal(r.reserve,2000000);assert.equal(r.available,4900000);assert.equal(r.salaryTransactions,200000);
- assert.equal(r.cogs,2470000);assert.equal(r.cogsPerKg,2470);assert.equal(r.pct(r.payrollCost),20);
+ assert.equal(r.cogs,2900000);assert.equal(r.cogsPerKg,2900);assert.equal(r.pct(r.payrollCost),20);
 });
 test('manual omzet is not added to ledger, missing revenue and gaji not fabricated',()=>{
  const args={month:'2026-12',rows:[txn('a','Laundry kiloan',500000,'','income')],revenue:null,payrollCost:null,payrollNet:null,payrollComplete:false,settings:{}};
@@ -45,4 +45,11 @@ test('linked kg parses actual Indonesian payroll inputs and compares sums',()=>{
  const b={id:'b',employee:'B',month:'2026-12',input:{washingKg:'90,5',ironingKg:'600,75',washingPieces:5}} as any;
  const v=volumeFromPayroll({payroll:[a,b],archives:[]},'2026-12',parsePayrollNumber);
  assert.equal(v.washingKg,1091);assert.equal(v.ironingKg,1301);assert.equal(v.selectedKg,1301);assert.equal(v.washingPieces,25);
+});
+
+test('COGS takes 100% actual payroll and recorded utilities, ignoring legacy allocation settings',()=>{
+ const rows=[txn('1','Bahan laundry',500000),txn('2','Listrik',120000),txn('3','Air PAM',80000),txn('4','WiFi',100000)];
+ const report=calcBusinessReport({month:'2026-12',rows,revenue:10000000,payrollCost:2000000,payrollNet:1800000,payrollComplete:true,settings:{productionLaborPct:50,productionUtilityPct:50},laundryVolumeKg:1000});
+ assert.equal(report.productionLabor,2000000);assert.equal(report.productionUtility,200000);
+ assert.equal(report.cogs,2700000);assert.equal(report.cogsPerKg,2700);
 });

@@ -18,11 +18,11 @@ function Row({label,value,pct,strong=false}:{label:string;value:number|null;pct?
 export function BusinessOverview({row,book,outletId,demo,refreshKey,load,save}:Props){
  const existing=book.months.find(m=>m.month===row.month);
  const earlier=book.months.filter(m=>m.month<row.month).sort((a,b)=>b.month.localeCompare(a.month));
- const inherited=(key:'annualRent'|'productionLaborPct'|'productionUtilityPct')=>existing?.[key]??earlier.find(m=>m[key]!=null)?.[key]??null;
- const settings:MonthlySettings={annualRent:inherited('annualRent'),productionLaborPct:inherited('productionLaborPct'),productionUtilityPct:inherited('productionUtilityPct')};
+ const annualRent=existing?.annualRent??earlier.find(m=>m.annualRent!=null)?.annualRent??null;
+ const settings:MonthlySettings={annualRent};
  const [data,setData]=useState<LedgerEntry[]|null>(demo?(book.ledger??[]):null),[error,setError]=useState(''),[retry,setRetry]=useState(0);
  const [editing,setEditing]=useState(false),[saving,setSaving]=useState(false),[message,setMessage]=useState('');
- const [form,setForm]=useState({revenue:'',rent:'',labor:'',utility:'',complete:false});
+ const [form,setForm]=useState({revenue:'',rent:'',complete:false});
  const [showMaterials,setShowMaterials]=useState(false);
  useEffect(()=>{let active=true;setError('');setEditing(false);
  if(demo){setData(book.ledger??[]);return;}
@@ -30,15 +30,14 @@ export function BusinessOverview({row,book,outletId,demo,refreshKey,load,save}:P
  load(outletId,row.month+'-01',moveMonth(row.month,1)+'-01').then(v=>{if(active)setData(v)}).catch(e=>{if(active)setError(e instanceof Error?e.message:'Laporan gagal dimuat.');});
  return()=>{active=false};
  },[demo,outletId,row.month,load,refreshKey,retry,demo?book.ledger:undefined]);
- function edit(){setForm({revenue:val(row.revenue),rent:val(settings.annualRent),labor:val(settings.productionLaborPct??100),utility:val(settings.productionUtilityPct??100),complete:row.payrollComplete});setMessage('');setEditing(true);}
+ function edit(){setForm({revenue:val(row.revenue),rent:val(settings.annualRent),complete:row.payrollComplete});setMessage('');setEditing(true);}
  async function submit(){
  if(!save||saving)return;
  const integer=(v:string)=>v.trim()?parsePayrollNumber(v):null;
- const revenue=integer(form.revenue),rent=integer(form.rent),labor=integer(form.labor),utility=integer(form.utility);
+ const revenue=integer(form.revenue),rent=integer(form.rent);
  if([[form.revenue,revenue],[form.rent,rent]].some(([v,n])=>String(v).trim()&&(n===null||!Number.isSafeInteger(n)))){setMessage('Isi omzet dan sewa dalam rupiah bulat, nol atau lebih.');return;}
- if([[form.labor,labor],[form.utility,utility]].some(([v,n])=>String(v).trim()&&(n===null||Number(n)>100||!Number.isInteger(n)))){setMessage('Persentase produksi harus berupa angka bulat 0–100.');return;}
  setSaving(true);setMessage('');
- try{await save({month:row.month,revenue,payrollComplete:form.complete,annualRent:rent,productionLaborPct:labor,productionUtilityPct:utility});setEditing(false);}catch(e){setMessage(e instanceof Error?e.message:'Data belum tersimpan.');}finally{setSaving(false);}
+ try{await save({month:row.month,revenue,payrollComplete:form.complete,annualRent:rent});setEditing(false);}catch(e){setMessage(e instanceof Error?e.message:'Data belum tersimpan.');}finally{setSaving(false);}
  }
  if(!outletId)return <Text style={s.muted}>Pilih atau buat outlet terlebih dahulu.</Text>;
  if(error)return <View style={s.box}><Text style={{color:c.danger}}>{error}</Text><Pressable accessibilityRole="button" onPress={()=>setRetry(x=>x+1)} style={s.btn}><Text style={s.btnText}>Muat ulang</Text></Pressable></View>;
@@ -78,13 +77,13 @@ export function BusinessOverview({row,book,outletId,demo,refreshKey,load,save}:P
  <Pressable accessibilityRole="button" accessibilityState={{expanded:showMaterials}} style={s.btn} onPress={()=>setShowMaterials(v=>!v)}><Text style={s.btnText}>{showMaterials?'Tutup rincian pembelian':'Lihat '+report.materialPurchases.length+' pembelian bahan'}</Text></Pressable>
  {showMaterials&&<View style={{gap:5}}>{report.materialPurchases.length===0?<Text style={s.muted}>Belum ada pembelian bahan tercatat.</Text>:report.materialPurchases.map(r=><View key={r.id} style={s.line}><View style={{flex:1}}><Text style={s.label}>{r.note||r.category}</Text><Text style={s.muted}>{r.business_date.split('-').reverse().join('-')}</Text></View><Text style={s.money}>{rp(r.amount)}</Text></View>)}</View>}
  <Text style={s.muted}>Nominal mengikuti pengeluaran kategori bahan laundry pada outlet dan periode yang dipilih.</Text>
- <Row label={'Gaji produksi ('+report.laborPct+'%)'} value={report.productionLabor}/>
- <Row label={'Listrik & PAM produksi ('+report.utilityPct+'%)'} value={report.productionUtility}/>
+ <Row label="Total biaya gaji pegawai" value={report.productionLabor}/>
+ <Row label="Listrik & PAM (pengeluaran aktual)" value={report.productionUtility}/>
  <Row label="Total estimasi COGS" value={report.cogs} pct={report.pct(report.cogs)} strong/>
- <Text style={s.muted}>Estimasi pembelian bahan aktual + alokasi gaji dan utilitas produksi, dibagi kg terbesar. Cuci satuan tercatat terpisah; biaya bersama belum dialokasikan khusus per jenis layanan. Belum termasuk rekonsiliasi persediaan.</Text>
+ <Text style={s.muted}>COGS memakai pembelian bahan, total biaya gaji, dan tagihan listrik/PAM yang tercatat, dibagi kg terbesar. Ini estimasi rata-rata biaya operasional produksi; pembelian bahan belum tentu habis dipakai bulan ini.</Text>
  </View>
  {save&&(editing?<View style={s.box}><Text style={s.heading}>Input bulanan</Text>
- {([['revenue','Omzet manual (Rp)','Kosong = pemasukan tercatat'],['rent','Sewa ruko per tahun (Rp)','Contoh 36.000.000'],['labor','Porsi gaji produksi (%)','0–100'],['utility','Porsi listrik & PAM produksi (%)','0–100']] as const).map(([key,label,placeholder])=><View key={key} style={{gap:5}}><Text style={s.label}>{label}</Text><TextInput accessibilityLabel={label} style={s.input} inputMode="decimal" keyboardType="decimal-pad" editable={!saving} placeholder={placeholder} placeholderTextColor={c.muted} value={form[key]} onChangeText={v=>setForm(x=>({...x,[key]:v}))}/></View>)}
+ {([['revenue','Omzet manual (Rp)','Kosong = pemasukan tercatat'],['rent','Sewa ruko per tahun (Rp)','Contoh 36.000.000']] as const).map(([key,label,placeholder])=><View key={key} style={{gap:5}}><Text style={s.label}>{label}</Text><TextInput accessibilityLabel={label} style={s.input} inputMode="decimal" keyboardType="decimal-pad" editable={!saving} placeholder={placeholder} placeholderTextColor={c.muted} value={form[key]} onChangeText={v=>setForm(x=>({...x,[key]:v}))}/></View>)}
  <View style={s.line}><Text style={s.label}>Data gaji bulan ini lengkap</Text><Switch accessibilityLabel="Data gaji bulan ini lengkap" value={form.complete} disabled={saving} onValueChange={v=>setForm(x=>({...x,complete:v}))}/></View>
  {!!message&&<Text accessibilityRole="alert" style={{color:c.danger}}>{message}</Text>}
  <View style={{flexDirection:'row',gap:10}}><Pressable accessibilityRole="button" disabled={saving} style={s.btn} onPress={()=>setEditing(false)}><Text style={s.btnText}>Batal</Text></Pressable><Pressable accessibilityRole="button" disabled={saving} style={s.btn} onPress={()=>void submit()}><Text style={s.btnText}>{saving?'Menyimpan…':'Simpan data bulan'}</Text></Pressable></View>

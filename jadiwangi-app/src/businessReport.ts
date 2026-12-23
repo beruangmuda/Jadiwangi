@@ -65,12 +65,11 @@ export function calcBusinessReport({month,rows,revenue,payrollCost,payrollNet,pa
  // Reserve transfers do not become operating costs; only the greater of plan and actual is deducted once from cash available.
  const reserve=targetRent!==null?Math.max(targetRent,reserves):reserves>0?reserves:null;
  const available=operating!==null&&reserve!==null?operating-reserve:null;
- const laborPct=settings.productionLaborPct??100, utilityPct=settings.productionUtilityPct??100;
  const utilities=costs['Air PAM']+costs.Listrik+costs['Listrik & air (gabungan)'];
- const productionLabor=payrollCost!==null?Math.round(payrollCost*laborPct/100):null;
- const productionUtility=Math.round(utilities*utilityPct/100);
+ const productionLabor=payrollCost;
+ const productionUtility=utilities;
  const cogs=productionLabor!==null?costs['Bahan laundry']+productionLabor+productionUtility:null;
  const cogsPerKg=cogs!==null&&laundryVolumeKg!=null&&laundryVolumeKg>0?Math.round(cogs/laundryVolumeKg):null;
  const pct=(x:number|null)=>x!==null&&turnover!==null&&turnover>0?x/turnover*100:null;
- return {turnover,incomeSource,ledgerRevenue,payrollCost,payrollNet,payrollComplete,afterPayroll,expenses,operating,costs,materialPurchases,reserves,salaryTransactions,targetRent,reserve,available,laborPct,utilityPct,productionLabor,productionUtility,cogs,cogsPerKg,pct};
+ return {turnover,incomeSource,ledgerRevenue,payrollCost,payrollNet,payrollComplete,afterPayroll,expenses,operating,costs,materialPurchases,reserves,salaryTransactions,targetRent,reserve,available,productionLabor,productionUtility,cogs,cogsPerKg,pct};
 }
