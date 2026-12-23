@@ -19,6 +19,7 @@ function Row({label,value,pct,strong=false}:{label:string;value:number|null;pct?
 }
 export function BusinessOverview({initialDetails=false,row,book,outletId,demo,refreshKey,load,save}:Props){
  const existing=book.months.find(m=>m.month===row.month);
+ const historical=book.summaries?.find(m=>m.month===row.month);
  const earlier=book.months.filter(m=>m.month<row.month).sort((a,b)=>b.month.localeCompare(a.month));
  const annualRent=existing?.annualRent??earlier.find(m=>m.annualRent!=null)?.annualRent??null;
  const settings:MonthlySettings={annualRent};
@@ -32,11 +33,11 @@ export function BusinessOverview({initialDetails=false,row,book,outletId,demo,re
  const [showCogsDetails,setShowCogsDetails]=useState(initialDetails);
  useEffect(()=>{setEditing(false);setShowMaterials(false);},[scope]);
  useEffect(()=>{let active=true;
- if(demo||!load||!outletId)return;
+ if(historical||demo||!load||!outletId)return;
  setFailure(null);setLoading(true);
  load(outletId,row.month+'-01',moveMonth(row.month,1)+'-01').then(v=>{if(active)setResult({scope,rows:v})}).catch(e=>{if(active)setFailure({scope,message:e instanceof Error?e.message:'Laporan gagal dimuat.'})}).finally(()=>{if(active)setLoading(false)});
  return()=>{active=false};
- },[demo,outletId,row.month,load,refreshKey,retry,book.ledger]);
+ },[demo,outletId,row.month,load,refreshKey,retry,book.ledger,historical]);
  function edit(){setForm({revenue:val(row.revenue),rent:val(settings.annualRent),complete:row.payrollComplete});setMessage('');setEditing(true);}
  async function submit(){
  if(!save||saving)return;
@@ -47,6 +48,7 @@ export function BusinessOverview({initialDetails=false,row,book,outletId,demo,re
  try{await save({month:row.month,revenue,payrollComplete:form.complete,annualRent:rent});setEditing(false);}catch(e){setMessage(e instanceof Error?e.message:'Data belum tersimpan.');}finally{setSaving(false);}
  }
  if(!outletId)return <Text style={s.muted}>Pilih atau buat outlet terlebih dahulu.</Text>;
+ if(historical){const net=historical.received-historical.expenses;return <View style={s.wrap}><View style={s.hero}><Text style={s.muted}>Pendapatan bersih · ringkasan historis</Text><Text style={[s.heroValue,{color:net>0?c.positive:c.danger}]}>{rp(net)}</Text><Text style={s.muted}>{historical.source==='pdf'?'Executive Summary PDF':'Ringkasan manual'}</Text></View><Pressable accessibilityRole="button" accessibilityLabel={showMonthly?'Sembunyikan detail ringkasan bulanan':'Tampilkan detail ringkasan bulanan'} style={s.btn} accessibilityState={{expanded:showMonthly}} onPress={()=>setShowMonthly(v=>!v)}><Text style={s.btnText}>{showMonthly?'Sembunyikan detail ▲':'Detail ringkasan bulanan ▼'}</Text></Pressable>{showMonthly&&<><Row label="Omzet" value={historical.turnover}/><Row label="Revenue diterima" value={historical.received}/><Row label="Pengeluaran total" value={historical.expenses}/><Row label="Pendapatan bersih" value={net} strong/><Text style={s.muted}>Angka histori merupakan total bulanan. Rincian kategori, slip gaji, dan COGS tidak tersedia dari ringkasan ini. Edit di Setelan → Data ringkasan bulanan.</Text></>}</View>;}
  if(error&&!data)return <View style={[s.box,{minHeight:contentHeight||100}]}><Text style={{color:c.danger}}>{error}</Text><Pressable accessibilityRole="button" onPress={()=>setRetry(x=>x+1)} style={s.btn}><Text style={s.btnText}>Muat ulang</Text></Pressable></View>;
  if(!data)return <View style={[s.box,{minHeight:contentHeight||100}]}><ActivityIndicator color={c.accent}/><Text style={s.muted}>Memuat semua transaksi bulan ini…</Text></View>;
  const volume=volumeFromPayroll(book,row.month,parsePayrollNumber);

@@ -164,3 +164,8 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 - Highlight Ringkasan Tahunan di atas menu Laporan: omzet, pengeluaran total termasuk gaji bersih, pendapatan bersih dan setelah dikurangi target sewa tahunan. Merah jika hasil setelah sewa tidak positif, hijau jika positif. Data yang belum lengkap tidak dibuat-buat.
 - Detail ringkasan bulanan dapat dibuka/tutup; proporsi omzet mengikuti 10 kategori baku dengan kasbon ditampilkan terpisah untuk menghindari penghitungan ganda.
 - Gaji tahunan dan tren gaji pegawai digabung dalam satu bagian yang dapat dibuka/tutup.
+
+### v1.5.16
+- Ringkasan historis bulanan terpisah dari transaksi dan slip gaji, dengan omzet, revenue diterima, pengeluaran total, dan target sewa. Snapshot menggantikan hanya perhitungan periode laporan yang sama, bukan ditambahkan ke transaksi.
+- Setelan → Data ringkasan bulanan: pilih outlet aktif, tahun, dan bulan untuk tambah/edit ringkasan, dengan konfirmasi sebelum simpan.
+- Histori dilindungi RLS dan hanya pemilik terotorisasi dapat baca/tambah/edit. Data bisnis privat di Supabase, tidak ada data PDF asli dalam repository.

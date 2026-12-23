@@ -26,3 +26,16 @@ test('missing data remains null, no guessed net income or unavailable rent',()=>
  assert.equal(p.expenses,400);assert.equal(p.net,null);assert.equal(p.missingPayroll,1);
  const empty=annualBusinessSummary(2026,[m('2026-01',null,null,false)],[],[],'2026-01');assert.equal(empty.expenses,null);assert.equal(empty.revenue,null);
 });
+
+test('historic snapshots keep distinct omzet and cash received, direct expenses, annual target, and avoid adding detailed records',()=>{
+ const facts=[m('2026-01',1000,999),m('2026-02',null,null,false),m('2026-03',1500,300)];
+ const summary=[{month:'2026-01',turnover:1000,received:900,expenses:400,annualRent:1000,source:'pdf' as const}];
+ const ledger=[row('a','2026-01','expense','Detergen',555),row('b','2026-02','expense','Listrik PLN',100),row('c','2026-03','expense','Detergen',100)];
+ const a=annualBusinessSummary(2026,facts,[],ledger,'2026-03',summary);
+ assert.equal(a.revenue,2500);assert.equal(a.received,2400);assert.equal(a.expenses,800);assert.equal(a.net,1600);assert.equal(a.afterRent,600);assert.equal(a.historicalMonths,1);assert.equal(a.includedMonths,2);assert.equal(a.pendingMonths,1);
+});
+test('historical-only year and missing months are correctly reported, no false zeros',()=>{
+ const data=[{month:'2025-05',turnover:2000,received:1800,expenses:700,annualRent:1000,source:'pdf' as const}];
+ const a=annualBusinessSummary(2025,Array.from({length:12},(_,i)=>m('2025-'+String(i+1).padStart(2,'0'),null,null,false)),[],[],'2026-12',data);
+ assert.equal(a.net,1100);assert.equal(a.afterRent,100);assert.equal(a.includedMonths,1);assert.equal(a.periodMonths,12);assert.equal(a.monthsPayrollComplete,0);
+});

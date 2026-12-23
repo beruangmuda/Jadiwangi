@@ -1,3 +1,4 @@
+import type {MonthlySummary} from './monthlySummary';
 import type { Profile } from './profiles';
 import type { MonthlySettings } from './businessReport';
 import type { LedgerEntry } from './finance';
@@ -25,7 +26,7 @@ export type PayrollRecord = {
 
 export type MonthRecord = { month: string; revenue: number | null; payrollComplete: boolean } & MonthlySettings;
 export type ArchiveRecord = { id: string; month: string; employee: string; position: string; gross: number; net: number; source: string };
-export type Book = { profiles?: Profile[]; payroll: PayrollRecord[]; months: MonthRecord[]; archives: ArchiveRecord[]; ledger?: LedgerEntry[] };
+export type Book = { profiles?: Profile[]; payroll: PayrollRecord[]; months: MonthRecord[]; archives: ArchiveRecord[]; ledger?: LedgerEntry[]; summaries?: MonthlySummary[] };
 
 export const emptyBook: Book = { payroll: [], months: [], archives: [] };
 
@@ -72,7 +73,7 @@ export function summarizeYear(book: Book, year: number, employee = ''): MonthlyR
       month,
       employeeNet: individual.length ? individual.reduce((amount, row) => amount + row.net, 0) : null,
       payrollNet: rows.length || payrollComplete ? rows.reduce((amount, row) => amount + row.net, 0) : null,
-      revenue: detail?.revenue ?? null,
+      revenue: book.summaries?.find(r=>r.month===month)?.turnover??detail?.revenue??null,
       payrollComplete,
     };
   });

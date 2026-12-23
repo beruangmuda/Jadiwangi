@@ -1,3 +1,5 @@
+import {validateMonthlySummary,type MonthlySummary} from './monthlySummary';
+import {jakartaMonth} from './data';
 import 'react-native-url-polyfill/auto';
 import { Platform, AppState } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
@@ -12,7 +14,7 @@ import {purchaseFingerprint,detergentCycles,type CycleActual} from './detergentC
 import type {DetergentStock} from './detergentStock';
 
 export type Connection={endpoint:string;token:string};
-type Action={action:'list'}|{action:'saveProfile';profile:Profile;create:boolean}|{action:'savePayroll';payroll:Omit<PayrollRecord,'id'>}|{action:'saveMonth';month:MonthRecord};
+type Action={action:'list'}|{action:'saveProfile';profile:Profile;create:boolean}|{action:'savePayroll';payroll:Omit<PayrollRecord,'id'>}|{action:'saveMonth';month:MonthRecord}|{action:'saveSummary';summary:MonthlySummary;create:boolean};
 const key='jadiwangi.supabase.connection.v1';
 let webConfig:Connection|null=null;
 const memory=new Map<string,string>();
@@ -67,17 +69,24 @@ export async function readOrWrite(c:Connection,outlet:string,action:Action):Prom
   if(action.action==='saveMonth'){
     const m=action.month;const {error}=await db.from('jw2_months').upsert({...scope,period:m.month,revenue:m.revenue,payroll_complete:m.payrollComplete,...(m.laundryKg!==undefined?{laundry_kg:m.laundryKg}:{}),...(m.annualRent!==undefined?{annual_rent:m.annualRent}:{}),...(m.productionLaborPct!==undefined?{production_labor_pct:m.productionLaborPct}:{}),...(m.productionUtilityPct!==undefined?{production_utility_pct:m.productionUtilityPct}:{})},{onConflict:'owner_id,outlet_id,period'});fail(error);
   }
-  const [p,g,m,a,l]=await Promise.all([
+  if(action.action==='saveSummary'){
+   const h=validateMonthlySummary({...action.summary,source:'manual'},jakartaMonth());
+   const details={turnover:h.turnover,received:h.received,total_expenses:h.expenses,annual_rent:h.annualRent,source:'manual',updated_at:new Date().toISOString()};
+   const response=action.create?await db.from('jw2_monthly_summary').insert({...scope,period:h.month,...details}):await db.from('jw2_monthly_summary').update(details).eq('owner_id',owner).eq('outlet_id',outlet).eq('period',h.month).select('period').single();
+   fail(response.error);
+  }
+  const [p,g,m,a,l,h]=await Promise.all([
     db.from('jw2_profiles').select('profile').eq('owner_id',owner).eq('outlet_id',outlet).order('employee_key'),
     db.from('jw2_payroll').select('id,detail').eq('owner_id',owner).eq('outlet_id',outlet),
     db.from('jw2_months').select('period,revenue,payroll_complete,laundry_kg,annual_rent,production_labor_pct,production_utility_pct').eq('owner_id',owner).eq('outlet_id',outlet),
     db.from('jw2_archives').select('id,detail').eq('owner_id',owner).eq('outlet_id',outlet),
-    db.from('jw2_ledger').select('id,client_id,business_date,kind,category,amount,method,note').eq('owner_id',owner).eq('outlet_id',outlet).eq('business_date',jakartaDate()).order('created_at',{ascending:false}).limit(1000)
+    db.from('jw2_ledger').select('id,client_id,business_date,kind,category,amount,method,note').eq('owner_id',owner).eq('outlet_id',outlet).eq('business_date',jakartaDate()).order('created_at',{ascending:false}).limit(1000),
+    db.from('jw2_monthly_summary').select('period,turnover,received,total_expenses,annual_rent,source').eq('owner_id',owner).eq('outlet_id',outlet).order('period').limit(1000)
   ]);
-  for(const res of [p,g,m,a,l])fail(res.error);
+  for(const res of [p,g,m,a,l,h])fail(res.error);
   // Supabase API defaults to 1000 rows: do not silently report an incomplete day.
-  if([p,g,m,a,l].some(result=>(result.data?.length??0)>=1000))throw Error('Batas data tercapai; gunakan laporan basis data untuk rekonsiliasi sebelum melanjutkan.');
-  return {profiles:(p.data??[]).map(r=>r.profile as Profile),payroll:(g.data??[]).map(r=>({...r.detail,id:r.id}) as PayrollRecord),months:(m.data??[]).map(r=>({month:r.period,revenue:r.revenue===null?null:Number(r.revenue),payrollComplete:r.payroll_complete,laundryKg:r.laundry_kg==null?null:Number(r.laundry_kg),annualRent:r.annual_rent==null?null:Number(r.annual_rent),productionLaborPct:r.production_labor_pct==null?null:Number(r.production_labor_pct),productionUtilityPct:r.production_utility_pct==null?null:Number(r.production_utility_pct)})),archives:(a.data??[]).map(r=>({...r.detail,id:r.id}) as ArchiveRecord),ledger:(l.data??[]).map(r=>({...r,amount:Number(r.amount)}) as LedgerEntry)};
+  if([p,g,m,a,l,h].some(result=>(result.data?.length??0)>=1000))throw Error('Batas data tercapai; gunakan laporan basis data untuk rekonsiliasi sebelum melanjutkan.');
+  return {summaries:(h.data??[]).map(r=>({month:r.period,turnover:Number(r.turnover),received:Number(r.received),expenses:Number(r.total_expenses),annualRent:r.annual_rent===null?null:Number(r.annual_rent),source:r.source as MonthlySummary['source']})),profiles:(p.data??[]).map(r=>r.profile as Profile),payroll:(g.data??[]).map(r=>({...r.detail,id:r.id}) as PayrollRecord),months:(m.data??[]).map(r=>({month:r.period,revenue:r.revenue===null?null:Number(r.revenue),payrollComplete:r.payroll_complete,laundryKg:r.laundry_kg==null?null:Number(r.laundry_kg),annualRent:r.annual_rent==null?null:Number(r.annual_rent),productionLaborPct:r.production_labor_pct==null?null:Number(r.production_labor_pct),productionUtilityPct:r.production_utility_pct==null?null:Number(r.production_utility_pct)})),archives:(a.data??[]).map(r=>({...r.detail,id:r.id}) as ArchiveRecord),ledger:(l.data??[]).map(r=>({...r,amount:Number(r.amount)}) as LedgerEntry)};
 }
 // Reports fetch the selected date range directly, independently of the dashboard's today's ledger.
 export async function listExpenseReport(c:Connection,outletIds:string[],start:string,end:string):Promise<ReportRow[]>{
