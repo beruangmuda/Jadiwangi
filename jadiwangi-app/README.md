@@ -110,3 +110,7 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 - Tidak ada modal maupun formulir pengisian volume siklus detergen setelah pembelian atau dalam laporan. Jika slip belum lengkap, lengkapi di menu Gaji.
 - Detail menampilkan pembelian detergen bulan terpilih dan jumlah jerigen bila tercatat. Reorder point tetap 1 jerigen saat order berikutnya, bukan klaim stok fisik saat ini. COGS berbasis transaksi pembelian bulanan, bukan valuasi pemakaian persediaan.
 - Data siklus/stok dari versi sebelumnya tetap tersimpan di database, tidak dihapus atau digunakan sebagai syarat COGS.
+
+## 1.5.3 — Gaji bersih konsisten
+- Ringkasan slip, laporan bulanan, tahunan, tren, omzet setelah gaji, dan COGS hanya menampilkan/menggunakan gaji bersih (setelah kasbon dan terlambat).
+- Komponen slip serta riwayat tetap utuh. Laporan adalah basis gaji bersih, tidak termasuk pembayaran kasbon terpisah, sehingga bukan ukuran biaya tenaga kerja penuh.

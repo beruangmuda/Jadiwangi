@@ -5,13 +5,13 @@ import {parsePayrollNumber} from '../src/payroll.ts';
 const txn=(id:string,category:string,amount:number,note='',kind:LedgerEntry['kind']='expense',date='2026-12-15'):LedgerEntry=>({id,client_id:id,business_date:date,category,amount,kind,note,method:'cash'});
 test('operating result, cost proportions, payroll, and allocated reserve no double count',()=>{
  const rows=[txn('1','Bahan laundry',600000),txn('2','Listrik & air',200000,'PLN'),txn('3','Air PAM',100000),txn('4','WiFi',100000),txn('5','Petty cash',100000),txn('6','Tabungan sewa ruko',1000000),txn('7','Pembayaran gaji/kasbon',200000),txn('8','Laundry kiloan',500000,'','income'),txn('past','Bahan laundry',999,'','expense','2026-11-15')];
- const r=calcBusinessReport({month:'2026-12',rows:[...rows,rows[0]],revenue:10000000,payrollCost:2000000,payrollNet:1800000,payrollComplete:true,settings:{annualRent:24000000,productionLaborPct:80,productionUtilityPct:90},laundryVolumeKg:1000});
- assert.equal(r.turnover,10000000);assert.equal(r.afterPayroll,8000000);assert.equal(r.expenses,1100000);assert.equal(r.operating,6900000);
- assert.equal(r.reserve,2000000);assert.equal(r.available,4900000);assert.equal(r.salaryTransactions,200000);
- assert.equal(r.cogs,2900000);assert.equal(r.cogsPerKg,2900);assert.equal(r.pct(r.payrollCost),20);
+ const r=calcBusinessReport({month:'2026-12',rows:[...rows,rows[0]],revenue:10000000,payrollNet:1800000,payrollComplete:true,settings:{annualRent:24000000,productionLaborPct:80,productionUtilityPct:90},laundryVolumeKg:1000});
+ assert.equal(r.turnover,10000000);assert.equal(r.afterPayroll,8200000);assert.equal(r.expenses,1100000);assert.equal(r.operating,7100000);
+ assert.equal(r.reserve,2000000);assert.equal(r.available,5100000);assert.equal(r.salaryTransactions,200000);
+ assert.equal(r.cogs,2700000);assert.equal(r.cogsPerKg,2700);assert.equal(r.pct(r.payrollNet),18);
 });
 test('manual omzet is not added to ledger, missing revenue and gaji not fabricated',()=>{
- const args={month:'2026-12',rows:[txn('a','Laundry kiloan',500000,'','income')],revenue:null,payrollCost:null,payrollNet:null,payrollComplete:false,settings:{}};
+ const args={month:'2026-12',rows:[txn('a','Laundry kiloan',500000,'','income')],revenue:null,payrollNet:null,payrollComplete:false,settings:{}};
  const r=calcBusinessReport(args);assert.equal(r.turnover,500000);assert.equal(r.operating,null);assert.equal(r.cogs,null);assert.equal(r.cogsPerKg,null);
  assert.equal(calcBusinessReport({...args,rows:[]}).turnover,null);assert.equal(calcBusinessReport({...args,revenue:0}).turnover,0);
 });
@@ -36,7 +36,7 @@ test('volume from saved monthly slips sums each employee and chooses larger tota
 });
 test('only actual materials purchases from selected month count and show purchase details',()=>{
  const rows=[txn('a','Bahan laundry',50000,'Detergent'),txn('b','Operasional',10000,'beli deterjen'),txn('c','Bahan laundry',50000,'Retur','income'),txn('d','Bahan laundry',25000,'','expense','2026-11-15')];
- const r=calcBusinessReport({month:'2026-12',rows,revenue:100000,payrollCost:0,payrollNet:0,payrollComplete:true,settings:{},laundryVolumeKg:100});
+ const r=calcBusinessReport({month:'2026-12',rows,revenue:100000,payrollNet:0,payrollComplete:true,settings:{},laundryVolumeKg:100});
  assert.equal(r.costs['Bahan laundry'],60000);assert.equal(r.materialPurchases.length,2);assert.equal(r.cogsPerKg,600);
 });
 
@@ -47,11 +47,11 @@ test('linked kg parses actual Indonesian payroll inputs and compares sums',()=>{
  assert.equal(v.washingKg,1091);assert.equal(v.ironingKg,1301);assert.equal(v.selectedKg,1301);assert.equal(v.washingPieces,25);
 });
 
-test('COGS takes 100% actual payroll and recorded utilities, ignoring legacy allocation settings',()=>{
+test('COGS takes 100% net payroll and recorded utilities, ignoring legacy allocation settings',()=>{
  const rows=[txn('1','Bahan laundry',500000),txn('2','Listrik',120000),txn('3','Air PAM',80000),txn('4','WiFi',100000)];
- const report=calcBusinessReport({month:'2026-12',rows,revenue:10000000,payrollCost:2000000,payrollNet:1800000,payrollComplete:true,settings:{productionLaborPct:50,productionUtilityPct:50},laundryVolumeKg:1000});
- assert.equal(report.productionLabor,2000000);assert.equal(report.productionUtility,200000);
- assert.equal(report.cogs,2700000);assert.equal(report.cogsPerKg,2700);
+ const report=calcBusinessReport({month:'2026-12',rows,revenue:10000000,payrollNet:1800000,payrollComplete:true,settings:{productionLaborPct:50,productionUtilityPct:50},laundryVolumeKg:1000});
+ assert.equal(report.productionLabor,1800000);assert.equal(report.productionUtility,200000);
+ assert.equal(report.cogs,2500000);assert.equal(report.cogsPerKg,2500);
 });
 
 test('legacy payroll slip without piece quantity does not become an invented zero',()=>{

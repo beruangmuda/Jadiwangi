@@ -46,9 +46,9 @@ export function volumeFromPayroll(book:Pick<Book,'payroll'|'archives'>,month:str
  return {washingKg,ironingKg,washingPieces:missingPieces>0?null:washingPieces,selectedKg:Math.max(washingKg,ironingKg),source,recorded,missing,missingPieces};
 }
 export type BusinessInputs = {
- month:string; rows:readonly LedgerEntry[]; revenue:number|null; payrollCost:number|null; payrollNet:number|null; payrollComplete:boolean; settings:MonthlySettings; laundryVolumeKg?:number|null;
+ month:string; rows:readonly LedgerEntry[]; revenue:number|null; payrollNet:number|null; payrollComplete:boolean; settings:MonthlySettings; laundryVolumeKg?:number|null;
 };
-export function calcBusinessReport({month,rows,revenue,payrollCost,payrollNet,payrollComplete,settings,laundryVolumeKg}:BusinessInputs){
+export function calcBusinessReport({month,rows,revenue,payrollNet,payrollComplete,settings,laundryVolumeKg}:BusinessInputs){
  const matching=[...new Map(rows.filter(x=>x.business_date.slice(0,7)===month).map(x=>[x.id,x])).values()];
  const income=matching.filter(x=>x.kind==='income');
  const ledgerRevenue=income.length?income.reduce((n,r)=>n+r.amount,0):null;
@@ -61,20 +61,20 @@ export function calcBusinessReport({month,rows,revenue,payrollCost,payrollNet,pa
  const reserves=costs['Tabungan sewa ruko'];
  const salaryTransactions=costs['Pembayaran gaji/kasbon'];
  const expenses=costCategories.filter(k=>k!=='Tabungan sewa ruko'&&k!=='Pembayaran gaji/kasbon').reduce((n,k)=>n+costs[k],0);
- const afterPayroll=turnover!==null&&payrollCost!==null?turnover-payrollCost:null;
+ const afterPayroll=turnover!==null&&payrollNet!==null?turnover-payrollNet:null;
  const operating=afterPayroll!==null?afterPayroll-expenses:null;
  const targetRent=settings.annualRent!=null?Math.round(settings.annualRent/12):null;
  // Reserve transfers do not become operating costs; only the greater of plan and actual is deducted once from cash available.
  const reserve=targetRent!==null?Math.max(targetRent,reserves):reserves>0?reserves:null;
  const available=operating!==null&&reserve!==null?operating-reserve:null;
  const utilities=costs['Air PAM']+costs.Listrik+costs['Listrik & air (gabungan)'];
- const productionLabor=payrollCost;
+ const productionLabor=payrollNet;
  const productionUtility=utilities;
  const materialCost=costs['Bahan laundry'];
  const cogs=productionLabor!==null?materialCost+productionLabor+productionUtility:null;
  const cogsPerKg=cogs!==null&&laundryVolumeKg!=null&&laundryVolumeKg>0?Math.round(cogs/laundryVolumeKg):null;
  const pct=(x:number|null)=>x!==null&&turnover!==null&&turnover>0?x/turnover*100:null;
- return {turnover,incomeSource,ledgerRevenue,payrollCost,payrollNet,payrollComplete,afterPayroll,expenses,operating,costs,materialCost,materialPurchases,reserves,salaryTransactions,targetRent,reserve,available,productionLabor,productionUtility,cogs,cogsPerKg,pct};
+ return {turnover,incomeSource,ledgerRevenue,payrollNet,payrollComplete,afterPayroll,expenses,operating,costs,materialCost,materialPurchases,reserves,salaryTransactions,targetRent,reserve,available,productionLabor,productionUtility,cogs,cogsPerKg,pct};
 }
 
 export function monthlyActualFromPayroll(book:Book,month:string,parse:(v:PayrollNumber)=>number|null){

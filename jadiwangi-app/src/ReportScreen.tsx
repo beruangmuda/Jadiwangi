@@ -20,8 +20,6 @@ export type MonthlyReport = {
   month: string;
   employeeNet: number | null;
   payrollNet: number | null;
-  payrollGross: number | null;
-  payrollCost?: number | null;
   revenue: number | null;
   payrollComplete: boolean;
 };
@@ -57,7 +55,7 @@ function byYear(year: number, months: readonly MonthlyReport[]) {
   return abbreviations.map((_, index): MonthlyReport => {
     const month = monthKey(year, index);
     return records.get(month) ?? {
-      month, employeeNet: null, payrollNet: null, payrollGross: null, revenue: null, payrollComplete: false,
+      month, employeeNet: null, payrollNet: null, revenue: null, payrollComplete: false,
     };
   });
 }
@@ -72,11 +70,10 @@ function scale(values: readonly (number | null)[]) {
 
 function AnnualTotals({ months }: { months: readonly MonthlyReport[] }) {
   const metrics = [
-    { key: 'payrollGross', name: 'Gaji kotor semua pegawai' },
     { key: 'payrollNet', name: 'Gaji bersih semua pegawai' },
     { key: 'employeeNet', name: 'Gaji bersih karyawan terpilih' },
   ] as const;
-  const completed = months.filter((row) => row.payrollComplete && row.payrollGross !== null && row.payrollNet !== null).length;
+  const completed = months.filter((row) => row.payrollComplete && row.payrollNet !== null).length;
 
   return (
     <Card title="Gaji tahunan">

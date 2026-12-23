@@ -176,15 +176,11 @@ function NetSummary({ totals }: { totals: PayrollTotals | null }) {
         <>
           <View style={styles.heroMetrics}>
             <View style={styles.heroMetric}>
-              <Text style={styles.muted}>Gaji kotor</Text>
-              <Text selectable style={styles.heroMetricValue}>{rupiah(totals.gross)}</Text>
-            </View>
-            <View style={styles.heroMetric}>
               <Text style={styles.muted}>Total potongan</Text>
               <Text selectable style={styles.heroMetricValue}>{deduction(totals.cashAdvance + totals.lateDeduction)}</Text>
             </View>
           </View>
-          {totals.net < 0 && <Text style={styles.error}>Total potongan melebihi gaji kotor.</Text>}
+          {totals.net < 0 && <Text style={styles.error}>Total potongan melebihi jumlah komponen gaji.</Text>}
         </>
       ) : (
         <Text style={styles.muted}>Periksa masukan untuk melihat hasil.</Text>
@@ -249,10 +245,6 @@ function Breakdown({ input, rates, totals, identity, profile }: {
       </View>
       {totals && (
         <View style={styles.lines}>
-          <View style={styles.line}>
-            <Text style={styles.lineLabel}>Gaji kotor</Text>
-            <Text selectable style={styles.lineValue}>{rupiah(totals.gross)}</Text>
-          </View>
           <View style={styles.line}>
             <Text style={styles.lineLabel}>Potongan kasbon</Text>
             <Text selectable style={styles.lineValue}>{deduction(totals.cashAdvance)}</Text>
