@@ -57,3 +57,8 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 ## 1.4.3 — Dropdown outlet dan metode pembayaran
 - Pilihan Outlet aktif di Beranda dan filter Outlet serta Metode pembayaran di Laporan menggunakan dropdown ringkas, menampilkan nilai terpilih dan daftar pilihan hanya ketika dibuka.
 - Filter laporan tetap menghitung ulang sesuai outlet/metode; pergantian outlet aktif tetap menggunakan alur cache dan terkunci selama simpan atau pencatatan suara. Dropdown memakai komponen Expo Go/web yang sudah tersedia tanpa dependensi tambahan.
+
+## 1.4.4 — Koneksi Supabase Jadiwangi Operations
+- Konfigurasi publik project baru Singapore sudah diisi pada Setelan. Tidak ada secret/service_role key, email, atau password Owner di repositori.
+- Login membutuhkan akun Auth dan daftar izin pada jw2_owner_access. Admin harus menambahkan UUID pengguna Owner terverifikasi lewat dashboard/SQL (jangan seed UUID atau email di migration).
+- Terapkan kedua migration hanya pada project baru. Database lama dan Google Sheets tidak terhubung. Demo Expo Snack wajib menonaktifkan adapter Supabase dan mengganti projectConfig dengan nilai kosong agar tidak terhubung ke database asli.

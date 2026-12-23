@@ -43,9 +43,9 @@ export async function loadConnection():Promise<Connection|null>{
   try{const c=JSON.parse(v);return valid(c)?c:null;}catch{return null;}
 }
 export async function storeConnection(c:Connection|null){if(Platform.OS==='web'){webConfig=c;return;}if(c)await SecureStore.setItemAsync(key,JSON.stringify(c));else await SecureStore.deleteItemAsync(key);}
-export async function signIn(c:Connection,email:string,password:string){const db=ensure(c);const {error}=await db.auth.signInWithPassword({email:email.trim(),password});fail(error);}
+export async function signIn(c:Connection,email:string,password:string){const db=ensure(c);const {error}=await db.auth.signInWithPassword({email:email.trim(),password});fail(error);try{await auth(c);}catch(e){await db.auth.signOut({scope:'local'}).catch(()=>{});throw e;}}
 export async function signOut(c:Connection){const db=ensure(c);const {error}=await db.auth.signOut({scope:'local'});if(error){await db.auth.signOut({scope:'local'}).catch(()=>{});fail(error);}}
-async function auth(c:Connection){const db=ensure(c);const {data,error}=await db.auth.getUser();fail(error);if(!data.user)throw Error('Masuk sebagai Owner terlebih dahulu.');return {db,owner:data.user.id};}
+async function auth(c:Connection){const db=ensure(c);const {data,error}=await db.auth.getUser();fail(error);if(!data.user)throw Error('Masuk sebagai Owner terlebih dahulu.');const owner=data.user.id;const approved=await db.from('jw2_owner_access').select('owner_id').eq('owner_id',owner).maybeSingle();fail(approved.error);if(!approved.data)throw Error('Akun ini belum diberi akses Owner Jadiwangi.');return {db,owner};}
 export async function listOutlets(c:Connection):Promise<Outlet[]>{const {db,owner}=await auth(c);const {data,error}=await db.from('jw2_outlets').select('id,name').eq('owner_id',owner).order('name');fail(error);return data??[];}
 export async function createOutlet(c:Connection,name:string){const {db,owner}=await auth(c);const {error}=await db.from('jw2_outlets').insert({owner_id:owner,name:name.trim()});fail(error);return listOutlets(c);}
 const employeeKey=(v:string)=>v.trim().toLowerCase().replace(/\s+/g,' ');
