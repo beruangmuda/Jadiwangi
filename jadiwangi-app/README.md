@@ -122,3 +122,7 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 ## 1.5.5 — Total gaji semua pegawai pada grafik
 - Grafik batang ungu meliputi total gaji bersih seluruh pegawai di outlet aktif. Ketuk bulan untuk nominal masing-masing pegawai, jumlah pegawai tercatat, total dan perubahan dari bulan sebelumnya.
 - Slip tersimpan menggantikan arsip pegawai/bulan yang sama; tidak ada penghitungan ganda. Bulan tanpa data tidak dianggap nol, kecuali bulan dinyatakan lengkap tanpa slip. Rincian 12 bulan tetap opsional.
+
+## 1.5.6 — Navigasi laporan lebih jelas
+- Di atas filter outlet, dua kartu besar Pengeluaran dan Gaji & Omzet dengan ikon, deskripsi, dan indikator aktif pink. Klik untuk berganti laporan.
+- Grafik total gaji bersih memakai palet pink, dengan batang terpilih lebih terang. Rincian per pegawai tetap sama.

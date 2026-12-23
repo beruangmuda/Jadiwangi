@@ -40,7 +40,7 @@ type ReportProps = {
 const abbreviations = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const series = [
   { key: 'employeeNet', label: 'Gaji bersih karyawan terpilih', color: colors.accent },
-  { key: 'payrollNet', label: 'Gaji bersih semua pegawai', color: '#C77DFF' },
+  { key: 'payrollNet', label: 'Gaji bersih semua pegawai', color: '#E78ABB' },
   { key: 'revenue', label: 'Omzet', color: colors.positive },
 ] as const;
 const percentage = new Intl.NumberFormat('id-ID', { style: 'percent', maximumFractionDigits: 1 });

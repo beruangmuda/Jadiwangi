@@ -46,7 +46,7 @@ export function EmployeeSalaryTrend({book,year}:{book:Book;year:number}){
        <View style={s.columns}>{rows.map((row,i)=>{
         const bar=geometry.bars[i],selectedBar=i===active;
         return <Pressable key={row.month} accessibilityRole="button" accessibilityState={{selected:selectedBar}} accessibilityLabel={months[i]+' '+(row.net===null?'belum ada data':rp(row.net)+', '+changeLabel(row.change,row.percent))} onPress={()=>selectPoint(i)} style={s.column}>
-         <View style={[s.lane,selectedBar&&s.selectedLane]}>{bar&&<View style={[s.chartBar,{top:bar.top,height:bar.height,backgroundColor:selectedBar?'#B798FF':'#8067B9'},selectedBar&&s.selectedBar]}/>}</View>
+         <View style={[s.lane,selectedBar&&s.selectedLane]}>{bar&&<View style={[s.chartBar,{top:bar.top,height:bar.height,backgroundColor:selectedBar?'#FFA9D2':'#C76095'},selectedBar&&s.selectedBar]}/>}</View>
          <Text numberOfLines={1} style={[s.monthLabel,selectedBar&&s.selectedLabel]}>{shortMonths[i]}</Text>
         </Pressable>;
        })}</View>
@@ -68,7 +68,7 @@ export function EmployeeSalaryTrend({book,year}:{book:Book;year:number}){
        <View style={s.rowTop}><Text style={[s.label,{flex:1}]}>{e.employee}</Text><Text style={s.amount}>{rp(e.net)}</Text></View>
        <Text style={s.muted}>{changeLabel(e.change,e.percent)}</Text>
       </View>)}
-      <View style={s.rowTop}><Text style={s.label}>Total</Text><Text style={[s.amount,{color:'#B798FF'}]}>{rp(chosen.net)}</Text></View>
+      <View style={s.rowTop}><Text style={s.label}>Total</Text><Text style={[s.amount,{color:'#FFA9D2'}]}>{rp(chosen.net)}</Text></View>
      </View></>}
     </View>}
    </>}
@@ -88,7 +88,7 @@ const s=StyleSheet.create({
  chartHeader:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',flexWrap:'wrap',gap:4},
  chartRow:{flexDirection:'row',gap:4,paddingTop:9},axis:{width:47,height:chartHeight,position:'relative'},tick:{color:c.muted,fontSize:10,position:'absolute',right:0},
  plot:{flex:1,minWidth:0,position:'relative'},grid:{position:'absolute',height:1,left:0,right:0,backgroundColor:c.border},baseline:{position:'absolute',height:1,left:0,right:0,backgroundColor:'#65708D'},
- columns:{flexDirection:'row',gap:1},column:{flex:1,minWidth:0,alignItems:'stretch',gap:5},lane:{height:chartHeight,position:'relative',borderRadius:5},selectedLane:{backgroundColor:'#35294B'},
+ columns:{flexDirection:'row',gap:1},column:{flex:1,minWidth:0,alignItems:'stretch',gap:5},lane:{height:chartHeight,position:'relative',borderRadius:5},selectedLane:{backgroundColor:'#47273D'},
  chartBar:{position:'absolute',left:'18%',right:'18%',borderRadius:5,minWidth:4},selectedBar:{borderColor:c.text,borderWidth:1.5},
  monthLabel:{fontSize:9,textAlign:'center',color:c.muted},selectedLabel:{fontWeight:'800',color:c.text},
  employeeList:{borderTopWidth:1,borderTopColor:c.border,paddingTop:10,marginTop:6,gap:8},employeeRow:{paddingVertical:7,borderBottomWidth:1,borderBottomColor:c.border,gap:3},
