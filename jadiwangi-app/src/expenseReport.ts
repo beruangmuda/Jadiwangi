@@ -4,9 +4,27 @@ export type Period={start:string;end:string;label:string};
 export function moveMonth(month:string,step:number){const date=new Date(month+'-01T12:00:00Z');date.setUTCMonth(date.getUTCMonth()+step);return date.toISOString().slice(0,7);}
 const fmt=(date:string,options:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat('id-ID',{...options,timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
 export const formatReportDate=(date:string)=>fmt(date,{day:'numeric',month:'short',year:'numeric'});
-export function reportPeriod(today:string,mode:'today'|'month',month:string):Period{
- if(mode==='today'){const d=new Date(today+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+1);return {start:today,end:d.toISOString().slice(0,10),label:formatReportDate(today)};}
+export function shiftReportDate(date:string,days:number){const d=new Date(date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
+export function reportPeriod(today:string,mode:'today'|'yesterday'|'month',month:string):Period{
+ if(mode==='today'||mode==='yesterday'){const start=mode==='today'?today:shiftReportDate(today,-1);return {start,end:shiftReportDate(start,1),label:formatReportDate(start)};}
  return {start:month+'-01',end:moveMonth(month,1)+'-01',label:fmt(month+'-01',{month:'long',year:'numeric'})};
+}
+export function dateInputValue(iso:string){return iso.split('-').reverse().join('-');}
+export function formatDateInput(value:string){
+ if(/^\d{4}-\d{2}-\d{2}$/.test(value))return dateInputValue(value);
+ const raw=value.replace(/\D/g,'').slice(0,8);return [raw.slice(0,2),raw.slice(2,4),raw.slice(4)].filter(Boolean).join('-');
+}
+export function parseReportDate(input:string):string|null{
+ const m=/^(\d{2})-(\d{2})-(\d{4})$/.exec(input.trim());if(!m)return null;
+ const iso=m[3]+'-'+m[2]+'-'+m[1],dt=new Date(iso+'T12:00:00Z');
+ return Number(m[3])>=1900&&!isNaN(dt.valueOf())&&dt.toISOString().slice(0,10)===iso?iso:null;
+}
+export function customReportPeriod(startInput:string,endInput:string,today:string):Period{
+ const start=parseReportDate(startInput),last=parseReportDate(endInput);
+ if(!start||!last)throw Error('Masukkan tanggal yang valid (DD-MM-YYYY).');
+ if(start>last)throw Error('Tanggal mulai tidak boleh setelah tanggal sampai.');
+ if(last>today)throw Error('Tanggal sampai tidak boleh melebihi hari ini.');
+ return {start,end:shiftReportDate(last,1),label:start===last?formatReportDate(start):formatReportDate(start)+' – '+formatReportDate(last)};
 }
 export function summarizeExpenses(rows:ReportRow[],ids:string[],period:Period){
  const allowed=new Set(ids),unique=new Map<string,ReportRow>();

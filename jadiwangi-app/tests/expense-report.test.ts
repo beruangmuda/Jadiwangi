@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {moveMonth,reportPeriod,summarizeExpenses,readAllReportPages,type ReportRow} from '../src/expenseReport.ts';
+import {moveMonth,reportPeriod,summarizeExpenses,readAllReportPages,customReportPeriod,formatDateInput,parseReportDate,type ReportRow} from '../src/expenseReport.ts';
 const row=(id:string,outlet_id:string,business_date:string,kind:'income'|'expense',amount:number,category='Operasional'):ReportRow=>({id,client_id:id,outlet_id,business_date,kind,amount,category,method:'cash',note:''});
 test('monthly scope excludes income, other dates and other outlets',()=>{
  const p=reportPeriod('2026-12-23','month','2026-12');
@@ -27,4 +27,21 @@ test('partial, duplicated, or changing pages fail rather than understate expense
  await assert.rejects(()=>readAllReportPages(async()=>({rows:[],count:4})));
  await assert.rejects(()=>readAllReportPages(async()=>({rows:[{id:'x'}],count:4})));
  await assert.rejects(()=>readAllReportPages(async(offset)=>({rows:[{id:String(offset)}],count:offset?3:2})));
+});
+
+test('yesterday crosses month, leap day and year boundaries',()=>{
+ assert.deepEqual(reportPeriod('2027-01-01','yesterday','2027-01'),{start:'2026-12-31',end:'2027-01-01',label:'31 Des 2026'});
+ assert.equal(reportPeriod('2028-03-01','yesterday','2028-03').start,'2028-02-29');
+});
+
+test('custom dates include the start/end and omit adjacent days across months',()=>{
+ const period=customReportPeriod('30-11-2026','02-12-2026','2026-12-23');assert.equal(period.start,'2026-11-30');assert.equal(period.end,'2026-12-03');
+ const data=[row('a','pul','2026-11-29','expense',100),row('b','pul','2026-11-30','expense',20),row('c','pul','2026-12-02','expense',40),row('d','pul','2026-12-03','expense',50)];
+ assert.equal(summarizeExpenses(data,['pul'],period).total,60);
+ assert.equal(customReportPeriod('23-12-2026','23-12-2026','2026-12-23').end,'2026-12-24');
+});
+test('date input normalizes numeric and ISO paste, checks real date and order',()=>{
+ assert.equal(formatDateInput('23122026'),'23-12-2026');assert.equal(formatDateInput('2026-12-23'),'23-12-2026');
+ assert.equal(parseReportDate('29-02-2028'),'2028-02-29');assert.equal(parseReportDate('29-02-2026'),null);assert.equal(parseReportDate('31-11-2026'),null);
+ assert.throws(()=>customReportPeriod('23-12-2026','22-12-2026','2026-12-23'));assert.throws(()=>customReportPeriod('23-12-2026','24-12-2026','2026-12-23'));assert.throws(()=>customReportPeriod('','23-12-2026','2026-12-23'));
 });

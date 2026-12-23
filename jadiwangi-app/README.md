@@ -46,3 +46,6 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 - Menu Laporan membuka Pengeluaran secara default; tab Gaji & omzet tetap tersedia.
 - Filter hari ini/bulan, pilih semua outlet atau satu outlet. Total, kategori terbesar, rata-rata, rincian per outlet/kategori dan daftar transaksi merujuk periode yang sama.
 - Data historis produksi dibaca langsung dari Supabase dengan filter Owner, outlet, jenis expense dan tanggal; pagination memvalidasi kelengkapan. Tidak memakai data Google Sheets. Demo memakai angka ilustrasi, terpisah per outlet.
+
+## 1.4.1 — Filter periode laporan
+- Pilih Bulan ini, Kemarin, Hari ini atau Rentang tanggal mulai–sampai. Navigasi bulan sebelumnya tetap tersedia. Rentang tanggal mencakup kedua tanggal, memakai kalender WIB, memvalidasi tanggal dan urutan, serta disaring pada semua ringkasan, kategori, outlet dan rincian transaksi.
