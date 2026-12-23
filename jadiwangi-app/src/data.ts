@@ -16,6 +16,7 @@ export type PayrollRecord = {
   washing: number;
   delivery: number;
   cashAdvance: number;
+  lateDeduction?: number;
   input?: PayrollInput;
   rates?: PayrollRates;
 };
@@ -57,7 +58,7 @@ export function summarizeYear(book: Book, year: number, employee = ''): MonthlyR
   const records = new Map(book.archives.map((row) => [employeeKey(row), row]));
   for (const row of book.payroll) {
     const gross = grossPay(row);
-    records.set(employeeKey(row), { ...row, gross, net: gross - row.cashAdvance, source: '' });
+    records.set(employeeKey(row), { ...row, gross, net: gross - row.cashAdvance - (row.lateDeduction ?? 0), source: '' });
   }
   return Array.from({ length: 12 }, (_, index) => {
     const month = year + '-' + String(index + 1).padStart(2, '0');

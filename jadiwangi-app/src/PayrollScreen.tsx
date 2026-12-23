@@ -1,4 +1,5 @@
 import { inputsFor, type Profile } from './profiles';
+import type { PayrollRecord } from './data';
 import { useRef, useState, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
@@ -177,11 +178,11 @@ function NetSummary({ totals }: { totals: PayrollTotals | null }) {
               <Text selectable style={styles.heroMetricValue}>{rupiah(totals.gross)}</Text>
             </View>
             <View style={styles.heroMetric}>
-              <Text style={styles.muted}>Potongan kasbon</Text>
-              <Text selectable style={styles.heroMetricValue}>{deduction(totals.cashAdvance)}</Text>
+              <Text style={styles.muted}>Total potongan</Text>
+              <Text selectable style={styles.heroMetricValue}>{deduction(totals.cashAdvance + totals.lateDeduction)}</Text>
             </View>
           </View>
-          {totals.net < 0 && <Text style={styles.error}>Kasbon melebihi gaji kotor.</Text>}
+          {totals.net < 0 && <Text style={styles.error}>Total potongan melebihi gaji kotor.</Text>}
         </>
       ) : (
         <Text style={styles.muted}>Periksa masukan untuk melihat hasil.</Text>
@@ -250,6 +251,10 @@ function Breakdown({ input, rates, totals, identity, profile }: {
             <Text selectable style={styles.lineValue}>{deduction(totals.cashAdvance)}</Text>
           </View>
           <View style={styles.line}>
+            <Text style={styles.lineLabel}>Potongan terlambat hadir</Text>
+            <Text selectable style={styles.lineValue}>{deduction(totals.lateDeduction)}</Text>
+          </View>
+          <View style={styles.line}>
             <Text style={styles.netLabel}>Gaji bersih</Text>
             <Text selectable style={[styles.lineValue, styles.netValue, totals.net < 0 && styles.error]}>{rupiah(totals.net)}</Text>
           </View>
@@ -259,17 +264,17 @@ function Breakdown({ input, rates, totals, identity, profile }: {
   );
 }
 
-export function PayrollScreen({ profile, embedded = false, month: controlledMonth, onMonthChange, onSave }: {
-  embedded?: boolean; profile?: Profile;
+export function PayrollScreen({ profile, savedRecord, embedded = false, month: controlledMonth, onMonthChange, onSave }: {
+  embedded?: boolean; profile?: Profile; savedRecord?: PayrollRecord;
   month?: string;
   onMonthChange?: (month: string) => void;
   onSave?: (entry: PayrollEntry) => Promise<void>;
 } = {}) {
-  const [name, setName] = useState(profile?.name ?? '');
-  const [role, setRole] = useState(profile?.position ?? '');
+  const [name, setName] = useState(savedRecord?.employee ?? profile?.name ?? '');
+  const [role, setRole] = useState(savedRecord?.position ?? profile?.position ?? '');
   const [selectedMonth, setSelectedMonth] = useState(() => localMonth());
-  const [input, setInput] = useState<PayrollInput>(profile ? inputsFor(profile) : { ...defaultPayrollInput });
-  const [rates, setRates] = useState<PayrollRates>(profile?.rates ?? { ...defaultPayrollRates });
+  const [input, setInput] = useState<PayrollInput>(() => savedRecord?.input ? { ...defaultPayrollInput, ...savedRecord.input } : profile ? inputsFor(profile) : { ...defaultPayrollInput });
+  const [rates, setRates] = useState<PayrollRates>(() => savedRecord?.rates ?? profile?.rates ?? { ...defaultPayrollRates });
   const [ratesExpanded, setRatesExpanded] = useState(false);
   const [saving, setSaving] = useState(false);
   const submitting = useRef(false);
@@ -279,6 +284,8 @@ export function PayrollScreen({ profile, embedded = false, month: controlledMont
   const period = formatPayrollMonth(month);
   const identity = [name.trim(), role.trim(), period].filter(Boolean).join(' · ');
   const invalidRates = rateFields.some(({ key }) => !!errors[key]);
+  const enabled = profile ? [...new Set([...profile.enabled, ...Object.keys(savedRecord?.input ?? {}).filter((key) => (parsePayrollNumber(savedRecord!.input![key as keyof PayrollInput] ?? 0) ?? 0) > 0) as (keyof PayrollInput)[]])] : undefined;
+  const displayProfile = profile && enabled ? { ...profile, enabled } : profile;
 
   function moveMonth(offset: number) {
     const next = shiftMonth(month, offset);
@@ -351,11 +358,15 @@ export function PayrollScreen({ profile, embedded = false, month: controlledMont
             </View>
           </Section>}
           <Section title="Komponen gaji">
-            {earningPairs.map((pair) => <View key={pair[0].key} style={styles.fields}>{pair.filter(field => !profile || profile.enabled.includes(field.key)).map(inputField)}</View>)}
+            {earningPairs.map((pair) => <View key={pair[0].key} style={styles.fields}>{pair.filter(field => !displayProfile || displayProfile.enabled.includes(field.key)).map(inputField)}</View>)}
           </Section>
-          {(!profile || profile.enabled.includes('cashAdvance')) && <Section title="Potongan">
-            <View style={styles.fields}>{inputField({ key: 'cashAdvance', label: 'Kasbon', unit: 'Rp' })}</View>
-          </Section>}
+          <Section title="Potongan">
+            <View style={styles.fields}>
+              {(!displayProfile || displayProfile.enabled.includes('cashAdvance')) && inputField({ key: 'cashAdvance', label: 'Kasbon', unit: 'Rp' })}
+              {inputField({ key: 'lateDeduction', label: 'Terlambat hadir', unit: 'Rp' })}
+            </View>
+            <Text style={styles.muted}>Isi nominal potongan keterlambatan untuk bulan ini. Jika tidak ada, isi 0.</Text>
+          </Section>
           {!profile && <Section title="Tarif per satuan">
             <Pressable
               accessibilityRole="button"
@@ -391,7 +402,7 @@ export function PayrollScreen({ profile, embedded = false, month: controlledMont
           )}
         </View>
         <View style={styles.resultsColumn}>
-          <Breakdown input={input} rates={rates} totals={totals} identity={identity} profile={profile} />
+          <Breakdown input={input} rates={rates} totals={totals} identity={identity} profile={displayProfile} />
         </View>
       </View>
     </View>

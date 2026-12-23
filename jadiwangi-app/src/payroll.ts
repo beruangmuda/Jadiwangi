@@ -8,6 +8,7 @@ export type PayrollInput = {
   washingKg: PayrollNumber;
   deliveryTrips: PayrollNumber;
   cashAdvance: PayrollNumber;
+  lateDeduction: PayrollNumber;
 };
 
 export type PayrollRates = {
@@ -28,6 +29,7 @@ export type PayrollTotals = {
   delivery: number;
   gross: number;
   cashAdvance: number;
+  lateDeduction: number;
   net: number;
 };
 
@@ -44,6 +46,7 @@ export const defaultPayrollInput: Readonly<PayrollInput> = {
   washingKg: 0,
   deliveryTrips: 0,
   cashAdvance: 0,
+  lateDeduction: 0,
 };
 
 export const defaultPayrollRates: Readonly<PayrollRates> = {
@@ -64,6 +67,7 @@ const fieldKinds = {
   washingKg: 'decimal',
   deliveryTrips: 'whole',
   cashAdvance: 'decimal',
+  lateDeduction: 'decimal',
   mealPerDay: 'decimal',
   ironingPerKg: 'decimal',
   washingPerKg: 'decimal',
@@ -121,7 +125,7 @@ export function calculatePayroll(
   input: Readonly<PayrollInput>,
   rates: Readonly<PayrollRates> = defaultPayrollRates,
 ): PayrollCalculation {
-  const values = { ...input, ...rates };
+  const values = { ...input, lateDeduction: input.lateDeduction ?? 0, ...rates };
   const decimals = {} as Record<PayrollField, Decimal>;
   const errors: PayrollCalculation['errors'] = {};
 
@@ -147,9 +151,10 @@ export function calculatePayroll(
   const delivery = roundRupiah(multiply(decimals.deliveryTrips, decimals.deliveryPerTrip));
   const gross = baseSalary + allowance + meal + ironing + washing + delivery;
   const cashAdvance = roundRupiah(decimals.cashAdvance);
-  const net = gross - cashAdvance;
+  const lateDeduction = roundRupiah(decimals.lateDeduction);
+  const net = gross - cashAdvance - lateDeduction;
 
-  if (gross > maxSafeRupiah) {
+  if (gross > maxSafeRupiah || cashAdvance + lateDeduction > maxSafeRupiah) {
     return { totals: null, errors: { total: 'Total gaji terlalu besar untuk dihitung.' } };
   }
 
@@ -163,6 +168,7 @@ export function calculatePayroll(
       delivery: Number(delivery),
       gross: Number(gross),
       cashAdvance: Number(cashAdvance),
+      lateDeduction: Number(lateDeduction),
       net: Number(net),
     },
     errors,

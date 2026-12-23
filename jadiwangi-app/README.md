@@ -67,3 +67,9 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 - Build dengan konfigurasi project asli membuka login Owner tanpa mode demo atau pilihan database lain; sesi lama yang mengarah ke project berbeda tidak digunakan. Jika belum ada outlet, Owner membuat outlet melalui Setelan.
 - Mikrofon keyboard/dikte tetap bisa digunakan. Audio dalam aplikasi belum dikirim ke OpenAI sampai layanan transkripsi diaktifkan dengan izin Owner.
 - Preview publik wajib mengganti projectConfig dengan endpoint/token kosong dan transcriptionEnabled=false serta menonaktifkan adapter Supabase. Jangan memasukkan data nyata atau password ke preview publik.
+
+## 1.4.6 — Potongan keterlambatan & pengelolaan pegawai
+- Isi potongan terlambat hadir dalam rupiah per pegawai/per bulan. Gaji bersih = gaji kotor - kasbon - potongan terlambat. Laporan menggunakan rumus yang sama; catatan lama tanpa kolom ini dianggap nol.
+- Slip yang sudah disimpan dimuat kembali berdasarkan pegawai/outlet/periode, termasuk tarif saat slip dibuat. Tidak ada migration database karena data gaji disimpan dalam JSONB dengan akses Owner yang sama.
+- Login sukses langsung ke Beranda, termasuk jika belum ada outlet (tombol pengaturan outlet tersedia). Edit profil pegawai dari Setelan; nama identitas slip tetap dilindungi, jabatan/komponen/tarif dapat diperbarui.
+- Web App: jalankan export web lalu `node scripts/prepare-web.cjs` untuk ikon dan metadata Home Screen iPhone.

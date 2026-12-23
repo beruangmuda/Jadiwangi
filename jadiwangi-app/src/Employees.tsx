@@ -10,8 +10,8 @@ const rates = [
 function Button({label, onPress, disabled=false}: {label:string; onPress:()=>void; disabled?:boolean}) {
   return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={s.button}><Text style={s.action}>{label}</Text></Pressable>;
 }
-export function Employees({profiles, selected, select, save}: {profiles:Profile[]; selected?:Profile;
-  select:(name:string)=>void; save:(profile:Profile, create:boolean)=>Promise<void>}) {
+export function Employees({profiles, selected, select, save, settings=false}: {profiles:Profile[]; selected?:Profile;
+  settings?:boolean; select:(name:string)=>void; save:(profile:Profile, create:boolean)=>Promise<void>}) {
   const [draft, setDraft] = useState<Profile|null>(null);
   const [numbers,setNumbers] = useState<Record<string,string>>({});
   const [creating,setCreating] = useState(false);
@@ -40,12 +40,13 @@ export function Employees({profiles, selected, select, save}: {profiles:Profile[
     catch(e) {setError(e instanceof Error ? e.message : 'Profil gagal disimpan.');}
     finally {setBusy(false);}
   }
-  return <View style={s.card}><Text style={s.heading}>Karyawan</Text>
-    {!draft ? <><View style={s.row}>{profiles.map(p=><Button key={p.name} label={(selected?.name===p.name?'✓ ':'')+p.name} onPress={()=>select(p.name)}/>)}</View>
-    <View style={s.row}><Button label="+ Daftarkan karyawan" onPress={()=>edit(newProfile(),true)}/>{selected && <Button label="Atur komposisi" onPress={()=>edit(selected,false)}/>}</View></> :
-    <><Text style={s.label}>{creating?'Daftarkan karyawan':'Atur komposisi gaji'}</Text>
+  return <View style={s.card}>{!settings&&<Text style={s.heading}>Karyawan</Text>}
+    {!draft ? <>{profiles.length===0&&<Text style={s.label}>Belum ada pegawai di outlet ini.</Text>}<View style={s.row}>{profiles.map(p=><Button key={p.name} label={(selected?.name===p.name?'✓ ':'')+p.name} onPress={()=>select(p.name)}/>)}</View>
+    <View style={s.row}><Button label="+ Daftarkan karyawan" onPress={()=>edit(newProfile(),true)}/>{selected && <Button label={settings?"Edit profil pegawai":"Atur komposisi"} onPress={()=>edit(selected,false)}/>}</View></> :
+    <><Text style={s.label}>{creating?'Daftarkan karyawan':settings?'Edit profil pegawai':'Atur komposisi gaji'}</Text>
       {(['name','position'] as const).map((key,i)=><View key={key}><Text style={s.label}>{i?'Jabatan':'Nama karyawan'}</Text>
         <TextInput accessibilityLabel={i?'Jabatan':'Nama karyawan'} style={s.input} editable={!busy && (creating || key!=='name')} value={draft[key]} onChangeText={v=>setDraft({...draft,[key]:v})}/></View>)}
+      {!creating&&<Text style={s.label}>Nama tidak dapat diubah karena menjadi identitas slip gaji. Jabatan, komponen, dan tarif dapat diubah tanpa mengubah slip yang telah tersimpan.</Text>}
       {components.map(([key,label])=><View key={key} style={s.toggle}><Text style={s.label}>{label}</Text>
         <Switch accessibilityLabel={label} disabled={busy} value={draft.enabled.includes(key)} onValueChange={v=>setDraft({...draft,enabled:v?[...draft.enabled,key]:draft.enabled.filter(k=>k!==key)})}/></View>)}
       {rates.filter(([key])=>draft.enabled.includes(key)).map(([,label,key])=><View key={key}><Text style={s.label}>{label} (Rp)</Text>
