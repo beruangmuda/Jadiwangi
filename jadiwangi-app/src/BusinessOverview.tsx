@@ -4,22 +4,19 @@ import type {Book,MonthRecord} from './data';
 import type {LedgerEntry} from './finance';
 import {moveMonth} from './expenseReport';
 import type {MonthlyReport} from './ReportScreen';
-import {calcBusinessReport,costCategories,volumeFromPayroll,monthlyActualFromPayroll,type MonthlySettings} from './businessReport';
+import {calcBusinessReport,costCategories,volumeFromPayroll,type MonthlySettings} from './businessReport';
 import {formatPayrollRupiah as rp,payrollColors as c} from './PayrollScreen';
 import {parsePayrollNumber} from './payroll';
-import {detergentCycles,resolveActualCycle,purchaseFingerprint,type CycleActual} from './detergentCycle';
-import {DetergentCycleEntry} from './DetergentCycleEntry';
-import {DetergentStockPanel} from './DetergentStockPanel';
-import type {DetergentActualData} from './supabase';
+import {monthlyDetergentSummary} from './detergentCycle';
 
-type Props={initialDetails?:boolean;row:MonthlyReport;book:Book;outletId?:string;demo:boolean;refreshKey:string;load?: (outletId:string,start:string,end:string)=>Promise<LedgerEntry[]>;loadDetergent?:(outletId:string)=>Promise<DetergentActualData>;saveCycle?:(outletId:string,record:CycleActual)=>Promise<void>;saveStock?:(outletId:string,quantity:number,fingerprint:string)=>Promise<void>;save?:(record:MonthRecord)=>Promise<void>};
+type Props={initialDetails?:boolean;row:MonthlyReport;book:Book;outletId?:string;demo:boolean;refreshKey:string;load?: (outletId:string,start:string,end:string)=>Promise<LedgerEntry[]>;save?:(record:MonthRecord)=>Promise<void>};
 const amount=(n:number|null)=>n===null?'Belum ada data':rp(n);
 const percent=(n:number|null)=>n===null?'—':new Intl.NumberFormat('id-ID',{maximumFractionDigits:1}).format(n)+'%';
 const val=(n:number|null|undefined)=>n==null?'':String(n);
 function Row({label,value,pct,strong=false}:{label:string;value:number|null;pct?:number|null;strong?:boolean}){
  return <View style={[s.line,strong&&s.strong]}><Text style={s.label}>{label}</Text><View style={{alignItems:'flex-end',flexShrink:0}}><Text style={[s.money,strong&&{fontWeight:'800',color:value===null?c.muted:value>=0?c.positive:c.danger}]}>{amount(value)}</Text>{pct!==undefined&&<Text style={s.muted}>{percent(pct)} omzet</Text>}</View></View>;
 }
-export function BusinessOverview({initialDetails=false,row,book,outletId,demo,refreshKey,load,loadDetergent,saveCycle,saveStock,save}:Props){
+export function BusinessOverview({initialDetails=false,row,book,outletId,demo,refreshKey,load,save}:Props){
  const existing=book.months.find(m=>m.month===row.month);
  const earlier=book.months.filter(m=>m.month<row.month).sort((a,b)=>b.month.localeCompare(a.month));
  const annualRent=existing?.annualRent??earlier.find(m=>m.annualRent!=null)?.annualRent??null;
@@ -29,21 +26,12 @@ export function BusinessOverview({initialDetails=false,row,book,outletId,demo,re
  const [form,setForm]=useState({revenue:'',rent:'',complete:false});
  const [showMaterials,setShowMaterials]=useState(false);
  const [showCogsDetails,setShowCogsDetails]=useState(initialDetails);
- const [detergentData,setDetergentData]=useState<DetergentActualData|null>(demo?{rows:book.ledger??[],actuals:[],stock:null}:null),[detergentError,setDetergentError]=useState('');
- const [editingCycle,setEditingCycle]=useState<string|null>(null);
  useEffect(()=>{let active=true;setError('');setEditing(false);
  if(demo){setData(book.ledger??[]);return;}
  setData(null);if(!load||!outletId)return;
  load(outletId,row.month+'-01',moveMonth(row.month,1)+'-01').then(v=>{if(active)setData(v)}).catch(e=>{if(active)setError(e instanceof Error?e.message:'Laporan gagal dimuat.');});
  return()=>{active=false};
- },[demo,outletId,row.month,load,refreshKey,retry,demo?book.ledger:undefined]);
- useEffect(()=>{let active=true;setDetergentError('');
- if(!showCogsDetails)return;
- if(demo){setDetergentData({rows:book.ledger??[],actuals:[],stock:null});return;}
- setDetergentData(null);if(!loadDetergent||!outletId)return;
- loadDetergent(outletId).then(v=>{if(active)setDetergentData(v)}).catch(e=>{if(active)setDetergentError(e instanceof Error?e.message:'Siklus detergen gagal dimuat.');});
- return()=>{active=false};
- },[showCogsDetails,demo,outletId,loadDetergent,refreshKey,retry,demo?book.ledger:undefined]);
+ },[demo,outletId,row.month,load,refreshKey,retry,book.ledger]);
  function edit(){setForm({revenue:val(row.revenue),rent:val(settings.annualRent),complete:row.payrollComplete});setMessage('');setEditing(true);}
  async function submit(){
  if(!save||saving)return;
@@ -58,13 +46,9 @@ export function BusinessOverview({initialDetails=false,row,book,outletId,demo,re
  if(!data)return <View style={s.box}><ActivityIndicator color={c.accent}/><Text style={s.muted}>Memuat semua transaksi bulan ini…</Text></View>;
  const volume=volumeFromPayroll(book,row.month,parsePayrollNumber);
  const fmtKg=(v:number|null,unit="kg")=>v===null?"Belum ada data":new Intl.NumberFormat("id-ID",{maximumFractionDigits:2}).format(v)+" "+unit;
- const cycles=detergentCycles(detergentData?.rows??[]);
- const lookup=(m:string)=>monthlyActualFromPayroll(book,m,parsePayrollNumber);
- const monthCycles=cycles.filter(c=>c.date<moveMonth(row.month,1)+'-01'&&(c.end===null||c.end>row.month+'-01'));
+ const detergent=monthlyDetergentSummary(data,row.month);
  const equivalent=volume.selectedKg===null||volume.washingPieces===null?null:volume.selectedKg+volume.washingPieces;
  const report=calcBusinessReport({month:row.month,rows:data,revenue:row.revenue,payrollCost:row.payrollCost??row.payrollGross,payrollNet:row.payrollNet,payrollComplete:row.payrollComplete,settings,laundryVolumeKg:volume.missing===0&&row.payrollComplete?equivalent:null});
- async function persistCycle(record:CycleActual){if(!outletId||!saveCycle||!loadDetergent)return;await saveCycle(outletId,record);setDetergentData(await loadDetergent(outletId));setEditingCycle(null);}
- async function persistStock(quantity:number,fingerprint:string){if(!outletId||!saveStock||!loadDetergent)return;await saveStock(outletId,quantity,fingerprint);setDetergentData(await loadDetergent(outletId));}
  return <View style={s.wrap}>
  <View style={s.hero}><Text style={s.muted}>Sisa setelah gaji & pengeluaran</Text><Text accessibilityLiveRegion="polite" style={[s.heroValue,{color:report.operating===null?c.muted:report.operating>=0?c.positive:c.danger}]}>{amount(report.operating)}</Text><Text style={s.muted}>{report.operating===null?'Lengkapi omzet dan slip gaji.':row.payrollComplete?'Berdasarkan biaya tercatat, sebelum cadangan dan pajak.':'Sementara · data gaji belum ditandai lengkap.'}</Text></View>
  <Row label="Omzet" value={report.turnover}/><Text style={s.muted}>{report.incomeSource==='manual'?'Omzet manual dipakai; pemasukan transaksi tidak ditambahkan lagi.':report.incomeSource==='ledger'?'Total pemasukan yang tercatat bulan ini.':'Masukkan omzet atau catat pemasukan.'}</Text>
@@ -85,8 +69,8 @@ export function BusinessOverview({initialDetails=false,row,book,outletId,demo,re
  <Row label="Sisa setelah saving sewa" value={report.available} strong/>
  <Text style={s.muted}>Target tahunan ÷ 12. Alokasi memakai nilai terbesar antara target dan tabungan tercatat, tidak dihitung dua kali. Saving bukan biaya operasional.</Text>
  </View>
- <View style={s.box}><Text style={s.heading}>COGS biaya pembelian aktual</Text><Text style={[s.heroValue,{color:c.accent}]}>{amount(report.cogsPerKg)}{report.cogsPerKg!==null?' / kg ekuiv.':''}</Text>
- <Pressable accessibilityRole="button" accessibilityLabel={showCogsDetails?'Sembunyikan detail COGS':'Detail COGS'} accessibilityState={{expanded:showCogsDetails,disabled:!!editingCycle}} disabled={!!editingCycle} style={[s.btn,!!editingCycle&&{opacity:.5}]} onPress={()=>setShowCogsDetails(v=>!v)}><Text style={s.btnText}>{showCogsDetails?'Sembunyikan detail ▲':'Detail ▼'}</Text></Pressable>
+ <View style={s.box}><Text style={s.heading}>COGS bulanan</Text><Text style={[s.heroValue,{color:c.accent}]}>{amount(report.cogsPerKg)}{report.cogsPerKg!==null?' / kg ekuiv.':''}</Text>
+ <Pressable accessibilityRole="button" accessibilityLabel={showCogsDetails?'Sembunyikan detail COGS':'Detail COGS'} accessibilityState={{expanded:showCogsDetails}} style={s.btn} onPress={()=>setShowCogsDetails(v=>!v)}><Text style={s.btnText}>{showCogsDetails?'Sembunyikan detail ▲':'Detail ▼'}</Text></Pressable>
  {showCogsDetails&&<>
 
  <View style={s.line}><Text style={s.label}>Total cuci kiloan</Text><Text style={s.money}>{fmtKg(volume.washingKg)}</Text></View>
@@ -106,35 +90,15 @@ export function BusinessOverview({initialDetails=false,row,book,outletId,demo,re
  <Row label="Total biaya gaji pegawai" value={report.productionLabor}/>
  <Row label="Listrik & PAM (pengeluaran aktual)" value={report.productionUtility}/>
  <Row label="Total biaya produksi tercatat" value={row.payrollComplete?report.cogs:null} pct={row.payrollComplete?report.pct(report.cogs):null} strong/>
- <Text style={s.muted}>Biaya bahan yang benar-benar dibeli + gaji + listrik/PAM tercatat, dibagi kg ekuivalen. Biaya pembelian detergen per siklus dihitung terpisah dari volume aktual; tidak ditambahkan dua kali.</Text>
+ <Text style={s.muted}>COGS bulanan berbasis pembelian: (bahan laundry + total biaya gaji + listrik/PAM) ÷ kg ekuivalen dari Gaji. Tidak ada pengisian volume per siklus atau penghitungan ulang bahan.</Text>
+ <Text style={s.heading}>Detergen bulan ini</Text>
+ <Row label="Pembelian detergen tercatat" value={detergent.amount}/>
+ <View style={s.line}><Text style={s.label}>Jumlah jerigen dibeli</Text><Text style={s.money}>{detergent.jerrycans===null?'Belum lengkap':fmtKg(detergent.jerrycans,'jerigen')}</Text></View>
+ <View style={s.line}><Text style={s.label}>Sisa saat order berikutnya</Text><Text style={s.money}>{detergent.reorderStock} jerigen</Text></View>
+ <Text style={s.muted}>Reorder point: 1 jerigen (asumsi tetap saat pembelian berikutnya, bukan stok saat ini). Nilai bahan mengikuti pembelian bulan ini, bukan nilai pemakaian persediaan.</Text>
+ {detergent.mixed&&<Text style={s.muted}>Pembelian gabungan bahan lain termasuk dalam nominal transaksi, belum dipisahkan.</Text>}
  </> }
  </View>
-
- {showCogsDetails&&<View style={s.box}><Text style={s.heading}>Siklus pemakaian detergen</Text>
- {detergentError?<Text style={{color:c.danger}}>{detergentError}</Text>:detergentData===null?<ActivityIndicator color={c.accent}/>:<>
- <DetergentStockPanel key={outletId} outletId={outletId} stock={detergentData.stock} latestPurchaseFingerprint={purchaseFingerprint(detergentData.rows)} demo={demo} save={saveStock&&loadDetergent?persistStock:undefined}/>
- <Text style={s.muted}>Saat pembelian berikutnya, konfirmasi volume aktual dan sisa jerigen. Bulan penuh dengan slip lengkap ditarik otomatis; rentang tanggal lain diisi hanya jika belum ada data. 1 pcs = 1 kg ekuivalen.</Text>
- {monthCycles.length===0?<Text style={s.muted}>Belum ada pembelian detergen di periode ini.</Text>:monthCycles.map(cycle=>{
- const actual=detergentData.actuals.find(x=>x.startDate===cycle.date&&x.endDate===cycle.end);
- const result=resolveActualCycle(cycle,lookup,actual);
- return <View key={cycle.date} style={{gap:6,borderTopWidth:1,borderTopColor:c.border,paddingTop:10}}>
- <Text style={s.heading}>{cycle.date.split('-').reverse().join('-')} → {cycle.end?cycle.end.split('-').reverse().join('-'):'Belum beli lagi'}</Text>
- <Row label="Pembelian detergen aktual" value={cycle.amount}/>
- <View style={s.line}><Text style={s.label}>Jumlah jerigen dibeli</Text><Text style={s.money}>{cycle.jerrycans===null?'Belum dicatat':cycle.jerrycans+' jerigen'}</Text></View>
- {cycle.jerrycans!==null&&cycle.jerrycans>0&&!cycle.mixed&&<Row label="Harga per jerigen (rata-rata aktual)" value={Math.round(cycle.amount/cycle.jerrycans)}/>}
- {cycle.mixed?<Text style={{color:c.danger}}>Pembelian bercampur bahan lain; rincian harga detergen belum diketahui.</Text>:!cycle.end?<Text style={s.muted}>Siklus masih berjalan. Saat beli lagi, aplikasi meminta volume yang belum tercatat.</Text>:<>
- <View style={s.line}><Text style={s.label}>Kiloan aktual (nilai terbesar)</Text><Text style={s.money}>{fmtKg(result.kg)}</Text></View>
- <View style={s.line}><Text style={s.label}>Cuci satuan aktual</Text><Text style={s.money}>{fmtKg(result.pcs,'pcs')}</Text></View>
- <View style={s.line}><Text style={s.label}>Total kg ekuivalen aktual</Text><Text style={s.money}>{fmtKg(result.equivalent,'kg ekuiv.')}</Text></View>
- <View style={s.line}><Text style={s.label}>Sisa fisik sebelum order</Text><Text style={s.money}>{fmtKg(result.stock,'jerigen')}</Text></View>
- <Row label="Biaya pembelian detergen/kg ekuiv." value={result.rate===null?null:Math.round(result.rate)} strong/>
- {result.rate===null&&<Text style={{color:c.danger}}>Lengkapi volume aktual dan sisa jerigen fisik; biaya/kg belum dihitung.</Text>}
- {saveCycle&&loadDetergent&&(editingCycle===cycle.date?<DetergentCycleEntry cycle={cycle} lookup={lookup} actual={actual} onSave={persistCycle} onCancel={()=>setEditingCycle(null)}/>:<Pressable accessibilityRole="button" style={s.btn} onPress={()=>setEditingCycle(cycle.date)}><Text style={s.btnText}>{actual?'Koreksi data aktual':'Isi data aktual yang kurang'}</Text></Pressable>)}
- </>}
- </View>;
- })}
- </>}
- </View>}
 
  {save&&(editing?<View style={s.box}><Text style={s.heading}>Input bulanan</Text>
  {([['revenue','Omzet manual (Rp)','Kosong = pemasukan tercatat'],['rent','Sewa ruko per tahun (Rp)','Contoh 36.000.000']] as const).map(([key,label,placeholder])=><View key={key} style={{gap:5}}><Text style={s.label}>{label}</Text><TextInput accessibilityLabel={label} style={s.input} inputMode="decimal" keyboardType="decimal-pad" editable={!saving} placeholder={placeholder} placeholderTextColor={c.muted} value={form[key]} onChangeText={v=>setForm(x=>({...x,[key]:v}))}/></View>)}

@@ -104,3 +104,9 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 - Migration `detergent_actual_cycle_and_stock` membuat dua tabel Owner/outlet-scoped dengan RLS dan allowlist; tidak mengubah data lama. Volume dan stok fisik dapat dikoreksi tanpa mengubah transaksi pembelian.
 
 - Kartu COGS ringkas dan tertutup secara default; tombol Detail membuka/melipat seluruh sumber biaya, volume, siklus, dan stok fisik. Pintasan Stok detergen di Beranda langsung membuka detail.
+
+## 1.5.2 — COGS bulanan tanpa input siklus
+- COGS berdasarkan pembelian bahan, biaya gaji pegawai, listrik dan PAM pada bulan dan outlet terpilih. Volume otomatis dari slip (max total cuci kiloan, total setrika) + cuci satuan (1 pcs = 1 kg ekuivalen).
+- Tidak ada modal maupun formulir pengisian volume siklus detergen setelah pembelian atau dalam laporan. Jika slip belum lengkap, lengkapi di menu Gaji.
+- Detail menampilkan pembelian detergen bulan terpilih dan jumlah jerigen bila tercatat. Reorder point tetap 1 jerigen saat order berikutnya, bukan klaim stok fisik saat ini. COGS berbasis transaksi pembelian bulanan, bukan valuasi pemakaian persediaan.
+- Data siklus/stok dari versi sebelumnya tetap tersimpan di database, tidak dihapus atau digunakan sebagai syarat COGS.

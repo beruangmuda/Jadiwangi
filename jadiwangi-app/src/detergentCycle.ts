@@ -86,3 +86,11 @@ export function purchaseFingerprint(rows:readonly LedgerEntry[]){
  for(let i=0;i<value.length;i++){hash=Math.imul(hash^value.charCodeAt(i),16777619);}
  return 'v2:'+purchases.reduce((n,g)=>n+g.details.length,0)+':'+(hash>>>0).toString(16);
 }
+
+// Monthly view uses only recorded purchase transactions, without cycle volume entries.
+export function monthlyDetergentSummary(rows:readonly LedgerEntry[],month:string){
+ const purchases=detergentPurchases(rows.filter(r=>r.business_date.slice(0,7)===month));
+ return {amount:purchases.reduce((sum,p)=>sum+p.amount,0),
+  jerrycans:purchases.some(p=>p.jerrycans===null)?null:purchases.reduce((sum,p)=>sum+(p.jerrycans??0),0),
+  reorderStock:1 as const,mixed:purchases.some(p=>p.mixed)};
+}

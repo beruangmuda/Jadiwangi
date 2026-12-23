@@ -43,3 +43,11 @@ test('available kg auto-linked from full slip month, only missing pcs requested'
 });
 
 test('backdated purchase invalidates last confirmed stock too',()=>{const a=[row('later','2026-12-20',50000,'1 jerigen detergen')];assert.notEqual(purchaseFingerprint(a),purchaseFingerprint([...a,row('earlier','2026-12-10',50000,'1 jerigen detergen')]));});
+
+import {monthlyDetergentSummary} from '../src/detergentCycle.ts';
+test('monthly detergent purchases exclude prior/next months, deduplicate, never ask cycle volume, reorder assumes one',()=>{
+ const rows=[row('a','2026-11-30',150000,'3 jerigen detergen'),row('b','2026-12-10',200000,'4 jerigen detergen'),row('c','2026-12-28',100000,'2 jerigen detergen'),row('d','2027-01-02',50000,'1 jerigen detergen')];
+ assert.deepEqual(monthlyDetergentSummary([...rows,rows[1]],'2026-12'),{amount:300000,jerrycans:6,reorderStock:1,mixed:false});
+ assert.deepEqual(monthlyDetergentSummary([...rows,row('e','2026-12-31',50000,'detergen')],'2026-12'),{amount:350000,jerrycans:null,reorderStock:1,mixed:false});
+ assert.deepEqual(monthlyDetergentSummary(rows,'2026-10'),{amount:0,jerrycans:0,reorderStock:1,mixed:false});
+});
