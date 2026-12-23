@@ -19,3 +19,18 @@ test('older payroll inputs default missing late deduction to zero; invalid amoun
   for(const v of [-100,'abc','']) assert.equal(calculatePayroll({...defaultPayrollInput,lateDeduction:v}).totals,null);
   assert.equal(calculatePayroll({...defaultPayrollInput,baseSalary:10000,cashAdvance:5000,lateDeduction:10000}).totals?.net,-5000);
 });
+test('cuci kiloan and cuci satuan are separate earnings, both included in gross and net',()=>{
+ const r=calculatePayroll({...defaultPayrollInput,washingKg:'31,5',washingPieces:7,baseSalary:100000,cashAdvance:1000,lateDeduction:500},{...defaultPayrollRates,washingPerKg:300,washingPerPiece:2000});
+ assert.equal(r.totals?.washing,9450);
+ assert.equal(r.totals?.washingPiecesPay,14000);
+ assert.equal(r.totals?.gross,123450);
+ assert.equal(r.totals?.net,121950);
+});
+test('old wash profile/slip with no piece count or rate keeps exact amount; default piece tariff is zero',()=>{
+ const {washingPieces,...legacyInput}=defaultPayrollInput,{washingPerPiece,...legacyRates}=defaultPayrollRates;
+ const result=calculatePayroll({...legacyInput,washingKg:'316,65'},legacyRates);
+ assert.equal(result.totals?.net,94995);
+ assert.equal(result.totals?.washingPiecesPay,0);
+ assert.equal(calculatePayroll({...defaultPayrollInput,washingPieces:12}).totals?.washingPiecesPay,0);
+ for(const count of [-1,'1,5','abc'])assert.equal(calculatePayroll({...defaultPayrollInput,washingPieces:count}).totals,null);
+});

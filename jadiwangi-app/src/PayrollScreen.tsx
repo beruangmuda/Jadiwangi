@@ -1,4 +1,4 @@
-import { inputsFor, type Profile } from './profiles';
+import { inputsFor, normalizeProfile, type Profile } from './profiles';
 import type { PayrollRecord } from './data';
 import { useRef, useState, type ReactNode } from 'react';
 import {
@@ -67,7 +67,7 @@ function shiftMonth(month: string, offset: number) {
   return date.toISOString().slice(0, 7);
 }
 
-type Unit = 'Rp' | 'hari' | 'kg' | 'kali';
+type Unit = 'Rp' | 'hari' | 'kg' | 'kali' | 'pcs';
 type NumericField<Key> = { key: Key; label: string; unit: Unit };
 
 const earningPairs = [
@@ -81,14 +81,16 @@ const earningPairs = [
   ],
   [
     { key: 'ironingKg', label: 'Berat setrika', unit: 'kg' },
-    { key: 'washingKg', label: 'Berat cuci', unit: 'kg' },
+    { key: 'washingKg', label: 'Berat cuci kiloan', unit: 'kg' },
   ],
+  [{ key: 'washingPieces', label: 'Jumlah cuci satuan', unit: 'pcs' }],
 ] as const satisfies readonly (readonly NumericField<keyof PayrollInput>[])[];
 
 const rateFields = [
   { key: 'mealPerDay', label: 'Uang makan per hari', unit: 'Rp' },
   { key: 'ironingPerKg', label: 'Setrika per kg', unit: 'Rp' },
-  { key: 'washingPerKg', label: 'Cuci per kg', unit: 'Rp' },
+  { key: 'washingPerKg', label: 'Cuci kiloan per kg', unit: 'Rp' },
+  { key: 'washingPerPiece', label: 'Cuci satuan per pcs', unit: 'Rp' },
   { key: 'deliveryPerTrip', label: 'Antar per perjalanan', unit: 'Rp' },
 ] as const satisfies readonly NumericField<keyof PayrollRates>[];
 
@@ -213,9 +215,14 @@ function Breakdown({ input, rates, totals, identity, profile }: {
       formula: totals && formula(input.ironingKg, 'kg', rates.ironingPerKg),
     },
     {
-      label: 'Upah cuci',
+      label: 'Upah cuci kiloan',
       amount: totals?.washing,
       formula: totals && `${quantity(input.washingKg)} kg ÷ 10 × ${rupiah(Number(rates.washingPerKg) * 10)}`,
+    },
+    {
+      label: 'Upah cuci satuan',
+      amount: totals?.washingPiecesPay,
+      formula: totals && formula(input.washingPieces??0, 'pcs', rates.washingPerPiece??0),
     },
     {
       label: 'Upah antar',
@@ -228,7 +235,7 @@ function Breakdown({ input, rates, totals, identity, profile }: {
     <Section title="Rincian gaji">
       {!!identity && <Text style={styles.muted}>{identity}</Text>}
       <View style={styles.lines}>
-        {lines.filter((_, i) => !profile || profile.enabled.includes((['baseSalary','allowance','mealDays','ironingKg','washingKg','deliveryTrips'] as const)[i])).map(({ label, amount, formula }) => (
+        {lines.filter((_, i) => !profile || profile.enabled.includes((['baseSalary','allowance','mealDays','ironingKg','washingKg','washingPieces','deliveryTrips'] as const)[i])).map(({ label, amount, formula }) => (
           <View key={label} style={styles.line}>
             <View style={styles.lineCopy}>
               <Text style={styles.lineLabel}>{label}</Text>
@@ -274,7 +281,7 @@ export function PayrollScreen({ profile, savedRecord, embedded = false, month: c
   const [role, setRole] = useState(savedRecord?.position ?? profile?.position ?? '');
   const [selectedMonth, setSelectedMonth] = useState(() => localMonth());
   const [input, setInput] = useState<PayrollInput>(() => savedRecord?.input ? { ...defaultPayrollInput, ...savedRecord.input } : profile ? inputsFor(profile) : { ...defaultPayrollInput });
-  const [rates, setRates] = useState<PayrollRates>(() => savedRecord?.rates ?? profile?.rates ?? { ...defaultPayrollRates });
+  const [rates, setRates] = useState<PayrollRates>(() => ({ ...defaultPayrollRates, ...(savedRecord?.rates ?? profile?.rates), washingPerPiece:savedRecord?.rates?.washingPerPiece??profile?.rates.washingPerPiece??0 }));
   const [ratesExpanded, setRatesExpanded] = useState(false);
   const [saving, setSaving] = useState(false);
   const submitting = useRef(false);
@@ -284,7 +291,7 @@ export function PayrollScreen({ profile, savedRecord, embedded = false, month: c
   const period = formatPayrollMonth(month);
   const identity = [name.trim(), role.trim(), period].filter(Boolean).join(' · ');
   const invalidRates = rateFields.some(({ key }) => !!errors[key]);
-  const enabled = profile ? [...new Set([...profile.enabled, ...Object.keys(savedRecord?.input ?? {}).filter((key) => (parsePayrollNumber(savedRecord!.input![key as keyof PayrollInput] ?? 0) ?? 0) > 0) as (keyof PayrollInput)[]])] : undefined;
+  const enabled = profile ? [...new Set([...normalizeProfile(profile).enabled, ...Object.keys(savedRecord?.input ?? {}).filter((key) => (parsePayrollNumber(savedRecord!.input![key as keyof PayrollInput] ?? 0) ?? 0) > 0) as (keyof PayrollInput)[]])] : undefined;
   const displayProfile = profile && enabled ? { ...profile, enabled } : profile;
 
   function moveMonth(offset: number) {
@@ -320,7 +327,7 @@ export function PayrollScreen({ profile, savedRecord, embedded = false, month: c
 
   function inputField({ key, label, unit }: NumericField<keyof PayrollInput>) {
     return (
-      <NumberField key={key} label={label} unit={unit} value={input[key]} error={errors[key]} disabled={saving || (!!profile && (key === 'baseSalary' || key === 'allowance'))}
+      <NumberField key={key} label={label} unit={unit} value={input[key]??0} error={errors[key]} disabled={saving || (!!profile && (key === 'baseSalary' || key === 'allowance'))}
         onChange={(value) => { setInput((previous) => ({ ...previous, [key]: value })); setFeedback(null); }} />
     );
   }
@@ -359,6 +366,7 @@ export function PayrollScreen({ profile, savedRecord, embedded = false, month: c
           </Section>}
           <Section title="Komponen gaji">
             {earningPairs.map((pair) => <View key={pair[0].key} style={styles.fields}>{pair.filter(field => !displayProfile || displayProfile.enabled.includes(field.key)).map(inputField)}</View>)}
+            {(!displayProfile||displayProfile.enabled.includes('washingPieces'))&&(parsePayrollNumber(rates.washingPerPiece??0)??0)===0&&<Text style={styles.muted}>Tarif cuci satuan masih Rp0/pcs. {profile?'Atur tarif pada komposisi gaji pegawai untuk slip baru.':'Atur tarif per satuan jika diperlukan.'}</Text>}
           </Section>
           <Section title="Potongan">
             <View style={styles.fields}>
@@ -379,7 +387,7 @@ export function PayrollScreen({ profile, savedRecord, embedded = false, month: c
             {ratesExpanded ? (
               <View style={styles.fields}>
                 {rateFields.map(({ key, label, unit }) => (
-                  <NumberField key={key} label={label} unit={unit} value={rates[key]} error={errors[key]} disabled={saving}
+                  <NumberField key={key} label={label} unit={unit} value={rates[key]??0} error={errors[key]} disabled={saving}
                     onChange={(value) => { setRates((previous) => ({ ...previous, [key]: value })); setFeedback(null); }} />
                 ))}
               </View>

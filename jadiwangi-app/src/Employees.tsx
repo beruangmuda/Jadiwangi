@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { View, Text, TextInput, Switch, Pressable, StyleSheet } from 'react-native';
-import { components, newProfile, type Profile } from './profiles';
+import { components, newProfile, normalizeProfile, type Profile } from './profiles';
 import { parsePayrollNumber } from './payroll';
 const rates = [
   ['baseSalary','Gaji pokok per bulan','baseSalary'], ['allowance','Tunjangan per bulan','allowance'],
   ['mealDays','Uang makan per hari','mealPerDay'], ['ironingKg','Setrika per kg','ironingPerKg'],
-  ['washingKg','Cuci per 10 kg','washingPerKg'], ['deliveryTrips','Antar jemput per trip','deliveryPerTrip'],
+  ['washingKg','Cuci kiloan per 10 kg','washingPerKg'], ['washingPieces','Cuci satuan per pcs','washingPerPiece'], ['deliveryTrips','Antar jemput per trip','deliveryPerTrip'],
 ] as const;
 function Button({label, onPress, disabled=false}: {label:string; onPress:()=>void; disabled?:boolean}) {
   return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={s.button}><Text style={s.action}>{label}</Text></Pressable>;
@@ -18,9 +18,10 @@ export function Employees({profiles, selected, select, save, settings=false}: {p
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   function edit(profile:Profile,create:boolean) {
+    profile=normalizeProfile(profile);
     const values:Record<string,string> = {};
     for(const [, ,key] of rates) {
-      const value = key==='baseSalary'||key==='allowance' ? profile[key] : Number(profile.rates[key]);
+      const value = key==='baseSalary'||key==='allowance' ? profile[key] : Number(profile.rates[key]??0);
       values[key] = String(key==='washingPerKg' ? Math.round(value*10) : value);
     }
     setCreating(create); setDraft(profile); setNumbers(values); setError('');

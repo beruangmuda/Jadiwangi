@@ -22,3 +22,12 @@ test('archived-only employees are selectable, names deduplicated, no false zero 
  assert.equal(employeeSalaryTrend(book,2026,'budi')[1].net,450);
  assert.ok(employeeSalaryTrend(book,2026,'someone else').every(row=>row.net===null));
 });
+test('cuci satuan enters employee salary trend while historical missing piece pay is zero',()=>{
+ const old=payroll('2026-01','Aji',1000);
+ const newRecord={...payroll('2026-02','Aji',1000),washingPiecesPay:400};
+ const rows=employeeSalaryTrend({...book,archives:[],payroll:[old,newRecord]},2026,'Aji');
+ assert.equal(rows[0].net,1000);
+ assert.equal(rows[1].net,1400);
+ assert.equal(rows[1].change,400);
+ assert.equal(rows[1].percent,40);
+});

@@ -15,6 +15,7 @@ export type PayrollRecord = {
   meal: number;
   ironing: number;
   washing: number;
+  washingPiecesPay?: number;
   delivery: number;
   cashAdvance: number;
   lateDeduction?: number;
@@ -36,7 +37,7 @@ export function jakartaMonth() {
 }
 
 export function grossPay(record: PayrollRecord) {
-  return record.baseSalary + record.allowance + record.meal + record.ironing + record.washing + record.delivery;
+  return record.baseSalary + record.allowance + record.meal + record.ironing + record.washing + (record.washingPiecesPay??0) + record.delivery;
 }
 
 export function toPayrollRecord(entry: PayrollEntry): Omit<PayrollRecord, 'id'> {
@@ -49,7 +50,7 @@ export function toPayrollRecord(entry: PayrollEntry): Omit<PayrollRecord, 'id'> 
   const { gross, net, ...amounts } = totals;
   return {
     ...amounts, month: entry.month, employee, position: entry.position.trim(),
-    input: entry.input, rates: entry.rates,
+    input: {...entry.input,washingPieces:entry.input.washingPieces??0}, rates: {...entry.rates,washingPerPiece:entry.rates.washingPerPiece??0},
   };
 }
 

@@ -80,3 +80,8 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 - Input volume cucian aktual, sewa tahunan, porsi gaji serta utilitas produksi per outlet/per bulan. Cadangan sewa = terbesar dari target sewa tahunan/12 atau tabungan tercatat, terpisah dari biaya operasional. Estimasi COGS = pembelian bahan + biaya gaji produksi + utilitas produksi; per kg jika volume aktual tersedia, belum termasuk rekonsiliasi persediaan/depresiasi.
 - Dropdown pegawai dan tren per bulan, nominal/persentase perubahan dibanding bulan sebelumnya; data yang belum tersedia tidak dianggap nol.
 - Migration monthly_business_reporting menambah empat kolom nullable pada jw2_months, tanpa mengubah data existing, akun atau RLS.
+
+## 1.4.8 — COGS terhubung langsung ke volume penggajian
+- Cuci kiloan tetap dihitung dari kg dan tarif lama. Cuci satuan adalah jumlah pcs bulat dengan tarif per pcs yang diatur pada profil pegawai (Rp0 sampai Owner mengisi tarif). Slip dan laporan gaji mempertahankan data lama; upah satuan terpisah masuk gaji kotor/bersih.
+- COGS/kg otomatis menggunakan nilai terbesar antara total kg cuci kiloan seluruh slip dan total kg setrika seluruh slip di outlet/bulan tersebut, bukan penjumlahan kedua proses. Tidak perlu lagi mengisi kg manual. Cuci satuan ditampilkan terpisah; biaya bersama belum dipisah per jenis layanan. Slip historis tanpa detail volume ditandai tidak lengkap.
+- Bahan laundry adalah jumlah pengeluaran pembelian sebenarnya pada outlet/bulan tersebut. Rincian tanggal, catatan, dan nominal setiap pembelian bisa dibuka langsung dari COGS. Tidak mengubah data pengeluaran atau harga sebelumnya. Database JSONB dan schema v1.4.7 tetap kompatibel.

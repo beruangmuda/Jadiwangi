@@ -22,7 +22,7 @@ export function employeeSalaryTrend(book:Book,year:number,employee:string):Salar
   for(const record of book.archives) if(normalizeEmployee(record.employee)===key&&Number.isFinite(record.net)) values.set(record.month,record.net);
   // A current slip replaces the same employee-month archived record.
   for(const record of book.payroll) if(normalizeEmployee(record.employee)===key){
-    const net=record.baseSalary+record.allowance+record.meal+record.ironing+record.washing+record.delivery-record.cashAdvance-(record.lateDeduction??0);
+    const net=record.baseSalary+record.allowance+record.meal+record.ironing+record.washing+(record.washingPiecesPay??0)+record.delivery-record.cashAdvance-(record.lateDeduction??0);
     if(Number.isFinite(net)) values.set(record.month,net);
     else values.delete(record.month);
   }

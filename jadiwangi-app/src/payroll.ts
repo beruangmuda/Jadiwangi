@@ -6,6 +6,7 @@ export type PayrollInput = {
   mealDays: PayrollNumber;
   ironingKg: PayrollNumber;
   washingKg: PayrollNumber;
+  washingPieces?: PayrollNumber;
   deliveryTrips: PayrollNumber;
   cashAdvance: PayrollNumber;
   lateDeduction: PayrollNumber;
@@ -15,6 +16,7 @@ export type PayrollRates = {
   mealPerDay: PayrollNumber;
   ironingPerKg: PayrollNumber;
   washingPerKg: PayrollNumber;
+  washingPerPiece?: PayrollNumber;
   deliveryPerTrip: PayrollNumber;
 };
 
@@ -26,6 +28,7 @@ export type PayrollTotals = {
   meal: number;
   ironing: number;
   washing: number;
+  washingPiecesPay: number;
   delivery: number;
   gross: number;
   cashAdvance: number;
@@ -44,6 +47,7 @@ export const defaultPayrollInput: Readonly<PayrollInput> = {
   mealDays: 0,
   ironingKg: 0,
   washingKg: 0,
+  washingPieces: 0,
   deliveryTrips: 0,
   cashAdvance: 0,
   lateDeduction: 0,
@@ -53,6 +57,7 @@ export const defaultPayrollRates: Readonly<PayrollRates> = {
   mealPerDay: 15_000,
   ironingPerKg: 1_000,
   washingPerKg: 300,
+  washingPerPiece: 0,
   deliveryPerTrip: 5_000,
 };
 
@@ -65,12 +70,14 @@ const fieldKinds = {
   mealDays: 'whole',
   ironingKg: 'decimal',
   washingKg: 'decimal',
+  washingPieces: 'whole',
   deliveryTrips: 'whole',
   cashAdvance: 'decimal',
   lateDeduction: 'decimal',
   mealPerDay: 'decimal',
   ironingPerKg: 'decimal',
   washingPerKg: 'decimal',
+  washingPerPiece: 'decimal',
   deliveryPerTrip: 'decimal',
 } as const satisfies Record<PayrollField, 'whole' | 'decimal'>;
 
@@ -125,7 +132,7 @@ export function calculatePayroll(
   input: Readonly<PayrollInput>,
   rates: Readonly<PayrollRates> = defaultPayrollRates,
 ): PayrollCalculation {
-  const values = { ...input, lateDeduction: input.lateDeduction ?? 0, ...rates };
+  const values = { ...input, lateDeduction: input.lateDeduction ?? 0, washingPieces: input.washingPieces ?? 0, ...rates, washingPerPiece: rates.washingPerPiece ?? 0 };
   const decimals = {} as Record<PayrollField, Decimal>;
   const errors: PayrollCalculation['errors'] = {};
 
@@ -148,8 +155,9 @@ export function calculatePayroll(
   const meal = roundRupiah(multiply(decimals.mealDays, decimals.mealPerDay));
   const ironing = roundRupiah(multiply(decimals.ironingKg, decimals.ironingPerKg));
   const washing = roundRupiah(multiply(decimals.washingKg, decimals.washingPerKg));
+  const washingPiecesPay = roundRupiah(multiply(decimals.washingPieces, decimals.washingPerPiece));
   const delivery = roundRupiah(multiply(decimals.deliveryTrips, decimals.deliveryPerTrip));
-  const gross = baseSalary + allowance + meal + ironing + washing + delivery;
+  const gross = baseSalary + allowance + meal + ironing + washing + washingPiecesPay + delivery;
   const cashAdvance = roundRupiah(decimals.cashAdvance);
   const lateDeduction = roundRupiah(decimals.lateDeduction);
   const net = gross - cashAdvance - lateDeduction;
@@ -165,6 +173,7 @@ export function calculatePayroll(
       meal: Number(meal),
       ironing: Number(ironing),
       washing: Number(washing),
+      washingPiecesPay: Number(washingPiecesPay),
       delivery: Number(delivery),
       gross: Number(gross),
       cashAdvance: Number(cashAdvance),
