@@ -41,3 +41,8 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 - Setiap transaksi suara dimulai tanpa outlet; aplikasi meminta outlet bila tidak disebutkan, termasuk ketika hanya ada satu outlet. Tidak ada default outlet.
 - Pilih atau sebutkan outlet yang terdaftar. Jika ambigu/keliru, aplikasi menunggu jawaban. Konfirmasi transaksi menampilkan nama outlet; penyimpanan dan retry memakai ID outlet yang sama.
 - Demo memisahkan transaksi pada tiga outlet contoh. Supabase tetap menjadi satu-satunya database untuk produksi.
+
+## 1.4.0 — Laporan pengeluaran
+- Menu Laporan membuka Pengeluaran secara default; tab Gaji & omzet tetap tersedia.
+- Filter hari ini/bulan, pilih semua outlet atau satu outlet. Total, kategori terbesar, rata-rata, rincian per outlet/kategori dan daftar transaksi merujuk periode yang sama.
+- Data historis produksi dibaca langsung dari Supabase dengan filter Owner, outlet, jenis expense dan tanggal; pagination memvalidasi kelengkapan. Tidak memakai data Google Sheets. Demo memakai angka ilustrasi, terpisah per outlet.

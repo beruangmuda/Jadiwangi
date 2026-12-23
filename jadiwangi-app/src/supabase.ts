@@ -6,6 +6,7 @@ import type { Book, MonthRecord, PayrollRecord, ArchiveRecord } from './data';
 import type { Profile } from './profiles';
 import type { LedgerEntry, LedgerDraft, Outlet } from './finance';
 import { jakartaDate } from './finance';
+import {readAllReportPages,type ReportRow} from './expenseReport';
 
 export type Connection={endpoint:string;token:string};
 type Action={action:'list'}|{action:'saveProfile';profile:Profile;create:boolean}|{action:'savePayroll';payroll:Omit<PayrollRecord,'id'>}|{action:'saveMonth';month:MonthRecord};
@@ -74,6 +75,15 @@ export async function readOrWrite(c:Connection,outlet:string,action:Action):Prom
   // Supabase API defaults to 1000 rows: do not silently report an incomplete day.
   if([p,g,m,a,l].some(result=>(result.data?.length??0)>=1000))throw Error('Batas data tercapai; gunakan laporan basis data untuk rekonsiliasi sebelum melanjutkan.');
   return {profiles:(p.data??[]).map(r=>r.profile as Profile),payroll:(g.data??[]).map(r=>({...r.detail,id:r.id}) as PayrollRecord),months:(m.data??[]).map(r=>({month:r.period,revenue:r.revenue===null?null:Number(r.revenue),payrollComplete:r.payroll_complete})),archives:(a.data??[]).map(r=>({...r.detail,id:r.id}) as ArchiveRecord),ledger:(l.data??[]).map(r=>({...r,amount:Number(r.amount)}) as LedgerEntry)};
+}
+// Reports fetch the selected date range directly, independently of the dashboard's today's ledger.
+export async function listExpenseReport(c:Connection,outletIds:string[],start:string,end:string):Promise<ReportRow[]>{
+ if(!outletIds.length)return [];
+ const {db,owner}=await auth(c);
+ return readAllReportPages<ReportRow>(async(offset,limit)=>{
+  const r=await db.from('jw2_ledger').select('id,client_id,business_date,kind,category,amount,method,note,outlet_id',{count:'exact'}).eq('owner_id',owner).eq('kind','expense').in('outlet_id',outletIds).gte('business_date',start).lt('business_date',end).order('business_date',{ascending:false}).order('id',{ascending:false}).range(offset,offset+limit-1);
+  fail(r.error);return {rows:(r.data??[]).map(row=>({...row,amount:Number(row.amount)}) as ReportRow),count:r.count};
+ });
 }
 export async function saveLedger(c:Connection,outlet:string,draft:LedgerDraft):Promise<LedgerEntry>{
   const {db,owner}=await auth(c);const row={...draft,owner_id:owner,outlet_id:outlet};
