@@ -4,7 +4,7 @@ import {Text,View,Pressable,TextInput,StyleSheet,useWindowDimensions} from 'reac
 import {type LedgerDraft,type LedgerEntry,type Outlet,jakartaDate,totalLedger,parseAmount} from './finance';
 import {formatPayrollRupiah as rp,payrollColors as c} from './PayrollScreen';
 const money={income:'#61E1B0',expense:'#FF829D'};
-const categories={income:['Laundry kiloan','Laundry satuan','Antar jemput','Lainnya'],expense:['Bahan laundry','Listrik & air','Operasional','Transportasi','Lainnya']};
+const categories={income:['Laundry kiloan','Laundry satuan','Antar jemput','Lainnya'],expense:['Bahan laundry','Listrik & air','Operasional','Petty cash','Transportasi','Lainnya']};
 const methods=[['cash','Tunai'],['qris','QRIS'],['transfer','Transfer'],['other','Lainnya']] as const;
 function Button({label,action,primary=false,disabled=false}:{label:string;action:()=>void;primary?:boolean;disabled?:boolean}){return <Pressable accessibilityRole="button" disabled={disabled} onPress={action} style={[s.button,primary&&s.primary,disabled&&{opacity:.45}]}><Text style={[s.buttonText,primary&&{color:'#14101d'}]}>{label}</Text></Pressable>}
 export function Dashboard({outlet,rows,ready,busy,demo,onSave,onRefresh,onSettings,updated,onTranscribe,onVoiceBusy}:{outlet?:Outlet;rows:LedgerEntry[];ready:boolean;busy:boolean;demo:boolean;onSave:(draft:LedgerDraft)=>Promise<void>;onRefresh:()=>void;onSettings:()=>void;updated?:string;onTranscribe?:(audio:ArrayBuffer,mime:string)=>Promise<string>;onVoiceBusy?:(value:boolean)=>void}){

@@ -12,3 +12,28 @@ test('wrong outlet blocked and unpaid cannot post',()=>{const s=say('Outlet Kali
 test('explicit cancellation and incomplete data are not accepted',()=>{assert.equal(nextQuestion(say('batal')),'cancelled');assert.throws(()=>toExpenseDraft(say('50 ribu tunai'),'test'));});
 test('switch methods ambiguous and per-unit amounts require total',()=>{assert.equal(nextQuestion(say('Beli deterjen 45 ribu tunai atau QRIS')),'method');assert.equal(nextQuestion(say('Beli deterjen 30 ribu per liter transfer')),'amount');});
 test('plans and equal repeated amounts must never auto-save',()=>{assert.equal(nextQuestion(say('Rencana beli deterjen 45 ribu tunai')),'unpaid');assert.equal(nextQuestion(say('Beli deterjen 45 ribu dan plastik 45 ribu bayar tunai')),'amount');});
+test('Shopee purchase recognizes a bare dotted amount and requests payment',()=>{
+ const s=say('aku baru beli detergent 50.000 melalui shopee hari ini');
+ assert.equal(s.amount,50000);assert.equal(s.category,'Bahan laundry');assert.equal(s.date,today);assert.match(s.description??'',/shopee/i);assert.equal(nextQuestion(s),'method');
+ assert.equal(toExpenseDraft(say('shopeepay',s),'id').amount,50000);
+});
+test('petty cash withdrawal is an expense but not a payment method',()=>{
+ const s=say('hari ini ambil 200.000 untuk petty cash');assert.equal(s.amount,200000);assert.equal(s.category,'Petty cash');assert.equal(nextQuestion(s),'method');assert.match(s.description??'',/kas kecil/i);
+ const saved=toExpenseDraft(say('tunai',s),'id');assert.equal(saved.kind,'expense');assert.equal(saved.amount,200000);assert.equal(saved.category,'Petty cash');assert.equal(saved.method,'cash');
+});
+test('cleaning withdrawal is operational and does not guess a payment method',()=>{
+ const s=say('hari ini ambil 50.000 untuk kebersihan');assert.equal(s.amount,50000);assert.equal(s.category,'Operasional');assert.equal(nextQuestion(s),'method');assert.equal(toExpenseDraft(say('transfer',s),'id').amount,50000);
+});
+test('bare integer, dates, mixed amounts and ambiguous totals',()=>{
+ assert.equal(say('beli detergent 50000 tunai').amount,50000);
+ const d=say('beli detergent 50.000 tanggal 22-12-2026 tunai');assert.equal(d.date,'2026-12-22');assert.equal(d.amount,50000);
+ assert.equal(nextQuestion(say('beli detergent 50.000 dan plastik 20 ribu tunai')),'amount');
+ assert.equal(nextQuestion(say('beli detergent 50.000 dan plastik 20.000 tunai')),'amount');
+ assert.equal(nextQuestion(say('beli detergent 50.000 per liter tunai')),'amount');
+});
+test('punctuation after nominal and reference numbers',()=>{
+ assert.equal(say('beli detergent 50.000, hari ini tunai').amount,50000);
+ assert.equal(say('beli detergent 50.000. tunai').amount,50000);
+ assert.equal(say('beli detergent invoice 123456 bayar tunai').amount,undefined);
+ assert.equal(say('beli detergent 50.000 invoice 123456 tunai').amount,50000);
+});
