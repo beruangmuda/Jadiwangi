@@ -21,6 +21,7 @@ export type MonthlyReport = {
   employeeNet: number | null;
   payrollNet: number | null;
   payrollGross: number | null;
+  payrollCost?: number | null;
   revenue: number | null;
   payrollComplete: boolean;
 };
@@ -34,6 +35,8 @@ type ReportProps = {
   error?: string | null;
   onRetry?: () => void;
   embedded?: boolean;
+  renderDetail?: (row: MonthlyReport) => ReactNode;
+  extraTrend?: ReactNode;
 };
 
 const abbreviations = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -305,7 +308,7 @@ function MonthEditor({ row, onSave, onCancel }: {
   );
 }
 
-export function ReportScreen({ year, months, onYearChange, onSaveMonth, embedded = false, loading, error, onRetry }: ReportProps) {
+export function ReportScreen({ year, months, onYearChange, onSaveMonth, embedded = false, loading, error, onRetry, renderDetail, extraTrend }: ReportProps) {
   const { width } = useWindowDimensions();
   const desktop = Platform.OS === 'web' && width >= 1100;
   const rows = byYear(year, months);
@@ -315,7 +318,7 @@ export function ReportScreen({ year, months, onYearChange, onSaveMonth, embedded
   const available = rows.map((row) => series.some(({ key }) => row[key] !== null)).lastIndexOf(true);
   const currentIndex = current.getFullYear() === year ? current.getMonth() : -1;
   const hasCurrent = currentIndex >= 0 && series.some(({ key }) => rows[currentIndex][key] !== null);
-  const selected = index ?? (hasCurrent ? currentIndex : available >= 0 ? available : Math.max(0, currentIndex));
+  const selected = index ?? (currentIndex >= 0 ? currentIndex : available >= 0 ? available : 0);
   const row = rows[selected];
   const editing = editingMonth === row.month;
 
@@ -329,7 +332,7 @@ export function ReportScreen({ year, months, onYearChange, onSaveMonth, embedded
       <View style={styles.periodRow}>
         <View style={styles.periodCopy}>
           <Text style={styles.caption}>Laporan cabang</Text>
-          <Text accessibilityRole="header" style={styles.pageTitle}>Laporan gaji {year}</Text>
+          <Text accessibilityRole="header" style={styles.pageTitle}>Gaji &amp; omzet {year}</Text>
         </View>
         {onYearChange && (
           <View style={styles.arrowGroup}>
@@ -355,10 +358,9 @@ export function ReportScreen({ year, months, onYearChange, onSaveMonth, embedded
         </View>
       ) : (
         <>
-          <AnnualTotals months={rows} />
           <View style={desktop ? styles.desktopColumns : {gap:15}}>
           <View style={desktop && {flex:1,minWidth:0}}>
-          <Card title="Perbandingan bulanan">
+          <Card title={renderDetail ? "Ringkasan bulanan" : "Perbandingan bulanan"}>
             <View style={styles.periodRow}>
               <Text accessibilityLiveRegion="polite" style={styles.monthTitle}>{formatPayrollMonth(row.month)}</Text>
               <View style={styles.arrowGroup}>
@@ -366,8 +368,8 @@ export function ReportScreen({ year, months, onYearChange, onSaveMonth, embedded
                 <Arrow label="Bulan laporan berikutnya" disabled={selected === 11 || editing} onPress={() => selectMonth(selected + 1)} />
               </View>
             </View>
-            <MonthlyComparison row={row} />
-            {onSaveMonth && (editing ? (
+            {renderDetail ? renderDetail(row) : <MonthlyComparison row={row} />}
+            {!renderDetail && onSaveMonth && (editing ? (
               <MonthEditor key={row.month} row={row} onSave={onSaveMonth}
                 onCancel={() => setEditingMonth((value) => value === row.month ? null : value)} />
             ) : (
@@ -380,6 +382,8 @@ export function ReportScreen({ year, months, onYearChange, onSaveMonth, embedded
           </View>
           <View style={desktop && {flex:1.25,minWidth:0}}><Trend months={rows} selected={selected} onSelect={selectMonth} editing={editing} /></View>
           </View>
+          <AnnualTotals months={rows} />
+          {extraTrend}
         </>
       )}
     </View>

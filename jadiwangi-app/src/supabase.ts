@@ -62,19 +62,19 @@ export async function readOrWrite(c:Connection,outlet:string,action:Action):Prom
     const p=action.payroll;const {error}=await db.from('jw2_payroll').upsert({...scope,employee_key:employeeKey(p.employee),period:p.month,detail:p,updated_at:new Date().toISOString()},{onConflict:'owner_id,outlet_id,employee_key,period'});fail(error);
   }
   if(action.action==='saveMonth'){
-    const m=action.month;const {error}=await db.from('jw2_months').upsert({...scope,period:m.month,revenue:m.revenue,payroll_complete:m.payrollComplete},{onConflict:'owner_id,outlet_id,period'});fail(error);
+    const m=action.month;const {error}=await db.from('jw2_months').upsert({...scope,period:m.month,revenue:m.revenue,payroll_complete:m.payrollComplete,...(m.laundryKg!==undefined?{laundry_kg:m.laundryKg}:{}),...(m.annualRent!==undefined?{annual_rent:m.annualRent}:{}),...(m.productionLaborPct!==undefined?{production_labor_pct:m.productionLaborPct}:{}),...(m.productionUtilityPct!==undefined?{production_utility_pct:m.productionUtilityPct}:{})},{onConflict:'owner_id,outlet_id,period'});fail(error);
   }
   const [p,g,m,a,l]=await Promise.all([
     db.from('jw2_profiles').select('profile').eq('owner_id',owner).eq('outlet_id',outlet).order('employee_key'),
     db.from('jw2_payroll').select('id,detail').eq('owner_id',owner).eq('outlet_id',outlet),
-    db.from('jw2_months').select('period,revenue,payroll_complete').eq('owner_id',owner).eq('outlet_id',outlet),
+    db.from('jw2_months').select('period,revenue,payroll_complete,laundry_kg,annual_rent,production_labor_pct,production_utility_pct').eq('owner_id',owner).eq('outlet_id',outlet),
     db.from('jw2_archives').select('id,detail').eq('owner_id',owner).eq('outlet_id',outlet),
     db.from('jw2_ledger').select('id,client_id,business_date,kind,category,amount,method,note').eq('owner_id',owner).eq('outlet_id',outlet).eq('business_date',jakartaDate()).order('created_at',{ascending:false}).limit(1000)
   ]);
   for(const res of [p,g,m,a,l])fail(res.error);
   // Supabase API defaults to 1000 rows: do not silently report an incomplete day.
   if([p,g,m,a,l].some(result=>(result.data?.length??0)>=1000))throw Error('Batas data tercapai; gunakan laporan basis data untuk rekonsiliasi sebelum melanjutkan.');
-  return {profiles:(p.data??[]).map(r=>r.profile as Profile),payroll:(g.data??[]).map(r=>({...r.detail,id:r.id}) as PayrollRecord),months:(m.data??[]).map(r=>({month:r.period,revenue:r.revenue===null?null:Number(r.revenue),payrollComplete:r.payroll_complete})),archives:(a.data??[]).map(r=>({...r.detail,id:r.id}) as ArchiveRecord),ledger:(l.data??[]).map(r=>({...r,amount:Number(r.amount)}) as LedgerEntry)};
+  return {profiles:(p.data??[]).map(r=>r.profile as Profile),payroll:(g.data??[]).map(r=>({...r.detail,id:r.id}) as PayrollRecord),months:(m.data??[]).map(r=>({month:r.period,revenue:r.revenue===null?null:Number(r.revenue),payrollComplete:r.payroll_complete,laundryKg:r.laundry_kg==null?null:Number(r.laundry_kg),annualRent:r.annual_rent==null?null:Number(r.annual_rent),productionLaborPct:r.production_labor_pct==null?null:Number(r.production_labor_pct),productionUtilityPct:r.production_utility_pct==null?null:Number(r.production_utility_pct)})),archives:(a.data??[]).map(r=>({...r.detail,id:r.id}) as ArchiveRecord),ledger:(l.data??[]).map(r=>({...r,amount:Number(r.amount)}) as LedgerEntry)};
 }
 // Reports fetch the selected date range directly, independently of the dashboard's today's ledger.
 export async function listExpenseReport(c:Connection,outletIds:string[],start:string,end:string):Promise<ReportRow[]>{
@@ -83,6 +83,14 @@ export async function listExpenseReport(c:Connection,outletIds:string[],start:st
  return readAllReportPages<ReportRow>(async(offset,limit)=>{
   const r=await db.from('jw2_ledger').select('id,client_id,business_date,kind,category,amount,method,note,outlet_id',{count:'exact'}).eq('owner_id',owner).eq('kind','expense').in('outlet_id',outletIds).gte('business_date',start).lt('business_date',end).order('business_date',{ascending:false}).order('id',{ascending:false}).range(offset,offset+limit-1);
   fail(r.error);return {rows:(r.data??[]).map(row=>({...row,amount:Number(row.amount)}) as ReportRow),count:r.count};
+ });
+}
+export async function listMonthlyLedger(c:Connection,outletId:string,start:string,end:string):Promise<LedgerEntry[]>{
+ if(!outletId)return [];
+ const {db,owner}=await auth(c);
+ return readAllReportPages<LedgerEntry>(async(offset,limit)=>{
+  const r=await db.from('jw2_ledger').select('id,client_id,business_date,kind,category,amount,method,note',{count:'exact'}).eq('owner_id',owner).eq('outlet_id',outletId).gte('business_date',start).lt('business_date',end).order('business_date',{ascending:false}).order('id',{ascending:false}).range(offset,offset+limit-1);
+  fail(r.error);return {rows:(r.data??[]).map(row=>({...row,amount:Number(row.amount)}) as LedgerEntry),count:r.count};
  });
 }
 export async function saveLedger(c:Connection,outlet:string,draft:LedgerDraft):Promise<LedgerEntry>{

@@ -63,3 +63,12 @@ test('multiple, unknown or negated outlets cannot save',()=>{
 test('single outlet still requires an explicit answer',()=>{
  const a=applyExpense(startExpense(today),'beli detergent 50.000 tunai',today,'Pulomas');assert.equal(nextQuestion(a),'outlet');assert.equal(a.outlet,undefined);
 });
+
+test('specific utility and rent saving categories',()=>{
+ for(const [utterance,category] of [
+  ['bayar listrik 100.000 tunai','Listrik'],
+  ['bayar air PAM 100.000 tunai','Air PAM'],
+  ['bayar wifi 100.000 tunai','WiFi'],
+  ['saving untuk sewa ruko 100.000 tunai','Tabungan sewa ruko']
+ ]) assert.equal(say(utterance).category,category);
+});

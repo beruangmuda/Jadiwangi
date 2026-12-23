@@ -1,5 +1,5 @@
 import type { LedgerDraft, Outlet } from './finance';
-export type ExpenseCategory='Bahan laundry'|'Listrik & air'|'Operasional'|'Petty cash'|'Transportasi'|'Lainnya';
+export type ExpenseCategory='Bahan laundry'|'Listrik & air'|'Air PAM'|'Listrik'|'WiFi'|'Sewa ruko'|'Tabungan sewa ruko'|'Pembayaran gaji/kasbon'|'Operasional'|'Petty cash'|'Transportasi'|'Lainnya';
 export type PaymentMethod=LedgerDraft['method'];
 export type ExpenseState={amount?:number;category?:ExpenseCategory;description?:string;method?:PaymentMethod;date:string;outlet?:Outlet;issue?:string;cancelled?:boolean;blockedOutlet?:string;unpaid?:boolean};
 export type Question='amount'|'description'|'category'|'method'|'date'|'outlet'|'unpaid'|'complete'|'cancelled';
@@ -40,7 +40,13 @@ function amounts(text:string,expected:Question):{values:number[];spans:string[];
 function category(t:string):ExpenseCategory|undefined{
  if(/\b(petty[ -]?cash|kas kecil)\b/i.test(t))return 'Petty cash';
  if(/\b(bahan laundry|deterjen|detergen|detergent|sabun|pewangi|pelicin|softener|parfum|plastik|chemical|pemutih)\b/i.test(t))return 'Bahan laundry';
- if(/\b(listrik|pln|pdam|token listrik|tagihan air|air galon|listrik\s*(?:dan|&)\s*air)\b/i.test(t))return 'Listrik & air';
+ if(/\b(tabungan|saving|cadangan|alokasi)\b.*\b(sewa|ruko)\b|\b(sewa|ruko)\b.*\b(tabungan|saving|cadangan|alokasi)\b/i.test(t))return 'Tabungan sewa ruko';
+ if(/\b(sewa ruko|sewa toko|sewa tempat)\b/i.test(t))return 'Sewa ruko';
+ if(/\b(wifi|wi-fi|internet)\b/i.test(t))return 'WiFi';
+ if(/\b(gaji|kasbon|upah pegawai)\b/i.test(t))return 'Pembayaran gaji/kasbon';
+ const electricity=/\b(listrik|pln|token listrik)\b/i.test(t),water=/\b(pam|pdam|tagihan air|air pam)\b/i.test(t);
+ if(electricity&&(water||/\b(listrik\s*(?:dan|&)\s*air)\b/i.test(t)))return 'Listrik & air';
+ if(electricity)return 'Listrik';if(water)return 'Air PAM';
  if(/\b(transportasi|bensin|bbm|ongkir|parkir|tol|gojek|grab|ojek|solar)\b/i.test(t))return 'Transportasi';
  if(/\b(operasional|sewa|servis|service|perbaikan|gaji|upah|alat|peralatan|makan|kasbon|internet|wifi|pulsa|galon|sampah|kebersihan|bersih-bersih|cleaning)\b/i.test(t))return 'Operasional';
  if(/\b(lainnya|lain lain|lain-lain)\b/i.test(t))return 'Lainnya';
@@ -75,7 +81,7 @@ export function questionText(s:ExpenseState,activeOutlet:string,outlets:Outlet[]
  case 'date':return 'Tanggal pengeluaran belum jelas. Sebutkan tanggal lengkap, misalnya 23-12-2026, hari ini, atau kemarin.';
  case 'amount':return s.issue==='ambiguousAmount'?'Ada beberapa nominal atau harga satuan. Berapa total yang benar-benar dibayar?':'Berapa total pengeluarannya? Contoh empat puluh lima ribu rupiah.';
  case 'description':return 'Pengeluaran itu untuk apa? Sebutkan barang atau keperluannya.';
- case 'category':return 'Masuk kategori apa: bahan laundry, listrik dan air, operasional, petty cash, transportasi, atau lainnya?';
+ case 'category':return 'Masuk kategori apa: bahan laundry, listrik, air PAM, WiFi, sewa ruko, tabungan sewa, petty cash, operasional, transportasi, atau lainnya?';
  case 'method':return s.issue==='ambiguousMethod'?'Aku mendengar beberapa metode pembayaran. Pilih satu metode yang digunakan.':'Pembayarannya menggunakan tunai, QRIS, transfer, atau metode lainnya?';
  case 'complete':return 'Semua informasi sudah lengkap.';
  }

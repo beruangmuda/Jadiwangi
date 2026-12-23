@@ -1,4 +1,5 @@
 import type { Profile } from './profiles';
+import type { MonthlySettings } from './businessReport';
 import type { LedgerEntry } from './finance';
 import { calculatePayroll, type PayrollInput, type PayrollRates } from './payroll';
 import type { PayrollEntry } from './PayrollScreen';
@@ -21,7 +22,7 @@ export type PayrollRecord = {
   rates?: PayrollRates;
 };
 
-export type MonthRecord = { month: string; revenue: number | null; payrollComplete: boolean };
+export type MonthRecord = { month: string; revenue: number | null; payrollComplete: boolean } & MonthlySettings;
 export type ArchiveRecord = { id: string; month: string; employee: string; position: string; gross: number; net: number; source: string };
 export type Book = { profiles?: Profile[]; payroll: PayrollRecord[]; months: MonthRecord[]; archives: ArchiveRecord[]; ledger?: LedgerEntry[] };
 
@@ -55,10 +56,10 @@ export function toPayrollRecord(entry: PayrollEntry): Omit<PayrollRecord, 'id'> 
 export function summarizeYear(book: Book, year: number, employee = ''): MonthlyReport[] {
   const employeeKey = (record: { month: string; employee: string }) =>
     record.month + ':' + record.employee.trim().toLowerCase().replace(/\s+/g, ' ');
-  const records = new Map(book.archives.map((row) => [employeeKey(row), row]));
+  const records = new Map(book.archives.map((row) => [employeeKey(row), { ...row, payrollCost: row.gross }]));
   for (const row of book.payroll) {
     const gross = grossPay(row);
-    records.set(employeeKey(row), { ...row, gross, net: gross - row.cashAdvance - (row.lateDeduction ?? 0), source: '' });
+    records.set(employeeKey(row), { ...row, gross, net: gross - row.cashAdvance - (row.lateDeduction ?? 0), payrollCost: gross - (row.lateDeduction ?? 0), source: '' });
   }
   return Array.from({ length: 12 }, (_, index) => {
     const month = year + '-' + String(index + 1).padStart(2, '0');
@@ -71,6 +72,7 @@ export function summarizeYear(book: Book, year: number, employee = ''): MonthlyR
       employeeNet: individual.length ? individual.reduce((amount, row) => amount + row.net, 0) : null,
       payrollGross: rows.length || payrollComplete ? rows.reduce((amount, row) => amount + row.gross, 0) : null,
       payrollNet: rows.length || payrollComplete ? rows.reduce((amount, row) => amount + row.net, 0) : null,
+      payrollCost: rows.length || payrollComplete ? rows.reduce((amount, row) => amount + row.payrollCost, 0) : null,
       revenue: detail?.revenue ?? null,
       payrollComplete,
     };

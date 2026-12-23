@@ -73,3 +73,10 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 - Slip yang sudah disimpan dimuat kembali berdasarkan pegawai/outlet/periode, termasuk tarif saat slip dibuat. Tidak ada migration database karena data gaji disimpan dalam JSONB dengan akses Owner yang sama.
 - Login sukses langsung ke Beranda, termasuk jika belum ada outlet (tombol pengaturan outlet tersedia). Edit profil pegawai dari Setelan; nama identitas slip tetap dilindungi, jabatan/komponen/tarif dapat diperbarui.
 - Web App: jalankan export web lalu `node scripts/prepare-web.cjs` untuk ikon dan metadata Home Screen iPhone.
+
+## 1.4.7 — Ringkasan usaha, estimasi COGS, dan tren gaji
+- Laporan Gaji & omzet membaca seluruh transaksi untuk bulan/outlet yang dipilih, dengan pagination dan count yang divalidasi. Omzet manual mengesampingkan total pemasukan tercatat sehingga tidak dihitung dua kali. Biaya gaji = gaji kotor dikurangi potongan keterlambatan; kasbon pembayaran di muka, gaji bersih tetap ditampilkan terpisah. Pengeluaran terkait gaji/kasbon dipisahkan untuk menghindari penghitungan ganda dengan slip.
+- Kategori baru: air PAM, listrik, WiFi, sewa, tabungan sewa, pembayaran gaji/kasbon. Kategori lama tetap kompatibel; tagihan utilitas yang tidak dapat dipisahkan tampil gabungan. Setiap biaya ditampilkan sebagai nominal dan persentase omzet.
+- Input volume cucian aktual, sewa tahunan, porsi gaji serta utilitas produksi per outlet/per bulan. Cadangan sewa = terbesar dari target sewa tahunan/12 atau tabungan tercatat, terpisah dari biaya operasional. Estimasi COGS = pembelian bahan + biaya gaji produksi + utilitas produksi; per kg jika volume aktual tersedia, belum termasuk rekonsiliasi persediaan/depresiasi.
+- Dropdown pegawai dan tren per bulan, nominal/persentase perubahan dibanding bulan sebelumnya; data yang belum tersedia tidak dianggap nol.
+- Migration monthly_business_reporting menambah empat kolom nullable pada jw2_months, tanpa mengubah data existing, akun atau RLS.

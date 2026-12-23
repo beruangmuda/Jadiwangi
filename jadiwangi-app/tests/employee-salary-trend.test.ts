@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {employeeSalaryTrend,employeeTrendOptions} from '../src/employeeSalaryTrend.ts';
+import type {Book,PayrollRecord} from '../src/data';
+const payroll=(month:string,employee:string,baseSalary:number,lateDeduction=0):PayrollRecord=>({month,employee,id:month+'-'+employee,position:'Produksi',baseSalary,allowance:100,meal:100,ironing:100,washing:100,delivery:100,cashAdvance:500,lateDeduction});
+const book:Book={payroll:[payroll('2025-12','  Aji  Pratama ',1000),payroll('2026-01','aji pratama',1200,100),payroll('2026-03','Aji Pratama',800),payroll('2026-04','Aji Pratama',0),payroll('2026-05','Aji Pratama',500),payroll('2026-06','Aji Pratama',-100)],archives:[{id:'archive',month:'2026-01',employee:'AJI PRATAMA',position:'Produksi',gross:5000,net:5000,source:'archive'},{id:'archive-b',month:'2026-02',employee:'Budi',position:'Kasir',gross:500,net:450,source:'archive'}],months:[]};
+test('monthly salary uses net after deductions, normalized identity, current slip over archive, and prior-year December',()=>{
+ const rows=employeeSalaryTrend(book,2026,'AJI PRATAMA');
+ assert.equal(rows.length,12);assert.deepEqual(rows[0],{month:'2026-01',net:1100,change:100,percent:10});
+ assert.deepEqual(rows[1],{month:'2026-02',net:null,change:null,percent:null});
+ assert.deepEqual(rows[2],{month:'2026-03',net:800,change:null,percent:null});
+});
+test('zero, negative and missing data remain distinct and zero baseline has no percentage',()=>{
+ const rows=employeeSalaryTrend(book,2026,'aji pratama');
+ assert.deepEqual(rows[3],{month:'2026-04',net:0,change:-800,percent:-100});
+ assert.deepEqual(rows[4],{month:'2026-05',net:500,change:500,percent:null});
+ assert.deepEqual(rows[5],{month:'2026-06',net:-100,change:-600,percent:-120});
+ assert.equal(rows[6].change,null);
+});
+test('archived-only employees are selectable, names deduplicated, no false zero months',()=>{
+ assert.deepEqual(employeeTrendOptions(book).map(o=>o.value),['aji pratama','budi']);
+ assert.equal(employeeSalaryTrend(book,2026,'budi')[1].net,450);
+ assert.ok(employeeSalaryTrend(book,2026,'someone else').every(row=>row.net===null));
+});
