@@ -126,3 +126,8 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 ## 1.5.6 — Navigasi laporan lebih jelas
 - Di atas filter outlet, dua kartu besar Pengeluaran dan Gaji & Omzet dengan ikon, deskripsi, dan indikator aktif pink. Klik untuk berganti laporan.
 - Grafik total gaji bersih memakai palet pink, dengan batang terpilih lebih terang. Rincian per pegawai tetap sama.
+
+## 1.5.7 — Interaksi laporan tanpa loncat halaman
+- Pemilihan bulan/semester pada grafik Gaji & Omzet berdiri sendiri; tidak mengubah Ringkasan Bulanan, tidak memuat ulang transaksi atau menggeser posisi scroll. Nominal bulan dipilih tersedia pada kotak rincian grafik.
+- Grafik total gaji menjaga tinggi panel rincian ketika memilih bulan dengan lebih sedikit pegawai atau tanpa data.
+- Refresh periode yang sama mempertahankan hasil sebelumnya sampai hasil baru selesai; pemuatan bulan berbeda tidak menampilkan data periode lama. Dropdown web tidak menarik scroll melalui fokus. Pergantian menu utama/laporan secara sengaja kembali ke atas.

@@ -1,5 +1,5 @@
 import React,{useEffect,useRef} from 'react';
-import {Pressable,StyleSheet,Text,View} from 'react-native';
+import {Platform,Pressable,StyleSheet,Text,View} from 'react-native';
 import {payrollColors as c} from './PayrollScreen';
 
 export type DropdownOption<T extends string>={value:T;label:string};
@@ -26,8 +26,8 @@ export function FilterDropdown<T extends string>({label,value,options,expanded,o
   if(unavailable)return;
   onExpandedChange(false);
   if(option!==value)onChange(option);
-  // Restore keyboard/screen reader position on platforms supporting focus.
-  trigger.current?.focus?.();
+  // Browser focus must not scroll the surrounding report when the menu collapses.
+  if(Platform.OS==='web')(trigger.current as unknown as {focus?:(options:{preventScroll:boolean})=>void}|null)?.focus?.({preventScroll:true});
  }
  return <View style={s.wrap}>
   <Pressable ref={trigger} accessibilityRole="button" accessibilityLabel={label} accessibilityValue={{text:current?.label??placeholder}} accessibilityState={{expanded:open,disabled:unavailable}} disabled={unavailable} onPress={()=>onExpandedChange(!open)} style={[s.trigger,open&&s.open,unavailable&&s.disabled]}>

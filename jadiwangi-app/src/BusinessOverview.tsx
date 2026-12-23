@@ -21,15 +21,18 @@ export function BusinessOverview({initialDetails=false,row,book,outletId,demo,re
  const earlier=book.months.filter(m=>m.month<row.month).sort((a,b)=>b.month.localeCompare(a.month));
  const annualRent=existing?.annualRent??earlier.find(m=>m.annualRent!=null)?.annualRent??null;
  const settings:MonthlySettings={annualRent};
- const [data,setData]=useState<LedgerEntry[]|null>(demo?(book.ledger??[]):null),[error,setError]=useState(''),[retry,setRetry]=useState(0);
+ const scope=(outletId??'')+'|'+row.month;
+ const [result,setResult]=useState<{scope:string;rows:LedgerEntry[]}|null>(null),[failure,setFailure]=useState<{scope:string;message:string}|null>(null),[retry,setRetry]=useState(0),[loading,setLoading]=useState(false),[contentHeight,setContentHeight]=useState(0);
+ const data=demo?(book.ledger??[]):result?.scope===scope?result.rows:null;const error=failure?.scope===scope?failure.message:'';
  const [editing,setEditing]=useState(false),[saving,setSaving]=useState(false),[message,setMessage]=useState('');
  const [form,setForm]=useState({revenue:'',rent:'',complete:false});
  const [showMaterials,setShowMaterials]=useState(false);
  const [showCogsDetails,setShowCogsDetails]=useState(initialDetails);
- useEffect(()=>{let active=true;setError('');setEditing(false);
- if(demo){setData(book.ledger??[]);return;}
- setData(null);if(!load||!outletId)return;
- load(outletId,row.month+'-01',moveMonth(row.month,1)+'-01').then(v=>{if(active)setData(v)}).catch(e=>{if(active)setError(e instanceof Error?e.message:'Laporan gagal dimuat.');});
+ useEffect(()=>{setEditing(false);setShowMaterials(false);},[scope]);
+ useEffect(()=>{let active=true;
+ if(demo||!load||!outletId)return;
+ setFailure(null);setLoading(true);
+ load(outletId,row.month+'-01',moveMonth(row.month,1)+'-01').then(v=>{if(active)setResult({scope,rows:v})}).catch(e=>{if(active)setFailure({scope,message:e instanceof Error?e.message:'Laporan gagal dimuat.'})}).finally(()=>{if(active)setLoading(false)});
  return()=>{active=false};
  },[demo,outletId,row.month,load,refreshKey,retry,book.ledger]);
  function edit(){setForm({revenue:val(row.revenue),rent:val(settings.annualRent),complete:row.payrollComplete});setMessage('');setEditing(true);}
@@ -42,15 +45,16 @@ export function BusinessOverview({initialDetails=false,row,book,outletId,demo,re
  try{await save({month:row.month,revenue,payrollComplete:form.complete,annualRent:rent});setEditing(false);}catch(e){setMessage(e instanceof Error?e.message:'Data belum tersimpan.');}finally{setSaving(false);}
  }
  if(!outletId)return <Text style={s.muted}>Pilih atau buat outlet terlebih dahulu.</Text>;
- if(error)return <View style={s.box}><Text style={{color:c.danger}}>{error}</Text><Pressable accessibilityRole="button" onPress={()=>setRetry(x=>x+1)} style={s.btn}><Text style={s.btnText}>Muat ulang</Text></Pressable></View>;
- if(!data)return <View style={s.box}><ActivityIndicator color={c.accent}/><Text style={s.muted}>Memuat semua transaksi bulan ini…</Text></View>;
+ if(error&&!data)return <View style={[s.box,{minHeight:contentHeight||100}]}><Text style={{color:c.danger}}>{error}</Text><Pressable accessibilityRole="button" onPress={()=>setRetry(x=>x+1)} style={s.btn}><Text style={s.btnText}>Muat ulang</Text></Pressable></View>;
+ if(!data)return <View style={[s.box,{minHeight:contentHeight||100}]}><ActivityIndicator color={c.accent}/><Text style={s.muted}>Memuat semua transaksi bulan ini…</Text></View>;
  const volume=volumeFromPayroll(book,row.month,parsePayrollNumber);
  const fmtKg=(v:number|null,unit="kg")=>v===null?"Belum ada data":new Intl.NumberFormat("id-ID",{maximumFractionDigits:2}).format(v)+" "+unit;
  const detergent=monthlyDetergentSummary(data,row.month);
  const equivalent=volume.selectedKg===null||volume.washingPieces===null?null:volume.selectedKg+volume.washingPieces;
  const report=calcBusinessReport({month:row.month,rows:data,revenue:row.revenue,payrollNet:row.payrollNet,payrollComplete:row.payrollComplete,settings,laundryVolumeKg:volume.missing===0&&row.payrollComplete?equivalent:null});
- return <View style={s.wrap}>
- <View style={s.hero}><Text style={s.muted}>Sisa setelah gaji bersih & pengeluaran</Text><Text accessibilityLiveRegion="polite" style={[s.heroValue,{color:report.operating===null?c.muted:report.operating>=0?c.positive:c.danger}]}>{amount(report.operating)}</Text><Text style={s.muted}>{report.operating===null?'Lengkapi omzet dan slip gaji.':row.payrollComplete?'Berdasarkan biaya tercatat, sebelum cadangan dan pajak.':'Sementara · data gaji belum ditandai lengkap.'}</Text></View>
+ return <View style={s.wrap} onLayout={event=>{const height=Math.ceil(event.nativeEvent.layout.height);if(height!==contentHeight)setContentHeight(height);}}>
+ <View style={s.hero}><Text style={s.muted}>Sisa setelah gaji bersih & pengeluaran</Text><Text accessibilityLiveRegion="polite" style={[s.heroValue,{color:report.operating===null?c.muted:report.operating>=0?c.positive:c.danger}]}>{amount(report.operating)}</Text><Text style={s.muted}>{report.operating===null?'Lengkapi omzet dan slip gaji.':loading?'Memperbarui data bulan ini…':error?'Data terakhir ditampilkan; gagal memperbarui.':row.payrollComplete?'Berdasarkan biaya tercatat, sebelum cadangan dan pajak.':'Sementara · data gaji belum ditandai lengkap.'}</Text></View>
+ {!!error&&<Pressable accessibilityRole="button" onPress={()=>setRetry(x=>x+1)} style={s.btn}><Text style={s.btnText}>Muat ulang transaksi</Text></Pressable>}
  <Row label="Omzet" value={report.turnover}/><Text style={s.muted}>{report.incomeSource==='manual'?'Omzet manual dipakai; pemasukan transaksi tidak ditambahkan lagi.':report.incomeSource==='ledger'?'Total pemasukan yang tercatat bulan ini.':'Masukkan omzet atau catat pemasukan.'}</Text>
  <Row label="Total gaji bersih pegawai" value={report.payrollNet} pct={report.pct(report.payrollNet)}/>
  <Row label="Omzet setelah gaji bersih" value={report.afterPayroll} strong/>

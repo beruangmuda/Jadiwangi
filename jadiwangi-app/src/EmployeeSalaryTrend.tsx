@@ -21,6 +21,7 @@ function axisLabel(n:number){
 export function EmployeeSalaryTrend({book,year}:{book:Book;year:number}){
  const [point,setPoint]=useState<{year:number;index:number}|null>(null);
  const [showRows,setShowRows]=useState(false);
+ const [detailHeight,setDetailHeight]=useState(0);
  const rows=totalSalaryTrend(book,year);
  const recorded=rows.filter(row=>row.net!==null);
  const total=recorded.reduce((sum,row)=>sum+(row.net??0),0);
@@ -45,7 +46,7 @@ export function EmployeeSalaryTrend({book,year}:{book:Book;year:number}){
        <View pointerEvents="none" style={[StyleSheet.absoluteFill,{height:chartHeight}]}>{geometry.ticks.map(t=><View key={t.value} style={[s.grid,{top:Math.min(chartHeight-1,t.y)}]}/>)}<View style={[s.baseline,{top:Math.min(chartHeight-1,geometry.zero)}]}/></View>
        <View style={s.columns}>{rows.map((row,i)=>{
         const bar=geometry.bars[i],selectedBar=i===active;
-        return <Pressable key={row.month} accessibilityRole="button" accessibilityState={{selected:selectedBar}} accessibilityLabel={months[i]+' '+(row.net===null?'belum ada data':rp(row.net)+', '+changeLabel(row.change,row.percent))} onPress={()=>selectPoint(i)} style={s.column}>
+        return <Pressable key={row.month} accessibilityRole="button" accessibilityState={{selected:selectedBar}} aria-selected={selectedBar} accessibilityLabel={months[i]+' '+(row.net===null?'belum ada data':rp(row.net)+', '+changeLabel(row.change,row.percent))} onPress={()=>selectPoint(i)} style={s.column}>
          <View style={[s.lane,selectedBar&&s.selectedLane]}>{bar&&<View style={[s.chartBar,{top:bar.top,height:bar.height,backgroundColor:selectedBar?'#FFA9D2':'#C76095'},selectedBar&&s.selectedBar]}/>}</View>
          <Text numberOfLines={1} style={[s.monthLabel,selectedBar&&s.selectedLabel]}>{shortMonths[i]}</Text>
         </Pressable>;
@@ -54,7 +55,7 @@ export function EmployeeSalaryTrend({book,year}:{book:Book;year:number}){
      </View>
      <Text style={s.muted}>Ketuk batang untuk rincian tiap pegawai. Bulan kosong = belum ada data.</Text>
     </View>
-    {chosen&&<View style={s.latest}>
+    {chosen&&<View style={[s.latest,{minHeight:detailHeight}]} onLayout={e=>{const h=Math.ceil(e.nativeEvent.layout.height);setDetailHeight(old=>h>old? h:old);}}>
      <View style={s.detailHeader}>
       <Pressable accessibilityRole="button" accessibilityLabel="Bulan tren sebelumnya" disabled={active===0} onPress={()=>selectPoint(active-1)} style={[s.arrow,active===0&&s.disabled]}><Text style={s.arrowText}>‹</Text></Pressable>
       <View style={{flex:1,gap:4}}><Text style={s.muted}>{months[active]} {year}</Text><Text accessibilityLiveRegion="polite" style={s.big}>{chosen.net===null?'Belum ada data':rp(chosen.net)}</Text></View>

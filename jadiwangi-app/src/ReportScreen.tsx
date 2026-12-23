@@ -169,7 +169,12 @@ function MonthlyComparison({ row }: { row: MonthlyReport }) {
   );
 }
 
-function Trend({ months, selected, onSelect, editing }: { months: readonly MonthlyReport[]; selected: number; onSelect: (index: number) => void; editing: boolean }) {
+function Trend({ months, initialIndex }: { months: readonly MonthlyReport[]; initialIndex: number }) {
+  // Chart selection is deliberately independent from the monthly report above it.
+  const [point,setPoint]=useState<number|null>(null);
+  const selected=point??initialIndex;
+  const onSelect=(index:number)=>setPoint(index);
+  const current=months[selected];
   const compact = useWindowDimensions().width < 600;
   const start = compact && selected >= 6 ? 6 : 0;
   const visible = compact ? months.slice(start, start + 6) : months;
@@ -180,7 +185,7 @@ function Trend({ months, selected, onSelect, editing }: { months: readonly Month
   return (
     <Card title="Tren Januari–Desember">
       {compact && <View style={styles.halves}>{['Jan–Jun', 'Jul–Des'].map((label, half) => (
-        <Pressable key={label} accessibilityRole="button" accessibilityState={{selected: start === half * 6, disabled: editing}} disabled={editing}
+        <Pressable key={label} accessibilityRole="button" accessibilityState={{selected: start === half * 6}} aria-selected={start===half*6}
           onPress={() => onSelect(half * 6 + selected % 6)} style={[styles.half, start === half * 6 && styles.activeHalf]}>
           <Text style={styles.secondaryText}>{label}</Text>
         </Pressable>
@@ -205,8 +210,8 @@ function Trend({ months, selected, onSelect, editing }: { months: readonly Month
       >
         <View style={[styles.baseline, { top: Math.min(baseline, chartHeight - 1) }]} />
         {visible.map((row, index) => (
-          <Pressable key={row.month} accessibilityRole="button" disabled={editing}
-            accessibilityState={{ selected: selected === start + index, disabled: editing }}
+          <Pressable key={row.month} accessibilityRole="button"
+            accessibilityState={{ selected: selected === start + index }} aria-selected={selected===start+index}
             accessibilityLabel={formatPayrollMonth(row.month) + '. ' + series.map(({key,label}) => label + ' ' + (row[key] === null ? 'belum ada data' : formatPayrollRupiah(row[key]))).join(', ')}
             onPress={() => onSelect(start + index)} style={styles.trendMonth}>
             <View style={styles.monthBars}>
@@ -227,6 +232,10 @@ function Trend({ months, selected, onSelect, editing }: { months: readonly Month
             <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.monthLabel, compact && {fontSize:13}, selected === start + index && {color:colors.accent,fontWeight:"bold"}]}>{abbreviations[start + index]}</Text>
           </Pressable>
         ))}
+      </View>
+      <View style={styles.trendDetail} accessibilityLiveRegion="polite">
+        <Text style={styles.monthTitle}>Grafik · {formatPayrollMonth(current.month)}</Text>
+        {series.map(({key,label,color})=><View key={key} style={styles.trendDetailRow}><View style={[styles.legendDot,{backgroundColor:color}]}/><Text style={[styles.caption,{flex:1}]}>{label}</Text><Text style={styles.amount}>{current[key]===null?'—':formatPayrollRupiah(current[key]!)}</Text></View>)}
       </View>
       {hasMissing && (
         <Text style={styles.caption}>
@@ -377,7 +386,7 @@ export function ReportScreen({ year, months, onYearChange, onSaveMonth, embedded
             ))}
           </Card>
           </View>
-          <View style={desktop && {flex:1.25,minWidth:0}}><Trend months={rows} selected={selected} onSelect={selectMonth} editing={editing} /></View>
+          <View style={desktop && {flex:1.25,minWidth:0}}><Trend key={year} months={rows} initialIndex={selected} /></View>
           </View>
           <AnnualTotals months={rows} />
           {extraTrend}
@@ -425,6 +434,7 @@ const styles = StyleSheet.create({
   halves: {flexDirection:'row', gap:8},
   half: {flex:1, alignItems:'center', justifyContent:'center', minHeight:48, borderWidth:1, borderColor:colors.border, borderRadius:12},
   activeHalf: {backgroundColor:'#21364D', borderColor:colors.accent},
+  trendDetail:{padding:10,gap:6,borderWidth:1,borderColor:colors.border,borderRadius:12,backgroundColor:colors.input,minHeight:105},trendDetailRow:{flexDirection:"row",alignItems:"center",gap:6},
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 9 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   legendDot: { width: 8, height: 8, borderRadius: 4 },
