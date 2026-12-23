@@ -8,7 +8,7 @@ import {applyExpense,startExpense,nextQuestion,questionText,toExpenseDraft,type 
 import {formatPayrollRupiah as rp,payrollColors as c} from './PayrollScreen';
 type Message={from:'assistant'|'user';text:string};
 type Props={outletName:string;outlets:Outlet[];demo:boolean;disabled:boolean;onSave:(d:LedgerDraft,outletId:string)=>Promise<void>;onTranscribe?:(audio:ArrayBuffer,mime:string)=>Promise<string>;onClose:()=>void;onBusy?:(value:boolean)=>void};
-const seed='Sebutkan pengeluaranmu, misalnya: beli 2 jerigen deterjen 45 ribu untuk Pulomas.';
+const seed='Sebutkan pengeluaranmu.';
 function Btn({label,action,primary=false,disabled=false}:{label:string;action:()=>void;primary?:boolean;disabled?:boolean}){
 return <Pressable accessibilityRole="button" disabled={disabled} onPress={action} style={[s.button,primary&&s.primary,disabled&&{opacity:.45}]}><Text style={[s.action,primary&&{color:'#171026'}]}>{label}</Text></Pressable>;
 }
@@ -60,15 +60,15 @@ export function VoiceExpense({outletName,outlets,demo,disabled,onSave,onTranscri
  useEffect(()=>{alive.current=true;const sub=AppState.addEventListener('change',st=>{if(st!=='active'&&recordingRef.current){if(timer.current)clearTimeout(timer.current);void discardAudio();}});return()=>{alive.current=false;sub.remove();if(timer.current)clearTimeout(timer.current);void discardAudio();void Speech.stop();onBusy?.(false);};},[]);
  const cancelled=nextQuestion(draft)==='cancelled',done=saved||cancelled,available=!done&&!pendingSave&&!working&&!recording&&!disabled;
  return <View style={s.wrap}>
- <View style={s.top}><View style={{flex:1}}><Text accessibilityRole="header" style={s.title}>Catat dengan suara</Text><Text style={s.muted}>{demo?'DEMO · data contoh, tidak tersimpan permanen':'Outlet wajib dipilih · tanggal transaksi sesuai ucapan, default hari ini'}</Text></View><Btn label="Tutup" disabled={working||recording||pendingSave} action={onClose}/></View>
- <View style={s.top}><Text style={s.muted}>{speech?'Umpan balik suara aktif':'Umpan balik suara mati'}</Text><Btn label={speech?'Matikan suara':'Aktifkan suara'} action={()=>{setSpeech(!speech);void Speech.stop();}}/></View>
+ <View style={s.top}><View style={{flex:1}}><Text accessibilityRole="header" style={s.title}>Catat dengan suara</Text></View><Btn label="Tutup" disabled={working||recording||pendingSave} action={onClose}/></View>
+ <Btn label={speech?'Matikan suara':'Aktifkan suara'} action={()=>{setSpeech(!speech);void Speech.stop();}}/>
  {messages.map((item,i)=><View key={i} style={[s.bubble,item.from==='user'?s.user:s.assistant]}><Text style={s.who}>{item.from==='user'?'Kamu':'Jadiwangi'}</Text><Text selectable style={s.message}>{item.text}</Text></View>)}
- <View style={s.summary}><Text style={s.summaryLabel}>Informasi transaksi</Text><Text style={s.message}>Outlet: {draft.outlet?.name??'Belum disebutkan'}</Text><Text style={s.message}>Nominal: {draft.amount?rp(draft.amount):'Belum disebutkan'}</Text><Text style={s.muted}>Kategori: {draft.category??'—'}</Text>{draft.jerrycans!==undefined&&<Text style={s.muted}>Jerigen detergen: {draft.jerrycans??'belum diketahui'}</Text>}<Text style={s.muted}>Keperluan: {draft.description??'—'} · Tanggal: {draft.date}</Text></View>
+ {!done&&(draft.amount||draft.category||draft.outlet)&&<View style={s.summary}><Text style={s.message}>{[draft.amount?rp(draft.amount):null,draft.category,draft.outlet?.name].filter(Boolean).join(' · ')}</Text></View>}
  {!done&&!pendingSave&&<>
- {onTranscribe?<><Text style={s.muted}>Saat berhenti merekam, audio dikirim ke layanan transkripsi OpenAI melalui Supabase. Tidak disimpan sebagai rekaman di database. Maksimal 30 detik.</Text><Btn primary label={recording?'■ Selesai bicara':'🎙 Mulai bicara'} disabled={working||disabled} action={()=>void(recording?stopRecording():startRecording())}/></>:<Text style={s.muted}>Gunakan mikrofon pada keyboard HP untuk mendikte, lalu tekan Kirim. Mikrofon dalam aplikasi tersedia setelah layanan transkripsi dikonfigurasi.</Text>}
+ {onTranscribe?<><Text style={s.muted}>Rekaman maks. 30 detik dikirim ke OpenAI untuk transkripsi; audio tidak disimpan di database.</Text><Btn primary label={recording?'■ Selesai bicara':'🎙 Mulai bicara'} disabled={working||disabled} action={()=>void(recording?stopRecording():startRecording())}/></>:null}
  {nextQuestion(draft)==='outlet'&&<View style={s.actions}>{outlets.map(o=><Btn key={o.id} label={o.name} disabled={!available} action={()=>void submit(o.name)}/>)}</View>}
- <TextInput accessibilityLabel="Ucapan atau jawaban" value={text} onChangeText={setText} placeholder="Katakan atau ketik jawabanmu…" placeholderTextColor={c.muted} style={s.input} editable={available} onSubmitEditing={()=>void submit(text)} returnKeyType="send" maxLength={500}/>
- <View style={s.actions}><Btn primary label="Kirim ucapan" disabled={!available||!text.trim()} action={()=>void submit(text)}/>{demo&&messages.length===1&&<Btn label="Coba contoh" disabled={!available} action={()=>void submit('Beli deterjen 45 ribu')}/>}</View></>}
+ <TextInput accessibilityLabel="Ucapan atau jawaban" value={text} onChangeText={setText} placeholder="Dikte lewat keyboard atau ketik…" placeholderTextColor={c.muted} style={s.input} editable={available} onSubmitEditing={()=>void submit(text)} returnKeyType="send" maxLength={500}/>
+ <View style={s.actions}><Btn primary label="Kirim" disabled={!available||!text.trim()} action={()=>void submit(text)}/>{demo&&messages.length===1&&<Btn label="Coba contoh" disabled={!available} action={()=>void submit('Beli deterjen 45 ribu')}/>}</View></>}
  {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}
  {pendingSave&&<><Text style={s.muted}>Jangan masukkan transaksi baru sebelum status penyimpanan jelas.</Text><Btn primary label="Coba simpan transaksi yang sama" disabled={working} action={()=>void retry()}/></>}
  {working&&<Text accessibilityLiveRegion="polite" style={s.muted}>Memproses…</Text>}

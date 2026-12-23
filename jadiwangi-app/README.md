@@ -135,3 +135,7 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 ## 1.5.8 — Pengeluaran lebih ringkas
 - Laporan Pengeluaran mengikuti outlet aktif Beranda; tidak ada filter outlet atau metode. Semua transaksi lama tetap dihitung pada outlet terpilih. Pilihan periode 4 tombol satu baris.
 - Pengeluaran baru manual dan suara tidak meminta metode pembayaran; disimpan sebagai jenis netral 'other'. Metode transaksi pemasukan tetap tersedia. Data lama tidak dimigrasi atau diubah.
+
+## 1.5.9 — Catat transaksi minimalis
+- Tombol + Pemasukan dan + Pengeluaran setara; hanya Catat pengeluaran dengan suara menjadi tombol utama dengan ikon mikrofon.
+- Area suara menghapus paragraf panjang dan kolom kosong; tetap mempertahankan pertanyaan untuk informasi yang belum lengkap, konfirmasi, serta informasi transkripsi bila diaktifkan.
