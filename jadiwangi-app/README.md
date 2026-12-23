@@ -154,3 +154,8 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 - Setelan: Kelola transaksi per outlet aktif, periode bulanan, pencarian, revisi detail dan hapus dengan konfirmasi eksplisit. Beranda dan laporan memakai data yang telah direvisi.
 - Supabase: RLS Owner tetap berlaku; UPDATE hanya kolom detail, DELETE hanya transaksi pemilik yang disetujui. Perubahan bersamaan dilindungi oleh pengecekan nilai sebelumnya.
 - Informasi versi dan build diringkas menjadi satu baris kecil.
+
+### v1.5.14
+- Pengeluaran dibatasi pada 10 kategori Owner: Detergen, Pewangi, Plastik & Hanger, Dettol, Kertas Print, Air PAM, Listrik PLN, Wifi, Petty Cash, Kasbon.
+- Ucapan yang ambigu meminta pilihan kategori berupa tombol; tidak membuat kategori baru. Laporan dan revisi memakai kategori yang sama. Label lama yang jelas dipetakan tanpa mengubah histori, dan yang ambigu ditandai untuk direvisi.
+- COGS tetap menjumlahkan bahan laundry, gaji bersih, dan utilitas aktual.

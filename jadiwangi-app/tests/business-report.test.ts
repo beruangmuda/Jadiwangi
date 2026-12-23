@@ -59,3 +59,9 @@ test('legacy payroll slip without piece quantity does not become an invented zer
  const v=volumeFromPayroll({payroll:[x],archives:[]},'2026-12',parsePayrollNumber);
  assert.equal(v.selectedKg,120);assert.equal(v.washingPieces,null);assert.equal(v.missingPieces,1);
 });
+
+test('all five new material categories enter COGS; utilities and petty cash are correctly separated',()=>{
+ const rows=['Detergen','Pewangi','Plastik & Hanger','Dettol','Kertas Print','Air PAM','Listrik PLN','Wifi','Petty Cash','Kasbon'].map((c,i)=>txn(String(i),c,100));
+ const r=calcBusinessReport({month:'2026-12',rows,revenue:10000,payrollNet:1000,payrollComplete:true,settings:{},laundryVolumeKg:100});
+ assert.equal(r.materialCost,500);assert.equal(r.productionUtility,200);assert.equal(r.salaryTransactions,100);assert.equal(r.cogs,1700);assert.equal(r.expenseBreakdown.length,9);assert.equal(r.expenseBreakdown.reduce((sum,g)=>sum+g.amount,0),r.expenses);
+});

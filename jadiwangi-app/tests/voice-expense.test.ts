@@ -4,10 +4,10 @@ import {startExpense,applyExpense,nextQuestion,toExpenseDraft} from '../src/voic
 const today='2026-12-23',outlet='Pulomas';
 const confirmed=applyExpense(startExpense(today),'Pulomas',today,outlet);
 const say=(input:string,s=confirmed)=>applyExpense(s,input,today,outlet);
-test('full Indonesian spoken amount saves without follow-up',()=>{const s=say('Beli 1 jerigen deterjen empat puluh lima ribu bayar tunai');assert.equal(nextQuestion(s),'complete');assert.equal(toExpenseDraft(s,'test').amount,45000);assert.equal(s.category,'Bahan laundry');assert.equal(s.method,'other');});
+test('full Indonesian spoken amount saves without follow-up',()=>{const s=say('Beli 1 jerigen deterjen empat puluh lima ribu bayar tunai');assert.equal(nextQuestion(s),'complete');assert.equal(toExpenseDraft(s,'test').amount,45000);assert.equal(s.category,'Detergen');assert.equal(s.method,'other');});
 test('missing payment no longer asks; one neutral method is stored',()=>{const a=say('beli 1 jerigen deterjen 45 ribu');assert.equal(nextQuestion(a),'complete');assert.equal(a.amount,45000);assert.equal(toExpenseDraft(a,'test').method,'other');});
-test('multiple amounts never guesses total',()=>{const s=say('beli 1 jerigen deterjen 45 ribu dan plastik 20 ribu bayar QRIS');assert.equal(nextQuestion(s),'amount');const b=say('65 ribu',s);assert.equal(nextQuestion(b),'complete');assert.equal(b.amount,65000);});
-test('unknown category waits and asks only missing detail',()=>{const s=say('beli rak sepatu 150 ribu bayar tunai');assert.equal(nextQuestion(s),'category');assert.equal(nextQuestion(say('Operasional',s)),'complete');});
+test('multiple amounts never guesses total',()=>{const s=say('beli 1 jerigen deterjen 45 ribu dan plastik 20 ribu bayar QRIS');assert.equal(nextQuestion(s),'amount');const b=say('65 ribu',s);assert.equal(nextQuestion(b),'category');assert.equal(b.amount,65000);assert.equal(nextQuestion(say('Detergen',b)),'complete');});
+test('unknown category waits and asks only missing detail',()=>{const s=say('beli rak sepatu 150 ribu bayar tunai');assert.equal(nextQuestion(s),'category');assert.equal(nextQuestion(say('Operasional',s)),'category');assert.equal(nextQuestion(say('Petty Cash',s)),'complete');});
 test('numeric rupiah, date yesterday and methods',()=>{const s=say('Kemarin bayar listrik Rp150.000 via QRIS');assert.equal(s.date,'2026-12-22');assert.equal(s.amount,150000);assert.equal(s.method,'other');assert.equal(nextQuestion(s),'complete');});
 test('wrong outlet blocked and unpaid cannot post',()=>{const s=say('Outlet Kalimulya beli 1 jerigen deterjen 45 ribu tunai');assert.equal(nextQuestion(s),'outlet');assert.equal(nextQuestion(say('outlet aktif',s)),'complete');assert.equal(nextQuestion(say('beli deterjen 45 ribu belum dibayar')),'unpaid');});
 test('explicit cancellation and incomplete data are not accepted',()=>{assert.equal(nextQuestion(say('batal')),'cancelled');assert.throws(()=>toExpenseDraft(say('50 ribu tunai'),'test'));});
@@ -15,15 +15,15 @@ test('payment descriptions do not block expense and per-unit amounts require tot
 test('plans and equal repeated amounts must never auto-save',()=>{assert.equal(nextQuestion(say('Rencana beli deterjen 45 ribu tunai')),'unpaid');assert.equal(nextQuestion(say('Beli deterjen 45 ribu dan plastik 45 ribu bayar tunai')),'amount');});
 test('Shopee purchase recognizes a bare dotted amount and asks only jerrycan quantity',()=>{
  const s=say('aku baru beli detergent 50.000 melalui shopee hari ini');
- assert.equal(s.amount,50000);assert.equal(s.category,'Bahan laundry');assert.equal(s.date,today);assert.match(s.description??'',/shopee/i);assert.equal(nextQuestion(s),'jerrycans');
+ assert.equal(s.amount,50000);assert.equal(s.category,'Detergen');assert.equal(s.date,today);assert.match(s.description??'',/shopee/i);assert.equal(nextQuestion(s),'jerrycans');
  const d=say('2 jerigen',s);assert.equal(toExpenseDraft(d,'id').amount,50000);assert.match(toExpenseDraft(d,'id').note,/Jumlah jerigen: 2/);
 });
 test('petty cash withdrawal is an expense but not a payment method',()=>{
- const s=say('hari ini ambil 200.000 untuk petty cash');assert.equal(s.amount,200000);assert.equal(s.category,'Petty cash');assert.equal(nextQuestion(s),'complete');assert.match(s.description??'',/kas kecil/i);
- const saved=toExpenseDraft(s,'id');assert.equal(saved.kind,'expense');assert.equal(saved.amount,200000);assert.equal(saved.category,'Petty cash');assert.equal(saved.method,'other');
+ const s=say('hari ini ambil 200.000 untuk petty cash');assert.equal(s.amount,200000);assert.equal(s.category,'Petty Cash');assert.equal(nextQuestion(s),'complete');assert.match(s.description??'',/kas kecil/i);
+ const saved=toExpenseDraft(s,'id');assert.equal(saved.kind,'expense');assert.equal(saved.amount,200000);assert.equal(saved.category,'Petty Cash');assert.equal(saved.method,'other');
 });
-test('cleaning withdrawal is operational and does not guess a payment method',()=>{
- const s=say('hari ini ambil 50.000 untuk kebersihan');assert.equal(s.amount,50000);assert.equal(s.category,'Operasional');assert.equal(nextQuestion(s),'complete');assert.equal(toExpenseDraft(s,'id').amount,50000);
+test('cleaning withdrawal asks category and does not guess a payment method',()=>{
+ const s=say('hari ini ambil 50.000 untuk kebersihan');assert.equal(s.amount,50000);assert.equal(s.category,undefined);assert.equal(nextQuestion(s),'category');assert.equal(toExpenseDraft(say('Petty Cash',s),'id').amount,50000);
 });
 test('bare integer, dates, mixed amounts and ambiguous totals',()=>{
  assert.equal(say('beli detergent 50000 tunai').amount,50000);
@@ -48,10 +48,10 @@ test('no outlet is assumed, even with a valid active outlet and payment',()=>{
 test('outlet remains required; no payment follow-up and reset for each transaction',()=>{
  const a=speak('hari ini ambil 200.000 untuk petty cash');assert.equal(nextQuestion(a),'outlet');
  const b=speak('Pulomas',a);assert.equal(nextQuestion(b),'complete');assert.equal(b.outlet?.id,'pul');assert.equal(toExpenseDraft(b,'x').method,'other');
- const d=speak('hari ini ambil 50.000 untuk kebersihan tunai');assert.equal(nextQuestion(d),'outlet');
+ const d=speak('hari ini ambil 50.000 untuk kebersihan tunai');assert.equal(nextQuestion(d),'category');assert.equal(nextQuestion(speak('Petty Cash',d)),'outlet');
 });
 test('explicit different outlet is accepted in the original utterance',()=>{
- const s=speak('hari ini ambil 50.000 untuk kebersihan outlet Ujung Berung tunai');assert.equal(nextQuestion(s),'complete');assert.equal(s.outlet?.id,'bdg');
+ const s=speak('hari ini ambil 50.000 untuk kebersihan outlet Ujung Berung tunai');assert.equal(nextQuestion(s),'category');assert.equal(s.outlet?.id,'bdg');assert.equal(nextQuestion(speak('Petty Cash',s)),'complete');
 });
 test('multiple, unknown or negated outlets cannot save',()=>{
  const a=speak('beli detergent 50.000 tunai untuk Pulomas atau Kalimulya');assert.equal(nextQuestion(a),'outlet');assert.equal(a.outlet,undefined);
@@ -63,12 +63,12 @@ test('single outlet still requires an explicit answer',()=>{
  const a=applyExpense(startExpense(today),'beli detergent 50.000 tunai',today,'Pulomas');assert.equal(nextQuestion(a),'outlet');assert.equal(a.outlet,undefined);
 });
 
-test('specific utility and rent saving categories',()=>{
+test('specific utilities are canonical and unlisted rent requires choice',()=>{
  for(const [utterance,category] of [
-  ['bayar listrik 100.000 tunai','Listrik'],
+  ['bayar listrik 100.000 tunai','Listrik PLN'],
   ['bayar air PAM 100.000 tunai','Air PAM'],
-  ['bayar wifi 100.000 tunai','WiFi'],
-  ['saving untuk sewa ruko 100.000 tunai','Tabungan sewa ruko']
+  ['bayar wifi 100.000 tunai','Wifi'],
+  ['saving untuk sewa ruko 100.000 tunai',undefined]
  ]) assert.equal(say(utterance).category,category);
 });
 
@@ -85,4 +85,21 @@ test('inline example command completes with actual outlet, amount and quantity a
  const s=speak(input);
  assert.equal(nextQuestion(s),'complete');assert.equal(s.outlet?.id,'pul');assert.equal(s.amount,50000);
  assert.equal(s.jerrycans,2);assert.equal(toExpenseDraft(s,'example').method,'other');
+});
+
+import {expenseCategories} from '../src/expenseCategories.ts';
+test('ten exact approved categories and aliases',()=>{
+ assert.equal(expenseCategories.length,10);
+ const examples=['beli 1 jerigen deterjen','beli pewangi','beli plastik dan hanger','beli Dettol','beli kertas print','bayar PAM','bayar listrik','bayar Wi-Fi','ambil kas kecil','bayar kasbon'];
+ for(const [i,phrase] of examples.entries()){const state=say(phrase+' Rp50.000');assert.equal(state.category,expenseCategories[i]);assert.equal(nextQuestion(state),'complete');}
+});
+test('combined utilities or multiple goods ask for a category; follow-up preserves original amount and outlet',()=>{
+ const a=speak('bayar listrik dan air Rp150.000 outlet Pulomas');assert.equal(nextQuestion(a),'category');assert.equal(a.category,undefined);
+ const b=speak('Air PAM',a);assert.equal(nextQuestion(b),'complete');assert.equal(b.amount,150000);assert.equal(b.outlet?.id,'pul');assert.equal(toExpenseDraft(b,'x').category,'Air PAM');
+ const c=say('beli dettol dan pewangi Rp40.000');assert.equal(nextQuestion(c),'category');
+ assert.equal(nextQuestion(say('Lainnya',c)),'category');
+});
+test('unknown category choice cannot rewrite amount or existing outlet',()=>{
+ const a=speak('beli sapu Rp35.000 outlet Kalimulya');assert.equal(nextQuestion(a),'category');
+ const b=speak('Petty Cash',a);assert.equal(b.amount,35000);assert.equal(b.outlet?.id,'dep');assert.match(b.description??'',/sapu/i);assert.equal(nextQuestion(b),'complete');
 });

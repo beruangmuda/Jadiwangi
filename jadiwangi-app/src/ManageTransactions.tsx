@@ -2,19 +2,20 @@ import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
 import {formatPayrollRupiah as rp,payrollColors as c} from './PayrollScreen';
 import {jakartaDate,parseAmount,type LedgerEntry,type Outlet} from './finance';
+import {historicalExpenseCategory,displayLedgerCategory} from './expenseCategories';
 import {ledgerCategories,ledgerMethods,ledgerChanges,validateLedgerChanges,type LedgerChanges} from './ledgerManagement';
 import {formatReportDate,reportPeriod,moveMonth,dateInputValue,formatDateInput,parseReportDate} from './expenseReport';
 import {FilterDropdown} from './FilterDropdown';
-import {hasDetergent,parseJerrycans,parseJerrycanAnswer,withJerrycanNote} from './detergentCycle';
+import {parseJerrycans,parseJerrycanAnswer,withJerrycanNote} from './detergentCycle';
 type Props={outlet:Outlet;busy:boolean;load:(start:string,end:string)=>Promise<LedgerEntry[]>;revise:(old:LedgerEntry,change:LedgerChanges|null)=>Promise<LedgerEntry|null>};
 const accent='#F6ACD2',danger='#FF829D';
 function Action({label,onPress,disabled=false,destructive=false,primary=false}:{label:string;onPress:()=>void;disabled?:boolean;destructive?:boolean;primary?:boolean}){
  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.action,primary&&s.primary,destructive&&s.destructive,disabled&&s.disabled]}><Text style={[s.actionText,primary&&{color:'#29172B'},destructive&&{color:danger}]}>{label}</Text></Pressable>;
 }
 function Editor({row,busy,onSave,onCancel}:{row:LedgerEntry;busy:boolean;onSave:(c:LedgerChanges)=>void;onCancel:()=>void}){
- const [form,setForm]=useState(()=>ledgerChanges(row)),[amount,setAmount]=useState(String(row.amount)),[date,setDate]=useState(dateInputValue(row.business_date));
+ const [form,setForm]=useState(()=>({...ledgerChanges(row),category:row.kind==='expense'?historicalExpenseCategory(row)??'':row.category})),[amount,setAmount]=useState(String(row.amount)),[date,setDate]=useState(dateInputValue(row.business_date));
  const [qty,setQty]=useState(()=>String(parseJerrycans(row.note)??'')),[open,setOpen]=useState<'category'|'method'|''>(''),[error,setError]=useState('');
- const detergent=form.kind==='expense'&&hasDetergent(form.category+' '+form.note),options=[...new Set([...ledgerCategories[form.kind],form.category])];
+ const detergent=form.kind==='expense'&&form.category==='Detergen',options=form.kind==='expense'?[...ledgerCategories.expense]:[...new Set([...ledgerCategories.income,form.category])];
  function save(){
   try{const business_date=parseReportDate(date),n=parseAmount(amount);if(!business_date||!n)throw Error('Periksa tanggal dan nominal transaksi.');
    let note=form.note.trim();
@@ -25,7 +26,7 @@ function Editor({row,busy,onSave,onCancel}:{row:LedgerEntry;busy:boolean;onSave:
   }catch(e){setError(e instanceof Error?e.message:'Data belum valid.');}
  }
  return <View style={s.editor}><Text style={s.title}>Revisi transaksi</Text>
- <Text style={s.label}>Jenis transaksi</Text><View style={s.actions}>{(['income','expense'] as const).map(kind=><Pressable key={kind} accessibilityRole="button" accessibilityState={{selected:kind===form.kind}} disabled={busy} onPress={()=>{if(kind!==form.kind)setForm(v=>({...v,kind,category:ledgerCategories[kind][0],method:kind==='expense'?'other':'cash'}))}} style={[s.segment,kind===form.kind&&s.active]}><Text style={s.actionText}>{kind==='income'?'Pemasukan':'Pengeluaran'}</Text></Pressable>)}</View>
+ <Text style={s.label}>Jenis transaksi</Text><View style={s.actions}>{(['income','expense'] as const).map(kind=><Pressable key={kind} accessibilityRole="button" accessibilityState={{selected:kind===form.kind}} disabled={busy} onPress={()=>{if(kind!==form.kind)setForm(v=>({...v,kind,category:kind==='expense'?'':ledgerCategories[kind][0],method:kind==='expense'?'other':'cash'}))}} style={[s.segment,kind===form.kind&&s.active]}><Text style={s.actionText}>{kind==='income'?'Pemasukan':'Pengeluaran'}</Text></Pressable>)}</View>
  <Text style={s.label}>Tanggal (DD-MM-YYYY)</Text><TextInput accessibilityLabel="Tanggal transaksi" style={s.input} value={date} onChangeText={v=>setDate(formatDateInput(v))} keyboardType="number-pad" editable={!busy}/>
  <Text style={s.label}>Nominal (Rp)</Text><TextInput accessibilityLabel="Nominal revisi" style={s.input} value={amount} onChangeText={setAmount} keyboardType="numeric" editable={!busy}/>
  <Text style={s.label}>Kategori</Text><FilterDropdown label="Kategori transaksi" value={form.category} options={options.map(v=>({value:v,label:v}))} expanded={open==='category'} onExpandedChange={v=>setOpen(v?'category':'')} onChange={category=>setForm(v=>({...v,category}))} disabled={busy}/>
@@ -46,14 +47,14 @@ export function ManageTransactions({outlet,busy,load,revise}:Props){
   catch(e){setError((e instanceof Error?e.message:'Operasi belum terkonfirmasi.')+' Muat ulang sebelum melanjutkan.');setLoaded('');setEditing(null);setDeleting(null);}
   finally{setSaving(false);lock.current=false;}
  }
- const search=query.trim().toLowerCase(),filtered=loaded===month?rows.filter(r=>(filter==='all'||r.kind===filter)&&(!search||(r.category+' '+r.note+' '+r.amount+' '+rp(r.amount)).toLowerCase().includes(search))):[];
+ const search=query.trim().toLowerCase(),filtered=loaded===month?rows.filter(r=>(filter==='all'||r.kind===filter)&&(!search||(displayLedgerCategory(r)+' '+r.category+' '+r.note+' '+r.amount+' '+rp(r.amount)).toLowerCase().includes(search))):[];
  return <View style={s.card}><Pressable accessibilityRole="button" accessibilityState={{expanded}} disabled={saving} onPress={()=>{setExpanded(v=>!v);setEditing(null);setDeleting(null);setNotice('');}} style={s.header}><View style={{flex:1}}><Text style={s.title}>Kelola transaksi</Text><Text style={s.muted}>Revisi atau hapus transaksi</Text></View><Text style={s.chevron}>{expanded?'−':'+'}</Text></Pressable>
  {expanded&&<><Text style={s.muted}>Outlet aktif: {outlet.name}</Text><View style={s.actions}><Action label="‹" onPress={()=>move(-1)} disabled={blocked||month<='1900-01'}/><View style={{flex:1,justifyContent:'center',alignItems:'center'}}><Text style={s.label}>{period.label}</Text></View><Action label="›" onPress={()=>move(1)} disabled={blocked||month>=today.slice(0,7)}/></View>
  <View style={s.actions}>{(['all','expense','income'] as const).map(k=><Pressable key={k} accessibilityRole="button" accessibilityState={{selected:filter===k}} disabled={saving} onPress={()=>{setFilter(k);setEditing(null);setDeleting(null);setLimit(20)}} style={[s.segment,filter===k&&s.active]}><Text style={s.actionText}>{k==='all'?'Semua':k==='expense'?'Pengeluaran':'Pemasukan'}</Text></Pressable>)}</View>
  <TextInput accessibilityLabel="Cari transaksi" placeholder="Cari kategori, catatan, nominal" placeholderTextColor={c.muted} style={s.input} value={query} editable={!saving} onChangeText={v=>{setQuery(v);setEditing(null);setDeleting(null);setLimit(20)}}/>
  {loading?<ActivityIndicator color={accent}/>:!!error?<><Text accessibilityRole="alert" style={s.error}>{error}</Text><Action label="Muat ulang transaksi" disabled={blocked} onPress={()=>setRetry(v=>v+1)}/></>:<Text style={s.muted}>{filtered.length} transaksi</Text>}
  {!!notice&&<Text accessibilityLiveRegion="polite" style={s.success}>{notice}</Text>}
- {loaded===month&&filtered.slice(0,limit).map(row=><View key={row.id} style={s.row}><View style={s.rowTop}><View style={{flex:1,minWidth:0}}><Text style={s.label}>{row.category}</Text><Text style={s.muted}>{formatReportDate(row.business_date)} · {row.kind==='expense'?'Pengeluaran':'Pemasukan'}</Text>{!!row.note&&<Text style={s.muted}>{row.note}</Text>}</View><Text style={[s.amount,{color:row.kind==='expense'?danger:c.positive}]}>{row.kind==='expense'?'−':'+'}{rp(row.amount)}</Text></View>
+ {loaded===month&&filtered.slice(0,limit).map(row=><View key={row.id} style={s.row}><View style={s.rowTop}><View style={{flex:1,minWidth:0}}><Text style={s.label}>{displayLedgerCategory(row)}</Text><Text style={s.muted}>{formatReportDate(row.business_date)} · {row.kind==='expense'?'Pengeluaran':'Pemasukan'}</Text>{!!row.note&&<Text style={s.muted}>{row.note}</Text>}</View><Text style={[s.amount,{color:row.kind==='expense'?danger:c.positive}]}>{row.kind==='expense'?'−':'+'}{rp(row.amount)}</Text></View>
  {editing===row.id?<Editor row={row} busy={blocked} onSave={change=>void mutate(row,change)} onCancel={()=>setEditing(null)}/>:deleting===row.id?<View style={s.editor}><Text style={s.error}>Hapus transaksi {rp(row.amount)}? Data tidak dapat dikembalikan dan laporan akan berubah.</Text><View style={s.actions}><Action label="Ya, hapus" destructive disabled={blocked} onPress={()=>void mutate(row,null)}/><Action label="Batal" disabled={blocked} onPress={()=>setDeleting(null)}/></View></View>:<View style={s.actions}><Action label="Edit" disabled={blocked} onPress={()=>{setEditing(row.id);setDeleting(null);setNotice('')}}/><Action label="Hapus" destructive disabled={blocked} onPress={()=>{setDeleting(row.id);setEditing(null);setNotice('')}}/></View>}</View>)}
  {filtered.length>limit&&<Action label="Tampilkan lebih banyak" disabled={saving} onPress={()=>setLimit(v=>v+20)}/>}</>}
  </View>

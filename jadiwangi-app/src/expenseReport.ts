@@ -1,4 +1,5 @@
 import type {LedgerEntry} from './finance';
+import {displayLedgerCategory} from './expenseCategories.ts';
 export type ReportRow=LedgerEntry&{outlet_id:string};
 export type Period={start:string;end:string;label:string};
 export type MethodFilter=LedgerEntry['method']|'all';
@@ -39,7 +40,7 @@ export function summarizeExpenses(rows:ReportRow[],ids:string[],period:Period,me
  const items=[...unique.values()].sort((a,b)=>b.business_date.localeCompare(a.business_date)||b.id.localeCompare(a.id));
  const total=items.reduce((sum,r)=>sum+r.amount,0);
  function group(key:(r:ReportRow)=>string){const groups=new Map<string,{key:string;amount:number;count:number}>();for(const row of items){const k=key(row),v=groups.get(k)??{key:k,amount:0,count:0};v.amount+=row.amount;v.count++;groups.set(k,v);}return [...groups.values()].sort((a,b)=>b.amount-a.amount||a.key.localeCompare(b.key));}
- return {items,total,count:items.length,categories:group(r=>r.category),outlets:group(r=>r.outlet_id)};
+ return {items,total,count:items.length,categories:group(displayLedgerCategory),outlets:group(r=>r.outlet_id)};
 }
 // Honor the server's exact count and actual page size, not just the requested page size.
 export async function readAllReportPages<T extends {id:string}>(read:(offset:number,limit:number)=>Promise<{rows:T[];count:number|null}>,pageSize=500):Promise<T[]>{

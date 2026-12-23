@@ -1,3 +1,4 @@
+import {historicalExpenseCategory,displayLedgerCategory} from './expenseCategories.ts';
 import type { LedgerEntry } from './finance';
 import type { Book } from './data';
 import type { PayrollNumber } from './payroll';
@@ -12,6 +13,8 @@ export type CostCategory=typeof costCategories[number];
 const norm=(s:string)=>s.trim().toLowerCase();
 export function classifyCost(row:Pick<LedgerEntry,'category'|'note'>):CostCategory{
  const cat=norm(row.category),note=norm(row.note);
+ const canonical=historicalExpenseCategory(row);
+ if(canonical){if(['Detergen','Pewangi','Plastik & Hanger','Dettol','Kertas Print'].includes(canonical))return 'Bahan laundry';if(canonical==='Listrik PLN')return 'Listrik';if(canonical==='Air PAM')return 'Air PAM';if(canonical==='Wifi')return 'WiFi';if(canonical==='Petty Cash')return 'Petty cash';if(canonical==='Kasbon')return 'Pembayaran gaji/kasbon';}
  const exact=costCategories.find(c=>norm(c)===cat);
  if(/\b(deterjen|detergen|detergent)\b/.test(cat))return 'Bahan laundry';
  // Existing broad categories are refined only by clear description; leave ambiguous bills combined.
@@ -56,7 +59,8 @@ export function calcBusinessReport({month,rows,revenue,payrollNet,payrollComplet
  const incomeSource=revenue!==null?'manual':ledgerRevenue!==null?'ledger':'missing';
  const costs=Object.fromEntries(costCategories.map(k=>[k,0])) as Record<CostCategory,number>;
  const materialPurchases:LedgerEntry[]=[];
- for(const r of matching)if(r.kind==='expense'){const category=classifyCost(r);costs[category]+=r.amount;if(category==='Bahan laundry')materialPurchases.push(r);}
+ const expenseGroups=new Map<string,number>();
+ for(const r of matching)if(r.kind==='expense'){const category=classifyCost(r);costs[category]+=r.amount;if(category==='Bahan laundry')materialPurchases.push(r);if(category!=='Tabungan sewa ruko'&&category!=='Pembayaran gaji/kasbon'){const label=displayLedgerCategory(r);expenseGroups.set(label,(expenseGroups.get(label)??0)+r.amount);}}
  materialPurchases.sort((a,b)=>b.business_date.localeCompare(a.business_date)||a.id.localeCompare(b.id));
  const reserves=costs['Tabungan sewa ruko'];
  const salaryTransactions=costs['Pembayaran gaji/kasbon'];
@@ -74,7 +78,8 @@ export function calcBusinessReport({month,rows,revenue,payrollNet,payrollComplet
  const cogs=productionLabor!==null?materialCost+productionLabor+productionUtility:null;
  const cogsPerKg=cogs!==null&&laundryVolumeKg!=null&&laundryVolumeKg>0?Math.round(cogs/laundryVolumeKg):null;
  const pct=(x:number|null)=>x!==null&&turnover!==null&&turnover>0?x/turnover*100:null;
- return {turnover,incomeSource,ledgerRevenue,payrollNet,payrollComplete,afterPayroll,expenses,operating,costs,materialCost,materialPurchases,reserves,salaryTransactions,targetRent,reserve,available,productionLabor,productionUtility,cogs,cogsPerKg,pct};
+ const expenseBreakdown=[...expenseGroups].map(([category,amount])=>({category,amount})).sort((a,b)=>b.amount-a.amount||a.category.localeCompare(b.category));
+ return {expenseBreakdown,turnover,incomeSource,ledgerRevenue,payrollNet,payrollComplete,afterPayroll,expenses,operating,costs,materialCost,materialPurchases,reserves,salaryTransactions,targetRent,reserve,available,productionLabor,productionUtility,cogs,cogsPerKg,pct};
 }
 
 export function monthlyActualFromPayroll(book:Book,month:string,parse:(v:PayrollNumber)=>number|null){

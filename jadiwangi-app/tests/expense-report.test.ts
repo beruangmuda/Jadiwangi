@@ -6,7 +6,7 @@ test('monthly scope excludes income, other dates and other outlets',()=>{
  const p=reportPeriod('2026-12-23','month','2026-12');
  const entries=[row('1','pul','2026-12-01','expense',50,'Bahan laundry'),row('2','dep','2026-12-23','expense',200,'Petty cash'),row('3','pul','2026-12-23','income',500),row('4','pul','2026-11-30','expense',100),row('5','dep','2027-01-01','expense',20),row('6','other','2026-12-23','expense',250)];
  const all=summarizeExpenses(entries,['pul','dep'],p);
- assert.equal(all.total,250);assert.equal(all.count,2);assert.equal(all.categories[0].key,'Petty cash');assert.equal(all.outlets[0].key,'dep');assert.equal(summarizeExpenses(entries,['pul'],p).total,50);
+ assert.equal(all.total,250);assert.equal(all.count,2);assert.equal(all.categories[0].key,'Petty Cash');assert.equal(all.outlets[0].key,'dep');assert.equal(summarizeExpenses(entries,['pul'],p).total,50);
  assert.equal(summarizeExpenses(entries,['pul','dep'],reportPeriod('2026-12-23','today','2026-12')).total,200);
 });
 test('month boundaries, leap day and zero state',()=>{
@@ -16,7 +16,7 @@ test('month boundaries, leap day and zero state',()=>{
 test('deduplicates report rows and groups expense category accurately',()=>{
  const a=row('x','pul','2026-12-23','expense',50),b=row('y','dep','2026-12-23','expense',100);
  const s=summarizeExpenses([a,a,b],['pul','dep'],reportPeriod('2026-12-23','month','2026-12'));
- assert.equal(s.total,150);assert.deepEqual(s.categories,[{key:'Operasional',amount:150,count:2}]);
+ assert.equal(s.total,150);assert.deepEqual(s.categories,[{key:'Perlu pilih kategori',amount:150,count:2}]);
 });
 test('pagination respects server count even when the API caps a page below requested size',async()=>{
  const values=Array.from({length:12},(_,i)=>({id:String(i)}));
@@ -54,7 +54,7 @@ test('payment filter changes totals and category/outlet breakdown, not just deta
  const period=reportPeriod('2026-12-23','month','2026-12');
  const entries=[row('cash','pul','2026-12-01','expense',50),{...row('tr','dep','2026-12-02','expense',200,'Bahan laundry'),method:'transfer' as const},{...row('qr','pul','2026-12-02','expense',75),method:'qris' as const},{...row('oth','dep','2026-12-02','expense',10),method:'other' as const}];
  const ids=['pul','dep'];assert.equal(summarizeExpenses(entries,ids,period).total,335);
- const tr=summarizeExpenses(entries,ids,period,'transfer');assert.equal(tr.total,200);assert.equal(tr.count,1);assert.equal(tr.outlets[0].key,'dep');assert.equal(tr.categories[0].key,'Bahan laundry');
+ const tr=summarizeExpenses(entries,ids,period,'transfer');assert.equal(tr.total,200);assert.equal(tr.count,1);assert.equal(tr.outlets[0].key,'dep');assert.equal(tr.categories[0].key,'Perlu pilih kategori');
  assert.equal(summarizeExpenses(entries,['pul'],period,'cash').total,50);assert.equal(summarizeExpenses(entries,ids,period,'qris').total,75);assert.equal(summarizeExpenses(entries,ids,period,'other').total,10);
 });
 
@@ -65,4 +65,10 @@ test('active-outlet report combines all historical payment methods and new neutr
  assert.equal(summarizeExpenses(rows,['pul'],p).total,1000);assert.equal(summarizeExpenses(rows,['pul'],p).count,4);
  assert.equal(summarizeExpenses(rows,['dep'],p).total,999);
  assert.equal(summarizeExpenses(rows,[],p).total,0);
+});
+
+test('legacy electricity and new PLN are one category; ambiguous combined bill remains pending classification',()=>{
+ const p=reportPeriod('2026-12-23','month','2026-12');
+ const data=[row('1','pul','2026-12-23','expense',100,'Listrik'),row('2','pul','2026-12-23','expense',200,'Listrik PLN'),{...row('3','pul','2026-12-23','expense',300,'Listrik & air'),note:'PDAM'},row('4','pul','2026-12-23','expense',400,'Listrik & air')];
+ const result=summarizeExpenses(data,['pul'],p);assert.equal(result.total,1000);assert.equal(result.categories.find(x=>x.key==='Listrik PLN')?.amount,300);assert.equal(result.categories.find(x=>x.key==='Air PAM')?.amount,300);assert.equal(result.categories.find(x=>x.key==='Perlu pilih kategori')?.amount,400);
 });

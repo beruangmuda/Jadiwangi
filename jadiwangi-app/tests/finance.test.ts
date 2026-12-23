@@ -51,3 +51,10 @@ test('revision and deletion update today ledger without duplicates or backdated 
  assert.equal(backdate.length,rows.length-1);assert.equal(backdate.some(r=>r.id===original.id),false);
  assert.equal(replaceLedgerRow(rows,original.id,null).length,rows.length-1);
 });
+
+test('only approved categories can be saved on new or revised expenses',()=>{
+ const draft=ledgerChanges(exampleLedger()[2]);
+ assert.equal(validateLedgerChanges(draft,draft.business_date).category,'Detergen');
+ for(const category of ['Listrik','Listrik & air','Operasional','Lainnya','Bahan laundry'])assert.throws(()=>validateLedgerChanges({...draft,category},draft.business_date));
+ for(const category of ['Listrik PLN','Petty Cash','Air PAM','Kertas Print'])assert.equal(validateLedgerChanges({...draft,category},draft.business_date).category,category);
+});

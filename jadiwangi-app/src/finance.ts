@@ -7,6 +7,6 @@ export function parseAmount(v:string):number|null{const s=v.trim();if(!/^(?:[0-9
 export function exampleLedger():LedgerEntry[]{const d=jakartaDate();return [
 {id:'demo-1',client_id:'demo-1',business_date:d,kind:'income',category:'Laundry kiloan',amount:180000,method:'qris',note:'Contoh transaksi'},
 {id:'demo-2',client_id:'demo-2',business_date:d,kind:'income',category:'Laundry satuan',amount:95000,method:'cash',note:''},
-{id:'demo-3',client_id:'demo-3',business_date:d,kind:'expense',category:'Bahan laundry',amount:45000,method:'cash',note:'Contoh pembelian'},
+{id:'demo-3',client_id:'demo-3',business_date:d,kind:'expense',category:'Detergen',amount:45000,method:'other',note:'Contoh pembelian detergen [Jumlah jerigen: 1]'},
 {id:'demo-4',client_id:'demo-4',business_date:d,kind:'income',category:'Laundry kiloan',amount:120000,method:'transfer',note:''},
 ];}

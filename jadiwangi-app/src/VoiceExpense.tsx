@@ -5,6 +5,7 @@ import { File } from 'expo-file-system';
 import * as Speech from 'expo-speech';
 import {type LedgerDraft,type Outlet,jakartaDate} from './finance';
 import {applyExpense,startExpense,nextQuestion,questionText,toExpenseDraft,type ExpenseState} from './voiceExpense';
+import {expenseCategories} from './expenseCategories';
 import {formatPayrollRupiah as rp,payrollColors as c} from './PayrollScreen';
 type Message={from:'assistant'|'user';text:string};
 type Props={outletName:string;outlets:Outlet[];demo:boolean;disabled:boolean;onSave:(d:LedgerDraft,outletId:string)=>Promise<void>;onTranscribe?:(audio:ArrayBuffer,mime:string)=>Promise<string>;onClose:()=>void;onBusy?:(value:boolean)=>void};
@@ -65,6 +66,7 @@ export function VoiceExpense({outletName,outlets,demo,disabled,onSave,onTranscri
  {!done&&(draft.amount||draft.category||draft.outlet)&&<View style={s.summary}><Text style={s.message}>{[draft.amount?rp(draft.amount):null,draft.category,draft.outlet?.name].filter(Boolean).join(' · ')}</Text></View>}
  {!done&&!pendingSave&&<>
  {onTranscribe?<><Text style={s.muted}>Rekaman maks. 30 detik dikirim ke OpenAI untuk transkripsi; audio tidak disimpan di database.</Text><Btn primary label={recording?'■ Selesai bicara':'🎙 Mulai bicara'} disabled={working||disabled} action={()=>void(recording?stopRecording():startRecording())}/></>:null}
+ {nextQuestion(draft)==='category'&&<View style={s.actions}>{expenseCategories.map(category=><Btn key={category} label={category} disabled={!available} action={()=>void submit(category)}/>)}</View>}
  {nextQuestion(draft)==='outlet'&&<View style={s.actions}>{outlets.map(o=><Btn key={o.id} label={o.name} disabled={!available} action={()=>void submit(o.name)}/>)}</View>}
  <TextInput accessibilityLabel="Ucapan atau jawaban" value={text} onChangeText={setText} placeholder="Dikte lewat keyboard atau ketik…" placeholderTextColor={c.muted} style={s.input} editable={available} onSubmitEditing={()=>void submit(text)} returnKeyType="send" maxLength={500}/>
  {messages.length===0&&<Text style={s.example}>Contoh perintah: “Beli 2 jerigen detergen Rp50.000 untuk {demo?outletName.replace(/\s*·\s*contoh$/i,''):outletName} hari ini.”</Text>}

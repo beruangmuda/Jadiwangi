@@ -4,7 +4,7 @@ import type {Book,MonthRecord} from './data';
 import type {LedgerEntry} from './finance';
 import {moveMonth} from './expenseReport';
 import type {MonthlyReport} from './ReportScreen';
-import {calcBusinessReport,costCategories,volumeFromPayroll,type MonthlySettings} from './businessReport';
+import {calcBusinessReport,volumeFromPayroll,type MonthlySettings} from './businessReport';
 import {formatPayrollRupiah as rp,payrollColors as c} from './PayrollScreen';
 import {parsePayrollNumber} from './payroll';
 import {monthlyDetergentSummary} from './detergentCycle';
@@ -60,7 +60,7 @@ export function BusinessOverview({initialDetails=false,row,book,outletId,demo,re
  <Row label="Omzet setelah gaji bersih" value={report.afterPayroll} strong/>
  <Text style={s.muted}>Gaji bersih diambil dari slip setelah kasbon dan potongan terlambat. Laporan menggunakan gaji bersih, bukan total biaya tenaga kerja sebelum kasbon.</Text>
  <Text style={s.heading}>Pengeluaran & proporsi omzet</Text>
- {costCategories.filter(k=>k!=='Tabungan sewa ruko'&&k!=='Pembayaran gaji/kasbon').map(k=><Row key={k} label={k} value={report.costs[k]} pct={report.pct(report.costs[k])}/>)}
+ {report.expenseBreakdown.length?report.expenseBreakdown.map(g=><Row key={g.category} label={g.category} value={g.amount} pct={report.pct(g.amount)}/>):<Text style={s.muted}>Belum ada pengeluaran.</Text>}
  <Row label="Total pengeluaran selain gaji" value={report.expenses} pct={report.pct(report.expenses)} strong/>
  {!!report.salaryTransactions&&<Text style={s.muted}>Pembayaran gaji/kasbon tercatat {rp(report.salaryTransactions)} dipisahkan dari laporan berbasis gaji bersih. Cocokkan dengan slip.</Text>}
  {!!report.costs['Petty cash']&&<Text style={s.muted}>Petty cash dihitung sebagai pengeluaran sesuai praktikmu. Jangan catat ulang transaksi yang sudah dibiayai dari penarikan tersebut.</Text>}

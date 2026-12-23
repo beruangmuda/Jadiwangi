@@ -1,6 +1,7 @@
 import type { LedgerDraft, Outlet } from './finance';
 import {hasDetergent,parseJerrycans,parseJerrycanAnswer,withJerrycanNote} from './detergentCycle.ts';
-export type ExpenseCategory='Bahan laundry'|'Listrik & air'|'Air PAM'|'Listrik'|'WiFi'|'Sewa ruko'|'Tabungan sewa ruko'|'Pembayaran gaji/kasbon'|'Operasional'|'Petty cash'|'Transportasi'|'Lainnya';
+import {inferExpenseCategory,isExpenseCategory,matchingExpenseCategories,type ExpenseCategory} from './expenseCategories.ts';
+export type {ExpenseCategory} from './expenseCategories.ts';
 export type PaymentMethod=LedgerDraft['method'];
 export type ExpenseState={amount?:number;category?:ExpenseCategory;description?:string;method?:PaymentMethod;date:string;outlet?:Outlet;issue?:string;cancelled?:boolean;blockedOutlet?:string;unpaid?:boolean;jerrycans?:number|null};
 export type Question='amount'|'description'|'category'|'date'|'outlet'|'unpaid'|'jerrycans'|'complete'|'cancelled';
@@ -38,21 +39,6 @@ function amounts(text:string,expected:Question):{values:number[];spans:string[];
  }
  const distinct=[...new Set(values)];return {values:distinct,spans,ambiguity:matches.length+bare.length>1||distinct.length>1||/\b(masing[- ]masing|per\s+(?:kg|liter|pcs|botol|bungkus|buah|unit|jerigen|jirigen|jerrycan)|\d+\s*(?:x|kali)\s*\d+)\b/i.test(text)||matches.some(m=>!m[0])};
 }
-function category(t:string):ExpenseCategory|undefined{
- if(/\b(petty[ -]?cash|kas kecil)\b/i.test(t))return 'Petty cash';
- if(/\b(bahan laundry|deterjen|detergen|detergent|sabun|pewangi|pelicin|softener|parfum|plastik|chemical|pemutih)\b/i.test(t))return 'Bahan laundry';
- if(/\b(tabungan|saving|cadangan|alokasi)\b.*\b(sewa|ruko)\b|\b(sewa|ruko)\b.*\b(tabungan|saving|cadangan|alokasi)\b/i.test(t))return 'Tabungan sewa ruko';
- if(/\b(sewa ruko|sewa toko|sewa tempat)\b/i.test(t))return 'Sewa ruko';
- if(/\b(wifi|wi-fi|internet)\b/i.test(t))return 'WiFi';
- if(/\b(gaji|kasbon|upah pegawai)\b/i.test(t))return 'Pembayaran gaji/kasbon';
- const electricity=/\b(listrik|pln|token listrik)\b/i.test(t),water=/\b(pam|pdam|tagihan air|air pam)\b/i.test(t);
- if(electricity&&(water||/\b(listrik\s*(?:dan|&)\s*air)\b/i.test(t)))return 'Listrik & air';
- if(electricity)return 'Listrik';if(water)return 'Air PAM';
- if(/\b(transportasi|bensin|bbm|ongkir|parkir|tol|gojek|grab|ojek|solar)\b/i.test(t))return 'Transportasi';
- if(/\b(operasional|sewa|servis|service|perbaikan|gaji|upah|alat|peralatan|makan|kasbon|internet|wifi|pulsa|galon|sampah|kebersihan|bersih-bersih|cleaning)\b/i.test(t))return 'Operasional';
- if(/\b(lainnya|lain lain|lain-lain)\b/i.test(t))return 'Lainnya';
- return undefined;
-}
 // Expenses use a single neutral storage value; historical methods are preserved.
 export function startExpense(today:string):ExpenseState{return {date:today,method:'other'}}
 function normalizeOutlet(t:string){return t.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();}
@@ -66,7 +52,7 @@ function validDate(s:string){const dt=new Date(s+'T12:00:00Z');return /^\d{4}-\d
 function shift(s:string,d:number){const x=new Date(s+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+d);return x.toISOString().slice(0,10)}
 export function nextQuestion(s:ExpenseState):Question{
  if(s.cancelled)return 'cancelled';if(s.blockedOutlet)return 'outlet';if(s.unpaid)return 'unpaid';if(s.issue==='date')return 'date';
- if(!s.amount)return 'amount';if(!s.description)return 'description';if(!s.category)return 'category';if(!s.outlet)return 'outlet';if(hasDetergent(s.description)&&s.jerrycans===undefined)return 'jerrycans';return 'complete';
+ if(!s.amount)return 'amount';if(!s.description)return 'description';if(!s.category)return 'category';if(!s.outlet)return 'outlet';if(s.category==='Detergen'&&s.jerrycans===undefined)return 'jerrycans';return 'complete';
 }
 export function questionText(s:ExpenseState,activeOutlet:string,outlets:Outlet[]=[{id:activeOutlet,name:activeOutlet}]):string{
  switch(nextQuestion(s)){
@@ -76,7 +62,7 @@ export function questionText(s:ExpenseState,activeOutlet:string,outlets:Outlet[]
  case 'date':return 'Tanggal pengeluaran belum jelas. Sebutkan tanggal lengkap, misalnya 23-12-2026, hari ini, atau kemarin.';
  case 'amount':return s.issue==='ambiguousAmount'?'Ada beberapa nominal atau harga satuan. Berapa total yang benar-benar dibayar?':'Berapa total pengeluarannya? Contoh empat puluh lima ribu rupiah.';
  case 'description':return 'Pengeluaran itu untuk apa? Sebutkan barang atau keperluannya.';
- case 'category':return 'Masuk kategori apa: bahan laundry, listrik, air PAM, WiFi, sewa ruko, tabungan sewa, petty cash, operasional, transportasi, atau lainnya?';
+ case 'category':return 'Pengeluaran ini masuk kategori mana? Pilih salah satu di bawah.';
  case 'jerrycans':return 'Berapa jerigen detergen yang kamu beli? Sebut jumlah jerigen, atau tidak tahu jika memang belum diketahui.';
  case 'complete':return 'Semua informasi sudah lengkap.';
  }
@@ -85,12 +71,13 @@ export function applyExpense(previous:ExpenseState,utterance:string,today:string
  const text=utterance.trim().slice(0,500),t=text.toLowerCase().replace(/\s+/g,' '),expected=nextQuestion(previous);if(!text)return previous;
  if(/\b(batal(?:kan)?|jangan (?:catat|simpan)|hapus draft|tidak jadi)\b/.test(t))return {...previous,cancelled:true};
  const state:ExpenseState={...previous,method:'other',issue:undefined,cancelled:false};
+ if(expected==='category'&&isExpenseCategory(text))return {...state,category:text};
  if(expected==='jerrycans'){
   const qty=parseJerrycanAnswer(text);
   if(qty!==null)return {...state,jerrycans:qty};
   if(/^(?:tidak tahu|nggak tahu|gak tahu|belum tahu|bukan jerigen|bukan jirigen|tidak ada|lewati)[.!?]?$/i.test(text))return {...state,jerrycans:null};
  }
- if(hasDetergent(t)||hasDetergent(state.description??'')){
+ if(hasDetergent(t)||hasDetergent(state.description??'')||state.category==='Detergen'){
   const qty=parseJerrycans(text);
   if(qty!==null)state.jerrycans=qty;
  }
@@ -115,7 +102,15 @@ export function applyExpense(previous:ExpenseState,utterance:string,today:string
  if(a.ambiguity){delete state.amount;state.issue=state.issue||'ambiguousAmount';}
  else if(a.values.length===1)state.amount=a.values[0];
  else if(expected==='amount'&&/\b(seratus|puluh|ratus|sejuta|seribu)\b/.test(t)){state.amount=undefined;}
- const cat=category(t);if(cat)state.category=cat;
+ const matchesCat=matchingExpenseCategories(t),cat=inferExpenseCategory(t);
+ // A follow-up providing only an amount, date or outlet must not override the
+ // detected category. If the first description mentions multiple categories,
+ // leave it unset until the user explicitly chooses a category.
+ if(expected==='category'||expected==='description'||!previous.description){
+  if(cat)state.category=cat;
+  else if(matchesCat.length>1||expected==='category')delete state.category;
+ }
+
  // Only extract a description from the first expense or an explicit answer, never from payment/amount replies.
  if((!state.description||expected==='description')&&!(expected==='outlet'&&!a.values.length)){
  let detail=text.replace(/\bpetty[ -]?cash\b/gi,'petty cash').replace(/\bpetty cash\b/gi,'kas kecil').replace(/^(?:aku|saya|ak)\s+(?:baru\s+)?/i,'');
@@ -123,11 +118,11 @@ export function applyExpense(previous:ExpenseState,utterance:string,today:string
  for(const span of a.spans)detail=detail.replace(new RegExp(span.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i'),' ');
  detail=detail.replace(/\b(?:bayar(?:\s+pakai|\s+via|\s+dengan)?|dibayar|tunai|cash|qris|transfer|bca|mandiri|bri|bni|kontan|uang kas|hari ini|kemarin|outlet aktif|outlet|cabang)\b/gi,' ').replace(/\b\d{1,4}[-/]\d{1,2}[-/]\d{2,4}\b/g,' ').replace(/\b(?:rp|rupiah|nominal|total|pengeluaran|catat|sebesar|untuk)\b/gi,' ').replace(/[,.!?;:-]+/g,' ').replace(/\s+/g,' ').trim().replace(/^(?:beli|membeli)\s*$/i,'');
  if(/[a-z]{3,}/i.test(detail)&&!/^\s*(?:lainnya|operasional|petty cash|bahan laundry|listrik dan air|transportasi|sudah lunas|sudah bayar)\s*$/i.test(detail))state.description=detail.slice(0,400);
- else if(expected==='description'&&cat&&detail.length>3)state.description=detail.slice(0,400);
+ else if(matchesCat.length>0&&detail.trim())state.description=detail.slice(0,400);
  }
  return state;
 }
 export function toExpenseDraft(s:ExpenseState,clientId:string):LedgerDraft{
- if(nextQuestion(s)!=='complete'||!s.amount||!s.category||!s.description||!s.outlet)throw Error('Informasi pengeluaran belum lengkap.');
- return {client_id:clientId,business_date:s.date,kind:'expense',category:s.category,amount:s.amount,method:'other',note:hasDetergent(s.description)?withJerrycanNote(s.description,s.jerrycans??null):s.description};
+ if(nextQuestion(s)!=='complete'||!s.amount||!s.category||!isExpenseCategory(s.category)||!s.description||!s.outlet)throw Error('Informasi pengeluaran belum lengkap.');
+ return {client_id:clientId,business_date:s.date,kind:'expense',category:s.category,amount:s.amount,method:'other',note:s.category==='Detergen'?withJerrycanNote(s.description,s.jerrycans??null):s.description};
 }

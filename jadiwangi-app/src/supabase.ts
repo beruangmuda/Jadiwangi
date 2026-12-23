@@ -128,6 +128,7 @@ export async function saveDetergentStock(c:Connection,outletId:string,quantity:n
  const {error}=await db.from('jw2_detergent_stock').upsert({owner_id:owner,outlet_id:outletId,quantity,checked_at:new Date().toISOString(),purchase_fingerprint:fingerprint},{onConflict:'owner_id,outlet_id'});fail(error);
 }
 export async function saveLedger(c:Connection,outlet:string,draft:LedgerDraft):Promise<LedgerEntry>{
+  if(draft.kind==='expense')validateLedgerChanges(draft,jakartaDate());
   const {db,owner}=await auth(c);const row={...draft,owner_id:owner,outlet_id:outlet};
   const {error}=await db.from('jw2_ledger').upsert(row,{onConflict:'owner_id,outlet_id,client_id',ignoreDuplicates:true});fail(error);
   const r=await db.from('jw2_ledger').select('id,client_id,business_date,kind,category,amount,method,note').eq('owner_id',owner).eq('outlet_id',outlet).eq('client_id',draft.client_id).single();fail(r.error);
