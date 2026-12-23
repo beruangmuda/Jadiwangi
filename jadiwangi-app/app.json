@@ -15,7 +15,11 @@
     "android": {
       "package": "app.jadiwangi.payroll",
       "versionCode": 5,
-      "allowBackup": false
+      "allowBackup": false,
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -32,6 +36,12 @@
         }
       ]
     ],
-    "icon": "./assets/jadiwangi.png"
+    "icon": "./assets/jadiwangi.png",
+    "extra": {
+      "eas": {
+        "projectId": "58aca660-0c58-468d-9645-2f8cb97faef5"
+      }
+    },
+    "owner": "pradito"
   }
 }
