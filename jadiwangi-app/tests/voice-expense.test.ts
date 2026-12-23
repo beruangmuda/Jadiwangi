@@ -2,7 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {startExpense,applyExpense,nextQuestion,toExpenseDraft} from '../src/voiceExpense.ts';
 const today='2026-12-23',outlet='Pulomas';
-const say=(input:string,s=startExpense(today))=>applyExpense(s,input,today,outlet);
+const confirmed=applyExpense(startExpense(today),'Pulomas',today,outlet);
+const say=(input:string,s=confirmed)=>applyExpense(s,input,today,outlet);
 test('full Indonesian spoken amount saves without follow-up',()=>{const s=say('Beli deterjen empat puluh lima ribu bayar tunai');assert.equal(nextQuestion(s),'complete');assert.equal(toExpenseDraft(s,'test').amount,45000);assert.equal(s.category,'Bahan laundry');assert.equal(s.method,'cash');});
 test('missing payment asks and retains prior utterance',()=>{const a=say('beli deterjen 45 ribu');assert.equal(nextQuestion(a),'method');const b=say('transfer',a);assert.equal(nextQuestion(b),'complete');assert.equal(b.amount,45000);assert.equal(b.method,'transfer');});
 test('multiple amounts never guesses total',()=>{const s=say('beli deterjen 45 ribu dan plastik 20 ribu bayar QRIS');assert.equal(nextQuestion(s),'amount');const b=say('65 ribu',s);assert.equal(nextQuestion(b),'complete');assert.equal(b.amount,65000);});
@@ -36,4 +37,29 @@ test('punctuation after nominal and reference numbers',()=>{
  assert.equal(say('beli detergent 50.000. tunai').amount,50000);
  assert.equal(say('beli detergent invoice 123456 bayar tunai').amount,undefined);
  assert.equal(say('beli detergent 50.000 invoice 123456 tunai').amount,50000);
+});
+
+const choices=[{id:'pul',name:'Pulomas · contoh'},{id:'dep',name:'Kalimulya · contoh'},{id:'bdg',name:'Ujungberung · contoh'}];
+const speak=(input:string,s=startExpense(today))=>applyExpense(s,input,today,choices[0].name,choices);
+test('no outlet is assumed, even with a valid active outlet and payment',()=>{
+ const a=speak('beli detergent 50.000 tunai');assert.equal(a.outlet,undefined);assert.equal(nextQuestion(a),'outlet');assert.throws(()=>toExpenseDraft(a,'x'));
+ const b=speak('Kalimulya',a);assert.equal(nextQuestion(b),'complete');assert.equal(b.outlet?.id,'dep');assert.equal(b.amount,50000);assert.equal(b.method,'cash');
+});
+test('outlet and payment independently collected, then reset for each transaction',()=>{
+ const a=speak('hari ini ambil 200.000 untuk petty cash');assert.equal(nextQuestion(a),'outlet');
+ const b=speak('Pulomas',a);assert.equal(nextQuestion(b),'method');assert.equal(b.outlet?.id,'pul');
+ const c=speak('tunai',b);assert.equal(nextQuestion(c),'complete');assert.equal(c.outlet?.id,'pul');
+ const d=speak('hari ini ambil 50.000 untuk kebersihan tunai');assert.equal(nextQuestion(d),'outlet');
+});
+test('explicit different outlet is accepted in the original utterance',()=>{
+ const s=speak('hari ini ambil 50.000 untuk kebersihan outlet Ujung Berung tunai');assert.equal(nextQuestion(s),'complete');assert.equal(s.outlet?.id,'bdg');
+});
+test('multiple, unknown or negated outlets cannot save',()=>{
+ const a=speak('beli detergent 50.000 tunai untuk Pulomas atau Kalimulya');assert.equal(nextQuestion(a),'outlet');assert.equal(a.outlet,undefined);
+ const b=speak('outlet Manggarai',a);assert.equal(nextQuestion(b),'outlet');assert.equal(b.outlet,undefined);
+ const c=speak('bukan Pulomas',b);assert.equal(nextQuestion(c),'outlet');assert.equal(c.outlet,undefined);
+ assert.equal(speak('Kalimulya · contoh',c).outlet?.id,'dep');
+});
+test('single outlet still requires an explicit answer',()=>{
+ const a=applyExpense(startExpense(today),'beli detergent 50.000 tunai',today,'Pulomas');assert.equal(nextQuestion(a),'outlet');assert.equal(a.outlet,undefined);
 });

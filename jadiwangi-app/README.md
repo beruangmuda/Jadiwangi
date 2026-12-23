@@ -25,7 +25,7 @@ npx expo export --platform web
 Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses database. Jangan commit credentials, .env, data export, atau data pribadi.
 
 ## 1.3.0 — Pencatatan pengeluaran lewat suara
-- **Beranda → Catat pengeluaran dengan suara.** Ucapkan "beli deterjen empat puluh lima ribu bayar tunai". Parser lokal bahasa Indonesia membaca nominal, keperluan, kategori, metode pembayaran, dan tanggal; outlet mengikuti pilihan aktif. Bila informasi tidak lengkap/ambigu, percakapan menanyakan satu hal dan menunggu jawaban. Setelah lengkap, simpan otomatis menggunakan ID idempoten, tampilkan konfirmasi hanya setelah server mengakui.
+- **Beranda → Catat pengeluaran dengan suara.** Ucapkan "beli deterjen empat puluh lima ribu bayar tunai". Parser lokal bahasa Indonesia membaca nominal, keperluan, kategori, metode pembayaran, dan tanggal; outlet wajib disebutkan atau dikonfirmasi di setiap transaksi (sejak v1.3.2). Bila informasi tidak lengkap/ambigu, percakapan menanyakan satu hal dan menunggu jawaban. Setelah lengkap, simpan otomatis menggunakan ID idempoten, tampilkan konfirmasi hanya setelah server mengakui.
 - Percakapan menolak pembatalan, jumlah ambigu, harga satuan tanpa total, transaksi belum dibayar dan outlet yang tidak cocok. Tanggal default hari ini WIB, "kemarin", tanggal lengkap didukung; transaksi yang bukan hari ini tidak dihitung sebagai arus kas hari ini.
 - Demo/Expo Go tanpa konfigurasi: tekan mikrofon keyboard perangkat, dikte kalimat, tekan Kirim ucapan. Contoh dan jawaban disimulasikan secara lokal, tanpa mengirim audio atau menyambung database. Teks pertanyaan dapat dibacakan melalui expo-speech. Untuk mikrofon langsung dalam aplikasi, setup layanan di bawah.
 - Mikrofon langsung: Expo Audio meminta izin hanya saat pengguna menekan Mulai bicara. Setelah berhenti (maksimal sekitar 29 detik), kirim satu klip ke Supabase Edge Function yang berotorisasi; hapus berkas cache lokal setelah diproses. Edge Function tidak menyimpan audio, tidak menulis transaksi, hanya meneruskan audio ke OpenAI untuk transkripsi. Jangan mengirim rekaman produksi sebelum Owner menyetujui penyedia dan setup/batas penggunaan.
@@ -36,3 +36,8 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 - Mendukung nominal tanpa awalan Rp atau satuan rupiah (misalnya 50.000). Shopee adalah kanal pembelian, bukan metode pembayaran; aplikasi akan menanyakan metode bila belum disebutkan.
 - Petty cash langsung dicatat sebagai pengeluaran sesuai keputusan Owner. Jangan catat kembali belanja dari alokasi tersebut sebagai pengeluaran yang sama; simpan rincian terpisah jika diperlukan. Kebersihan masuk kategori Operasional.
 - Jika metode pembayaran belum jelas, aplikasi menunggu jawaban; kata petty cash saja tidak otomatis berarti tunai.
+
+## 1.3.2 — Outlet wajib dalam pencatatan suara
+- Setiap transaksi suara dimulai tanpa outlet; aplikasi meminta outlet bila tidak disebutkan, termasuk ketika hanya ada satu outlet. Tidak ada default outlet.
+- Pilih atau sebutkan outlet yang terdaftar. Jika ambigu/keliru, aplikasi menunggu jawaban. Konfirmasi transaksi menampilkan nama outlet; penyimpanan dan retry memakai ID outlet yang sama.
+- Demo memisahkan transaksi pada tiga outlet contoh. Supabase tetap menjadi satu-satunya database untuk produksi.

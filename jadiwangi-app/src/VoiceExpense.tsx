@@ -3,34 +3,34 @@ import {AppState,Platform,Pressable,StyleSheet,Text,TextInput,View} from 'react-
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { File } from 'expo-file-system';
 import * as Speech from 'expo-speech';
-import {type LedgerDraft,jakartaDate} from './finance';
+import {type LedgerDraft,type Outlet,jakartaDate} from './finance';
 import {applyExpense,startExpense,nextQuestion,questionText,toExpenseDraft,methodLabel,type ExpenseState} from './voiceExpense';
 import {formatPayrollRupiah as rp,payrollColors as c} from './PayrollScreen';
 type Message={from:'assistant'|'user';text:string};
-type Props={outletName:string;demo:boolean;disabled:boolean;onSave:(d:LedgerDraft)=>Promise<void>;onTranscribe?:(audio:ArrayBuffer,mime:string)=>Promise<string>;onClose:()=>void;onBusy?:(value:boolean)=>void};
+type Props={outletName:string;outlets:Outlet[];demo:boolean;disabled:boolean;onSave:(d:LedgerDraft,outletId:string)=>Promise<void>;onTranscribe?:(audio:ArrayBuffer,mime:string)=>Promise<string>;onClose:()=>void;onBusy?:(value:boolean)=>void};
 const seed='Sebutkan pengeluaranmu, misalnya: beli deterjen 45 ribu bayar tunai.';
 function Btn({label,action,primary=false,disabled=false}:{label:string;action:()=>void;primary?:boolean;disabled?:boolean}){
 return <Pressable accessibilityRole="button" disabled={disabled} onPress={action} style={[s.button,primary&&s.primary,disabled&&{opacity:.45}]}><Text style={[s.action,primary&&{color:'#171026'}]}>{label}</Text></Pressable>;
 }
-export function VoiceExpense({outletName,demo,disabled,onSave,onTranscribe,onClose,onBusy}:Props){
+export function VoiceExpense({outletName,outlets,demo,disabled,onSave,onTranscribe,onClose,onBusy}:Props){
  const today=jakartaDate(),[draft,setDraft]=useState<ExpenseState>(startExpense(today)),[messages,setMessages]=useState<Message[]>([{from:'assistant',text:seed}]),[text,setText]=useState(''),[speech,setSpeech]=useState(true),[recording,setRecording]=useState(false),[working,setWorking]=useState(false),[pendingSave,setPendingSave]=useState(false),[saved,setSaved]=useState(false),[error,setError]=useState('');
- const recorder=useAudioRecorder(RecordingPresets.HIGH_QUALITY);const lock=useRef(false),recordingRef=useRef(false),alive=useRef(true),timer=useRef<ReturnType<typeof setTimeout>|null>(null),pending=useRef<LedgerDraft|null>(null),stateRef=useRef(draft);
+ const recorder=useAudioRecorder(RecordingPresets.HIGH_QUALITY);const lock=useRef(false),recordingRef=useRef(false),alive=useRef(true),timer=useRef<ReturnType<typeof setTimeout>|null>(null),pending=useRef<{draft:LedgerDraft;outlet:Outlet}|null>(null),stateRef=useRef(draft);
  function respond(message:string){if(!alive.current)return;setMessages(old=>[...old,{from:'assistant',text:message}]);if(speech){try{void Speech.stop().catch(()=>{});Speech.speak(message,{language:'id-ID',rate:.93});}catch{/* Displayed text remains available if TTS is unsupported. */}}}
  function setRecordingSafe(v:boolean){recordingRef.current=v;if(alive.current)setRecording(v);onBusy?.(v||lock.current||!!pending.current);}
  function setWork(v:boolean){lock.current=v;if(alive.current)setWorking(v);onBusy?.(v||recordingRef.current||!!pending.current);}
- async function save(d:LedgerDraft){
-   pending.current=d;setPendingSave(true);
-   try{await onSave(d);if(!alive.current)return;pending.current=null;setPendingSave(false);setSaved(true);respond('Tercatat'+(demo?' di demo':'')+': '+rp(d.amount)+' untuk '+d.note+', kategori '+d.category+', '+methodLabel(d.method)+'.');}
+ async function save(record:{draft:LedgerDraft;outlet:Outlet}){
+   const {draft:d,outlet}=record;pending.current=record;setPendingSave(true);
+   try{await onSave(d,outlet.id);if(!alive.current)return;pending.current=null;setPendingSave(false);setSaved(true);respond('Tercatat'+(demo?' di demo':'')+': '+rp(d.amount)+' untuk '+d.note+', kategori '+d.category+', '+methodLabel(d.method)+', outlet '+outlet.name+'.');}
    catch(e){if(alive.current){setError(e instanceof Error?e.message:'Penyimpanan belum terkonfirmasi.');respond('Belum terkonfirmasi. Coba simpan ulang menggunakan transaksi yang sama.');}}
  }
  async function process(utterance:string){
    const value=utterance.trim();if(!value||!alive.current||saved||pending.current)return;
    setText('');setError('');setMessages(old=>[...old,{from:'user',text:value}]);
-   const next=applyExpense(stateRef.current,value,today,outletName);stateRef.current=next;setDraft(next);
+   const next=applyExpense(stateRef.current,value,today,outletName,outlets);stateRef.current=next;setDraft(next);
    if(nextQuestion(next)==='complete'){
      const d=toExpenseDraft(next,Date.now()+'-voice-'+Math.random().toString(36).slice(2));
-     await save(d);
-   }else respond(questionText(next,outletName));
+     if(!next.outlet)throw Error('Outlet belum dipilih.');await save({draft:d,outlet:next.outlet});
+   }else respond(questionText(next,outletName,outlets));
  }
  async function submit(value:string){if(lock.current||recordingRef.current||!value.trim()||disabled||pending.current)return;setWork(true);try{await process(value);}finally{setWork(false);}}
  function reset(){if(lock.current||recordingRef.current||pending.current)return;const next=startExpense(jakartaDate());stateRef.current=next;setDraft(next);setMessages([{from:'assistant',text:seed}]);setText('');setError('');setSaved(false);}
@@ -60,12 +60,13 @@ export function VoiceExpense({outletName,demo,disabled,onSave,onTranscribe,onClo
  useEffect(()=>{alive.current=true;const sub=AppState.addEventListener('change',st=>{if(st!=='active'&&recordingRef.current){if(timer.current)clearTimeout(timer.current);void discardAudio();}});return()=>{alive.current=false;sub.remove();if(timer.current)clearTimeout(timer.current);void discardAudio();void Speech.stop();onBusy?.(false);};},[]);
  const cancelled=nextQuestion(draft)==='cancelled',done=saved||cancelled,available=!done&&!pendingSave&&!working&&!recording&&!disabled;
  return <View style={s.wrap}>
- <View style={s.top}><View style={{flex:1}}><Text accessibilityRole="header" style={s.title}>Catat dengan suara</Text><Text style={s.muted}>{demo?'DEMO · data contoh, tidak tersimpan permanen':outletName+' · tanggal transaksi sesuai ucapan, default hari ini'}</Text></View><Btn label="Tutup" disabled={working||recording||pendingSave} action={onClose}/></View>
+ <View style={s.top}><View style={{flex:1}}><Text accessibilityRole="header" style={s.title}>Catat dengan suara</Text><Text style={s.muted}>{demo?'DEMO · data contoh, tidak tersimpan permanen':'Outlet wajib dipilih · tanggal transaksi sesuai ucapan, default hari ini'}</Text></View><Btn label="Tutup" disabled={working||recording||pendingSave} action={onClose}/></View>
  <View style={s.top}><Text style={s.muted}>{speech?'Umpan balik suara aktif':'Umpan balik suara mati'}</Text><Btn label={speech?'Matikan suara':'Aktifkan suara'} action={()=>{setSpeech(!speech);void Speech.stop();}}/></View>
  {messages.map((item,i)=><View key={i} style={[s.bubble,item.from==='user'?s.user:s.assistant]}><Text style={s.who}>{item.from==='user'?'Kamu':'Jadiwangi'}</Text><Text selectable style={s.message}>{item.text}</Text></View>)}
- <View style={s.summary}><Text style={s.summaryLabel}>Informasi transaksi</Text><Text style={s.message}>Nominal: {draft.amount?rp(draft.amount):'Belum disebutkan'}</Text><Text style={s.muted}>Kategori: {draft.category??'—'} · Metode: {draft.method?methodLabel(draft.method):'—'}</Text><Text style={s.muted}>Keperluan: {draft.description??'—'} · Tanggal: {draft.date}</Text></View>
+ <View style={s.summary}><Text style={s.summaryLabel}>Informasi transaksi</Text><Text style={s.message}>Outlet: {draft.outlet?.name??'Belum disebutkan'}</Text><Text style={s.message}>Nominal: {draft.amount?rp(draft.amount):'Belum disebutkan'}</Text><Text style={s.muted}>Kategori: {draft.category??'—'} · Metode: {draft.method?methodLabel(draft.method):'—'}</Text><Text style={s.muted}>Keperluan: {draft.description??'—'} · Tanggal: {draft.date}</Text></View>
  {!done&&!pendingSave&&<>
  {onTranscribe?<><Text style={s.muted}>Saat berhenti merekam, audio dikirim ke layanan transkripsi OpenAI melalui Supabase. Tidak disimpan sebagai rekaman di database. Maksimal 30 detik.</Text><Btn primary label={recording?'■ Selesai bicara':'🎙 Mulai bicara'} disabled={working||disabled} action={()=>void(recording?stopRecording():startRecording())}/></>:<Text style={s.muted}>Gunakan mikrofon pada keyboard HP untuk mendikte, lalu tekan Kirim. Mikrofon dalam aplikasi tersedia setelah layanan transkripsi dikonfigurasi.</Text>}
+ {nextQuestion(draft)==='outlet'&&<View style={s.actions}>{outlets.map(o=><Btn key={o.id} label={o.name} disabled={!available} action={()=>void submit(o.name)}/>)}</View>}
  <TextInput accessibilityLabel="Ucapan atau jawaban" value={text} onChangeText={setText} placeholder="Katakan atau ketik jawabanmu…" placeholderTextColor={c.muted} style={s.input} editable={available} onSubmitEditing={()=>void submit(text)} returnKeyType="send" maxLength={500}/>
  <View style={s.actions}><Btn primary label="Kirim ucapan" disabled={!available||!text.trim()} action={()=>void submit(text)}/>{demo&&messages.length===1&&<Btn label="Coba contoh" disabled={!available} action={()=>void submit('Beli deterjen 45 ribu')}/>}</View></>}
  {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}
