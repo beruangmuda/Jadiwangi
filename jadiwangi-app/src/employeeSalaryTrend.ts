@@ -35,3 +35,17 @@ export function employeeSalaryTrend(book:Book,year:number,employee:string):Salar
     return {month,net,change,percent};
   });
 }
+
+// A signed, zero-based chart; missing months are never rendered as zero.
+export function salaryChartGeometry(rows:readonly SalaryTrendMonth[],height:number){
+ const values=rows.flatMap(r=>r.net===null?[]:[r.net]);
+ const high=Math.max(0,...values),low=Math.min(0,...values),span=high-low;
+ const y=(n:number)=>span===0?height:Math.max(0,Math.min(height,(high-n)/span*height));
+ const zero=y(0);
+ const ticks=span===0?[{value:0,y:zero}]:[high,Math.round((high+low)/2),low].filter((v,i,a)=>a.indexOf(v)===i).map(value=>({value,y:y(value)}));
+ return {zero,ticks,bars:rows.map(r=>{
+  if(r.net===null)return null;
+  const point=y(r.net),length=Math.max(2,Math.abs(point-zero)),top=Math.min(point,zero);
+  return {top:Math.max(0,Math.min(height-length,top)),height:length};
+ })};
+}

@@ -114,3 +114,7 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 ## 1.5.3 — Gaji bersih konsisten
 - Ringkasan slip, laporan bulanan, tahunan, tren, omzet setelah gaji, dan COGS hanya menampilkan/menggunakan gaji bersih (setelah kasbon dan terlambat).
 - Komponen slip serta riwayat tetap utuh. Laporan adalah basis gaji bersih, tidak termasuk pembayaran kasbon terpisah, sehingga bukan ukuran biaya tenaga kerja penuh.
+
+## 1.5.4 — Grafik interaktif tren gaji
+- Grafik 12 bulan per pegawai; hijau naik, merah turun, ungu tetap atau belum dibandingkan. Ketuk bulan atau pakai tombol panah untuk nominal dan perubahan dari bulan sebelumnya.
+- Grafik tidak menganggap bulan kosong sebagai nol; sumbu menampilkan nilai negatif dan nol sesuai data. Rincian 12 bulan tertutup secara default.

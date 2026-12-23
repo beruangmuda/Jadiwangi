@@ -31,3 +31,13 @@ test('cuci satuan enters employee salary trend while historical missing piece pa
  assert.equal(rows[1].change,400);
  assert.equal(rows[1].percent,40);
 });
+
+import {salaryChartGeometry} from '../src/employeeSalaryTrend.ts';
+test('salary chart uses signed baseline and distinguishes missing from recorded zero',()=>{
+ const rows=[100,null,0,-50].map((net,i)=>({month:'2026-0'+(i+1),net,change:null,percent:null}));
+ const g=salaryChartGeometry(rows,150);
+ assert.equal(g.zero,100);assert.deepEqual(g.bars[0],{top:0,height:100});assert.equal(g.bars[1],null);
+ assert.deepEqual(g.bars[2],{top:100,height:2});assert.deepEqual(g.bars[3],{top:100,height:50});
+ const zero=salaryChartGeometry([{month:'2026-01',net:0,change:null,percent:null}],150);
+ assert.deepEqual(zero.bars,[{top:148,height:2}]);assert.equal(zero.zero,150);
+});
