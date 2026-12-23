@@ -149,3 +149,8 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 
 ## 1.5.12 — Informasi versi aplikasi
 - Setelan memuat Tentang aplikasi, versi dan nomor build yang dibaca langsung dari app.json, bukan nilai hardcode. Rilis menggabungkan seluruh penyempurnaan 1.5.7–1.5.11.
+
+### v1.5.13
+- Setelan: Kelola transaksi per outlet aktif, periode bulanan, pencarian, revisi detail dan hapus dengan konfirmasi eksplisit. Beranda dan laporan memakai data yang telah direvisi.
+- Supabase: RLS Owner tetap berlaku; UPDATE hanya kolom detail, DELETE hanya transaksi pemilik yang disetujui. Perubahan bersamaan dilindungi oleh pengecekan nilai sebelumnya.
+- Informasi versi dan build diringkas menjadi satu baris kecil.

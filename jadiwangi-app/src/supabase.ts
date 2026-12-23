@@ -6,6 +6,7 @@ import type { Book, MonthRecord, PayrollRecord, ArchiveRecord } from './data';
 import type { Profile } from './profiles';
 import type { LedgerEntry, LedgerDraft, Outlet } from './finance';
 import { jakartaDate } from './finance';
+import {validateLedgerChanges,type LedgerChanges} from './ledgerManagement';
 import {readAllReportPages,type ReportRow} from './expenseReport';
 import {purchaseFingerprint,detergentCycles,type CycleActual} from './detergentCycle';
 import type {DetergentStock} from './detergentStock';
@@ -132,6 +133,21 @@ export async function saveLedger(c:Connection,outlet:string,draft:LedgerDraft):P
   const r=await db.from('jw2_ledger').select('id,client_id,business_date,kind,category,amount,method,note').eq('owner_id',owner).eq('outlet_id',outlet).eq('client_id',draft.client_id).single();fail(r.error);
   if(!r.data||Number(r.data.amount)!==draft.amount||r.data.kind!==draft.kind||r.data.category!==draft.category||r.data.business_date!==draft.business_date||r.data.method!==draft.method||r.data.note!==draft.note)throw Error('ID transaksi sudah digunakan untuk data yang berbeda. Jangan simpan ulang sebelum rekonsiliasi.');
   return {...r.data,amount:Number(r.data.amount)} as LedgerEntry;
+}
+
+// Restrict every mutation to the active owner's outlet and compare against the
+// row the user reviewed so a second device's changes cannot be overwritten.
+const ledgerFields='id,client_id,business_date,kind,category,amount,method,note';
+export async function reviseLedger(c:Connection,outletId:string,original:LedgerEntry,change:LedgerChanges|null):Promise<LedgerEntry|null>{
+ const {db,owner}=await auth(c);
+ const table=db.from('jw2_ledger');
+ const mutation=change===null?table.delete():table.update(validateLedgerChanges(change,jakartaDate()));
+ const r=await mutation.eq('owner_id',owner).eq('outlet_id',outletId).eq('id',original.id).eq('client_id',original.client_id)
+  .eq('business_date',original.business_date).eq('kind',original.kind).eq('category',original.category)
+  .eq('amount',original.amount).eq('method',original.method).eq('note',original.note).select(ledgerFields).maybeSingle();
+ fail(r.error);
+ if(!r.data)throw Error('Transaksi telah berubah atau dihapus. Muat ulang daftar sebelum melanjutkan.');
+ return change===null?null:{...r.data,amount:Number(r.data.amount)} as LedgerEntry;
 }
 
 // This request is made only after a user explicitly records a clip and chooses to send it.

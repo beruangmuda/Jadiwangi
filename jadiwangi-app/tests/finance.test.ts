@@ -34,3 +34,20 @@ test('old wash profile/slip with no piece count or rate keeps exact amount; defa
  assert.equal(calculatePayroll({...defaultPayrollInput,washingPieces:12}).totals?.washingPiecesPay,0);
  for(const count of [-1,'1,5','abc'])assert.equal(calculatePayroll({...defaultPayrollInput,washingPieces:count}).totals,null);
 });
+
+import {ledgerChanges,validateLedgerChanges,replaceLedgerRow} from '../src/ledgerManagement.ts';
+test('transaction revisions reject invalid dates and amounts, keep identity',()=>{
+ const row=exampleLedger()[0],draft=ledgerChanges(row);
+ assert.equal('client_id' in draft,false);
+ assert.equal(validateLedgerChanges({...draft,amount:50000},row.business_date).amount,50000);
+ for(const input of [{...draft,amount:0},{...draft,business_date:'2026-02-30'},{...draft,business_date:'9999-01-01'},{...draft,category:' '},{...draft,note:'a'.repeat(501)}])assert.throws(()=>validateLedgerChanges(input,row.business_date));
+});
+test('revision and deletion update today ledger without duplicates or backdated entries',()=>{
+ const rows=exampleLedger(),original=rows[0],corrected={...original,amount:50000};
+ const changed=replaceLedgerRow(rows,original.id,corrected,original.business_date);
+ assert.equal(changed.length,rows.length);assert.equal(changed.find(r=>r.id===original.id)?.amount,50000);
+ assert.equal(totalLedger(changed).income,totalLedger(rows).income-original.amount+50000);
+ const backdate=replaceLedgerRow(rows,original.id,{...corrected,business_date:'2020-01-01'},original.business_date);
+ assert.equal(backdate.length,rows.length-1);assert.equal(backdate.some(r=>r.id===original.id),false);
+ assert.equal(replaceLedgerRow(rows,original.id,null).length,rows.length-1);
+});

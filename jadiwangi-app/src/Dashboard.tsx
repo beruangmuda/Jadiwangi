@@ -5,8 +5,7 @@ import {Text,View,Pressable,TextInput,StyleSheet,useWindowDimensions} from 'reac
 import {type LedgerDraft,type LedgerEntry,type Outlet,jakartaDate,totalLedger,parseAmount} from './finance';
 import {formatPayrollRupiah as rp,payrollColors as c} from './PayrollScreen';
 const money={income:'#61E1B0',expense:'#FF829D'};
-const categories={income:['Laundry kiloan','Laundry satuan','Antar jemput','Lainnya'],expense:['Bahan laundry','Detergen (jerigen)','Petty cash','Air PAM','Listrik','Listrik & air','WiFi','Tabungan sewa ruko','Sewa ruko','Operasional','Transportasi','Pembayaran gaji/kasbon','Lainnya']};
-const methods=[['cash','Tunai'],['qris','QRIS'],['transfer','Transfer'],['other','Lainnya']] as const;
+import {ledgerCategories as categories,ledgerMethods as methods} from './ledgerManagement';
 function Button({label,action,primary=false,disabled=false,manual=false,voice=false}:{label:string;action:()=>void;primary?:boolean;disabled?:boolean;manual?:boolean;voice?:boolean}){
  return <Pressable accessibilityRole="button" disabled={disabled} onPress={action} style={[s.button,manual&&s.manualButton,primary&&s.primary,voice&&s.voiceButton,disabled&&{opacity:.45}]}>
  {voice&&<View accessibilityElementsHidden importantForAccessibility="no" style={s.mic}><View style={s.micCapsule}/><View style={s.micCradle}/><View style={s.micStand}/></View>}
