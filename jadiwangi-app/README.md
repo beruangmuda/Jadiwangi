@@ -146,3 +146,6 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 ## 1.5.11 — Outlet laporan seragam
 - Pengeluaran dan Gaji & Omzet mengikuti outlet aktif Beranda; nama cabang hanya ditampilkan sebagai informasi.
 - Shortcut COGS pada Beranda dihapus. COGS tetap dapat dibuka pada Detail di Gaji & Omzet.
+
+## 1.5.12 — Informasi versi aplikasi
+- Setelan memuat Tentang aplikasi, versi dan nomor build yang dibaca langsung dari app.json, bukan nilai hardcode. Rilis menggabungkan seluruh penyempurnaan 1.5.7–1.5.11.
