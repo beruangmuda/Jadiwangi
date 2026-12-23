@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {moveMonth,reportPeriod,summarizeExpenses,readAllReportPages,customReportPeriod,formatDateInput,parseReportDate,type ReportRow} from '../src/expenseReport.ts';
+import {moveMonth,reportPeriod,summarizeExpenses,readAllReportPages,customReportPeriod,calendarDays,formatDateInput,parseReportDate,type ReportRow} from '../src/expenseReport.ts';
 const row=(id:string,outlet_id:string,business_date:string,kind:'income'|'expense',amount:number,category='Operasional'):ReportRow=>({id,client_id:id,outlet_id,business_date,kind,amount,category,method:'cash',note:''});
 test('monthly scope excludes income, other dates and other outlets',()=>{
  const p=reportPeriod('2026-12-23','month','2026-12');
@@ -44,4 +44,16 @@ test('date input normalizes numeric and ISO paste, checks real date and order',(
  assert.equal(formatDateInput('23122026'),'23-12-2026');assert.equal(formatDateInput('2026-12-23'),'23-12-2026');
  assert.equal(parseReportDate('29-02-2028'),'2028-02-29');assert.equal(parseReportDate('29-02-2026'),null);assert.equal(parseReportDate('31-11-2026'),null);
  assert.throws(()=>customReportPeriod('23-12-2026','22-12-2026','2026-12-23'));assert.throws(()=>customReportPeriod('23-12-2026','24-12-2026','2026-12-23'));assert.throws(()=>customReportPeriod('','23-12-2026','2026-12-23'));
+});
+
+test('calendar grid is Monday-first and handles month edges and leap years',()=>{
+ const dec=calendarDays('2026-12');assert.equal(dec.length,42);assert.equal(dec[0],null);assert.equal(dec[1],'2026-12-01');assert.equal(dec.filter(Boolean).length,31);
+ const feb=calendarDays('2028-02');assert.equal(feb.filter(Boolean).length,29);assert.ok(feb.includes('2028-02-29'));assert.ok(!calendarDays('2026-02').includes('2026-02-29'));
+});
+test('payment filter changes totals and category/outlet breakdown, not just details',()=>{
+ const period=reportPeriod('2026-12-23','month','2026-12');
+ const entries=[row('cash','pul','2026-12-01','expense',50),{...row('tr','dep','2026-12-02','expense',200,'Bahan laundry'),method:'transfer' as const},{...row('qr','pul','2026-12-02','expense',75),method:'qris' as const},{...row('oth','dep','2026-12-02','expense',10),method:'other' as const}];
+ const ids=['pul','dep'];assert.equal(summarizeExpenses(entries,ids,period).total,335);
+ const tr=summarizeExpenses(entries,ids,period,'transfer');assert.equal(tr.total,200);assert.equal(tr.count,1);assert.equal(tr.outlets[0].key,'dep');assert.equal(tr.categories[0].key,'Bahan laundry');
+ assert.equal(summarizeExpenses(entries,['pul'],period,'cash').total,50);assert.equal(summarizeExpenses(entries,ids,period,'qris').total,75);assert.equal(summarizeExpenses(entries,ids,period,'other').total,10);
 });

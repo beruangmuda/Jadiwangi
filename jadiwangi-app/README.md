@@ -49,3 +49,7 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 
 ## 1.4.1 — Filter periode laporan
 - Pilih Bulan ini, Kemarin, Hari ini atau Rentang tanggal mulai–sampai. Navigasi bulan sebelumnya tetap tersedia. Rentang tanggal mencakup kedua tanggal, memakai kalender WIB, memvalidasi tanggal dan urutan, serta disaring pada semua ringkasan, kategori, outlet dan rincian transaksi.
+
+## 1.4.2 — Kalender rentang tanggal dan filter metode bayar
+- Tanggal mulai/sampai dipilih pada kalender dengan animasi modal native (dihilangkan jika reduced motion aktif); tanggal di luar batas tidak dapat dipilih. Terapkan periode setelah kedua tanggal dipilih.
+- Filter semua metode, Tunai, Transfer, QRIS, atau Lainnya. Total, grafik, outlet, kategori dan rincian langsung dihitung dari subset yang sama. Demo menyertakan beberapa metode bayar ilustrasi.

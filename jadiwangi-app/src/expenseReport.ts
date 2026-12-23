@@ -1,6 +1,7 @@
 import type {LedgerEntry} from './finance';
 export type ReportRow=LedgerEntry&{outlet_id:string};
 export type Period={start:string;end:string;label:string};
+export type MethodFilter=LedgerEntry['method']|'all';
 export function moveMonth(month:string,step:number){const date=new Date(month+'-01T12:00:00Z');date.setUTCMonth(date.getUTCMonth()+step);return date.toISOString().slice(0,7);}
 const fmt=(date:string,options:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat('id-ID',{...options,timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
 export const formatReportDate=(date:string)=>fmt(date,{day:'numeric',month:'short',year:'numeric'});
@@ -26,9 +27,15 @@ export function customReportPeriod(startInput:string,endInput:string,today:strin
  if(last>today)throw Error('Tanggal sampai tidak boleh melebihi hari ini.');
  return {start,end:shiftReportDate(last,1),label:start===last?formatReportDate(start):formatReportDate(start)+' – '+formatReportDate(last)};
 }
-export function summarizeExpenses(rows:ReportRow[],ids:string[],period:Period){
+// Monday-first, six complete weeks; null cells are outside the selected month.
+export function calendarDays(month:string):(string|null)[]{
+ const first=new Date(month+'-01T12:00:00Z'),offset=(first.getUTCDay()+6)%7;
+ const last=new Date(first);last.setUTCMonth(last.getUTCMonth()+1);last.setUTCDate(0);
+ return Array.from({length:42},(_,i)=>{const day=i-offset+1;return day>0&&day<=last.getUTCDate()?month+'-'+String(day).padStart(2,'0'):null;});
+}
+export function summarizeExpenses(rows:ReportRow[],ids:string[],period:Period,method:MethodFilter='all'){
  const allowed=new Set(ids),unique=new Map<string,ReportRow>();
- for(const row of rows)if(row.kind==='expense'&&allowed.has(row.outlet_id)&&row.business_date>=period.start&&row.business_date<period.end)unique.set(row.outlet_id+'|'+row.id,row);
+ for(const row of rows)if(row.kind==='expense'&&(method==='all'||row.method===method)&&allowed.has(row.outlet_id)&&row.business_date>=period.start&&row.business_date<period.end)unique.set(row.outlet_id+'|'+row.id,row);
  const items=[...unique.values()].sort((a,b)=>b.business_date.localeCompare(a.business_date)||b.id.localeCompare(a.id));
  const total=items.reduce((sum,r)=>sum+r.amount,0);
  function group(key:(r:ReportRow)=>string){const groups=new Map<string,{key:string;amount:number;count:number}>();for(const row of items){const k=key(row),v=groups.get(k)??{key:k,amount:0,count:0};v.amount+=row.amount;v.count++;groups.set(k,v);}return [...groups.values()].sort((a,b)=>b.amount-a.amount||a.key.localeCompare(b.key));}
