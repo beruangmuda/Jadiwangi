@@ -41,3 +41,13 @@ test('salary chart uses signed baseline and distinguishes missing from recorded 
  const zero=salaryChartGeometry([{month:'2026-01',net:0,change:null,percent:null}],150);
  assert.deepEqual(zero.bars,[{top:148,height:2}]);assert.equal(zero.zero,150);
 });
+
+import {totalSalaryTrend} from '../src/employeeSalaryTrend.ts';
+test('total chart sums each employee net, deduplicates archives, and breaks down the same selected-month total',()=>{
+ const b={...book,payroll:[...book.payroll,payroll('2026-01','Budi',800)],months:[{month:'2026-01',revenue:null,payrollComplete:true},{month:'2026-12',revenue:null,payrollComplete:true}]};
+ const rows=totalSalaryTrend(b,2026);
+ assert.equal(rows[0].net,1900);assert.equal(rows[0].change,900);assert.equal(rows[0].complete,true);
+ assert.equal(rows[0].employees.length,2);assert.deepEqual(rows[0].employees.map(e=>e.net),[1100,800]);assert.equal(rows[0].employees.reduce((s,e)=>s+e.net,0),rows[0].net);
+ assert.equal(rows[1].net,450);assert.equal(rows[1].employees.length,1);assert.equal(rows[6].net,null);
+ assert.equal(rows[11].net,0);assert.deepEqual(rows[11].employees,[]);
+});

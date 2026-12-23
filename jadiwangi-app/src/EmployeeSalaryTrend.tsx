@@ -1,8 +1,7 @@
 import {useState} from 'react';
 import {Pressable,StyleSheet,Text,View} from 'react-native';
 import type {Book} from './data';
-import {employeeSalaryTrend,employeeTrendOptions,salaryChartGeometry,type SalaryTrendMonth} from './employeeSalaryTrend';
-import {FilterDropdown} from './FilterDropdown';
+import {totalSalaryTrend,salaryChartGeometry} from './employeeSalaryTrend';
 import {formatPayrollRupiah as rp,payrollColors as c} from './PayrollScreen';
 
 const months=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
@@ -15,37 +14,31 @@ function changeLabel(change:number|null,pct:number|null){
 }
 const shortMonths=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
 const chartHeight=146;
-const colorOf=(row:SalaryTrendMonth)=>row.change===null?'#B798FF':row.change>0?c.positive:row.change<0?c.danger:'#B798FF';
 function axisLabel(n:number){
  const f=new Intl.NumberFormat('id-ID',{maximumFractionDigits:1});
  return Math.abs(n)>=1000000?'Rp'+f.format(n/1000000)+' jt':Math.abs(n)>=1000?'Rp'+f.format(n/1000)+' rb':rp(n);
 }
 export function EmployeeSalaryTrend({book,year}:{book:Book;year:number}){
- const [selected,setSelected]=useState(''),[open,setOpen]=useState(false);
- const [point,setPoint]=useState<{employee:string;year:number;index:number}|null>(null);
+ const [point,setPoint]=useState<{year:number;index:number}|null>(null);
  const [showRows,setShowRows]=useState(false);
- const options=employeeTrendOptions(book),employee=options.find(o=>o.value===selected)??options[0];
- const rows=employee?employeeSalaryTrend(book,year,employee.value):[];
+ const rows=totalSalaryTrend(book,year);
  const recorded=rows.filter(row=>row.net!==null);
  const total=recorded.reduce((sum,row)=>sum+(row.net??0),0);
  const last=rows.map(row=>row.net!==null).lastIndexOf(true);
- const active=point?.employee===employee?.value&&point?.year===year?point.index:Math.max(0,last);
+ const active=point?.year===year?point.index:Math.max(0,last);
  const chosen=rows[active];
  const geometry=salaryChartGeometry(rows,chartHeight);
- const selectPoint=(index:number)=>{if(employee&&index>=0&&index<12)setPoint({employee:employee.value,year,index});};
+ const selectPoint=(index:number)=>{if(index>=0&&index<12)setPoint({year,index});};
  return <View style={s.card}>
   <Text accessibilityRole="header" style={s.title}>Tren gaji pegawai</Text>
-  <Text style={s.muted}>Gaji bersih per bulan · {year}</Text>
-  <Text style={s.label}>Pilih pegawai</Text>
-  <FilterDropdown label="Pilih pegawai" value={employee?.value} options={options} expanded={open} onExpandedChange={setOpen} onChange={v=>{setSelected(v);setPoint(null);setShowRows(false)}} placeholder="Belum ada pegawai"/>
-  {!employee?<Text style={s.muted}>Daftarkan pegawai atau simpan slip gaji untuk melihat tren.</Text>:<>
+  <Text style={s.muted}>Total gaji bersih seluruh pegawai · {year}</Text>
    <View style={s.summary}>
     <View style={s.metric}><Text style={s.muted}>Total gaji tercatat</Text><Text style={s.big}>{recorded.length?rp(total):'—'}</Text><Text style={s.muted}>{recorded.length} dari 12 bulan</Text></View>
     <View style={s.metric}><Text style={s.muted}>Rata-rata / bulan</Text><Text style={s.big}>{recorded.length?rp(Math.round(total/recorded.length)):'—'}</Text><Text style={s.muted}>Bulan tercatat saja</Text></View>
    </View>
-   {!recorded.length?<Text style={s.muted}>Belum ada slip gaji tercatat untuk pegawai ini pada {year}.</Text>:<>
+   {!recorded.length?<Text style={s.muted}>Belum ada slip gaji tercatat pada {year}.</Text>:<>
     <View style={s.chartCard}>
-     <View style={s.chartHeader}><Text style={s.label}>Gaji bersih Januari–Desember</Text><Text style={s.muted}>Ketuk bulan</Text></View>
+     <View style={s.chartHeader}><Text style={s.label}>Total gaji Januari–Desember</Text><Text style={s.muted}>Ketuk bulan</Text></View>
      <View style={s.chartRow}>
       <View style={s.axis}>{geometry.ticks.map(t=><Text key={t.value} numberOfLines={1} style={[s.tick,{top:Math.max(-6,Math.min(chartHeight-8,t.y-7))}]}>{axisLabel(t.value)}</Text>)}</View>
       <View style={s.plot}>
@@ -53,14 +46,13 @@ export function EmployeeSalaryTrend({book,year}:{book:Book;year:number}){
        <View style={s.columns}>{rows.map((row,i)=>{
         const bar=geometry.bars[i],selectedBar=i===active;
         return <Pressable key={row.month} accessibilityRole="button" accessibilityState={{selected:selectedBar}} accessibilityLabel={months[i]+' '+(row.net===null?'belum ada data':rp(row.net)+', '+changeLabel(row.change,row.percent))} onPress={()=>selectPoint(i)} style={s.column}>
-         <View style={[s.lane,selectedBar&&s.selectedLane]}>{bar&&<View style={[s.chartBar,{top:bar.top,height:bar.height,backgroundColor:colorOf(row)},selectedBar&&s.selectedBar]}/>}</View>
+         <View style={[s.lane,selectedBar&&s.selectedLane]}>{bar&&<View style={[s.chartBar,{top:bar.top,height:bar.height,backgroundColor:selectedBar?'#B798FF':'#8067B9'},selectedBar&&s.selectedBar]}/>}</View>
          <Text numberOfLines={1} style={[s.monthLabel,selectedBar&&s.selectedLabel]}>{shortMonths[i]}</Text>
         </Pressable>;
        })}</View>
       </View>
      </View>
-     <View style={s.legend}>{[['Naik',c.positive],['Turun',c.danger],['Tetap / awal','#B798FF']].map(([label,color])=><View key={label} style={s.legendItem}><View style={[s.dot,{backgroundColor:color}]}/><Text style={s.legendText}>{label}</Text></View>)}</View>
-     <Text style={s.muted}>Bulan kosong = belum ada data.</Text>
+     <Text style={s.muted}>Ketuk batang untuk rincian tiap pegawai. Bulan kosong = belum ada data.</Text>
     </View>
     {chosen&&<View style={s.latest}>
      <View style={s.detailHeader}>
@@ -68,17 +60,24 @@ export function EmployeeSalaryTrend({book,year}:{book:Book;year:number}){
       <View style={{flex:1,gap:4}}><Text style={s.muted}>{months[active]} {year}</Text><Text accessibilityLiveRegion="polite" style={s.big}>{chosen.net===null?'Belum ada data':rp(chosen.net)}</Text></View>
       <Pressable accessibilityRole="button" accessibilityLabel="Bulan tren berikutnya" disabled={active===11} onPress={()=>selectPoint(active+1)} style={[s.arrow,active===11&&s.disabled]}><Text style={s.arrowText}>›</Text></Pressable>
      </View>
-     <Text style={[s.change,chosen.change!==null&&chosen.change>0?s.up:chosen.change!==null&&chosen.change<0?s.down:s.muted]}>{chosen.net===null?'Belum ada slip bulan ini':changeLabel(chosen.change,chosen.percent)}</Text>
-     {chosen.net!==null&&<Text style={s.muted}>Dibandingkan bulan sebelumnya</Text>}
+     <Text style={[s.change,s.muted]}>{chosen.net===null?'Belum ada slip bulan ini':changeLabel(chosen.change,chosen.percent)}</Text>
+     {chosen.net!==null&&<><Text style={s.muted}>Total dibandingkan bulan sebelumnya{!chosen.complete?' · slip belum ditandai lengkap':''}</Text>
+     <View style={s.employeeList}>
+      <View style={s.rowTop}><Text style={s.label}>Rincian gaji bersih</Text><Text style={s.muted}>{chosen.employees.length} pegawai</Text></View>
+      {chosen.employees.length===0?<Text style={s.muted}>Tidak ada slip pegawai pada bulan ini.</Text>:chosen.employees.map(e=><View key={e.employee} style={s.employeeRow}>
+       <View style={s.rowTop}><Text style={[s.label,{flex:1}]}>{e.employee}</Text><Text style={s.amount}>{rp(e.net)}</Text></View>
+       <Text style={s.muted}>{changeLabel(e.change,e.percent)}</Text>
+      </View>)}
+      <View style={s.rowTop}><Text style={s.label}>Total</Text><Text style={[s.amount,{color:'#B798FF'}]}>{rp(chosen.net)}</Text></View>
+     </View></>}
     </View>}
    </>}
    <Pressable accessibilityRole="button" accessibilityState={{expanded:showRows}} onPress={()=>setShowRows(v=>!v)} style={s.detailButton}><Text style={s.detailButtonText}>{showRows?'Sembunyikan rincian ▲':'Rincian 12 bulan ▼'}</Text></Pressable>
    {showRows&&<>{rows.map((row,i)=><View key={row.month} style={s.row}>
      <View style={s.rowTop}><Text style={s.label}>{months[i]}</Text><Text style={[s.amount,row.net===null&&s.muted]}>{row.net===null?'Belum ada data':rp(row.net)}</Text></View>
-     {row.net!==null&&<Text style={[s.change,{color:row.change===null?c.muted:colorOf(row)}]}>{changeLabel(row.change,row.percent)}</Text>}
+     {row.net!==null&&<Text style={[s.change,{color:c.muted}]}>{changeLabel(row.change,row.percent)}</Text>}
    </View>)}
    <Text style={s.muted}>Perubahan dibandingkan bulan tepat sebelumnya, termasuk Desember tahun lalu untuk Januari. Persentase tersedia bila gaji sebelumnya lebih dari Rp0.</Text></>}
-  </>}
  </View>;
 }
 const s=StyleSheet.create({
@@ -92,7 +91,7 @@ const s=StyleSheet.create({
  columns:{flexDirection:'row',gap:1},column:{flex:1,minWidth:0,alignItems:'stretch',gap:5},lane:{height:chartHeight,position:'relative',borderRadius:5},selectedLane:{backgroundColor:'#35294B'},
  chartBar:{position:'absolute',left:'18%',right:'18%',borderRadius:5,minWidth:4},selectedBar:{borderColor:c.text,borderWidth:1.5},
  monthLabel:{fontSize:9,textAlign:'center',color:c.muted},selectedLabel:{fontWeight:'800',color:c.text},
- legend:{flexDirection:'row',flexWrap:'wrap',gap:10},legendItem:{flexDirection:'row',alignItems:'center',gap:4},dot:{width:8,height:8,borderRadius:4},legendText:{color:c.muted,fontSize:11},
+ employeeList:{borderTopWidth:1,borderTopColor:c.border,paddingTop:10,marginTop:6,gap:8},employeeRow:{paddingVertical:7,borderBottomWidth:1,borderBottomColor:c.border,gap:3},
  latest:{padding:12,gap:5,borderRadius:12,borderWidth:1,borderColor:c.border},detailHeader:{flexDirection:'row',alignItems:'center',gap:10},arrow:{width:44,height:44,borderRadius:10,borderWidth:1,borderColor:c.border,backgroundColor:c.input,alignItems:'center',justifyContent:'center'},arrowText:{color:c.accent,fontSize:25,fontWeight:'700'},disabled:{opacity:.35},
  detailButton:{backgroundColor:'#251C3A',borderWidth:1,borderColor:'#65518C',padding:12,borderRadius:10,alignItems:'center'},detailButtonText:{color:'#DDCCFF',fontWeight:'700',fontSize:14},
  row:{borderTopWidth:1,borderTopColor:c.border,paddingTop:10,gap:6},rowTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8},

@@ -49,3 +49,22 @@ export function salaryChartGeometry(rows:readonly SalaryTrendMonth[],height:numb
   return {top:Math.max(0,Math.min(height-length,top)),height:length};
  })};
 }
+
+export type EmployeeSalaryDetail={employee:string;net:number;change:number|null;percent:number|null};
+export type TotalSalaryTrendMonth=SalaryTrendMonth&{employees:EmployeeSalaryDetail[];complete:boolean};
+export function totalSalaryTrend(book:Book,year:number):TotalSalaryTrendMonth[]{
+ const options=employeeTrendOptions(book);
+ const current=options.map(o=>({name:o.label,rows:employeeSalaryTrend(book,year,o.value)}));
+ const prior=options.map(o=>employeeSalaryTrend(book,year-1,o.value)[11].net).filter((n):n is number=>n!==null);
+ let previous:number|null=prior.length?prior.reduce((sum,n)=>sum+n,0):book.months.some(m=>m.month===(year-1)+'-12'&&m.payrollComplete)?0:null;
+ return Array.from({length:12},(_,i)=>{
+  const month=year+'-'+String(i+1).padStart(2,'0');
+  const employees=current.flatMap(({name,rows})=>{const r=rows[i];return r.net===null?[]:[{employee:name,net:r.net,change:r.change,percent:r.percent}]});
+  const complete=book.months.some(m=>m.month===month&&m.payrollComplete);
+  const net=employees.length||complete?employees.reduce((sum,e)=>sum+e.net,0):null;
+  const change=net!==null&&previous!==null?net-previous:null;
+  const percent=change!==null&&previous!==null&&previous>0?change/previous*100:null;
+  previous=net;
+  return {month,net,change,percent,employees,complete};
+ });
+}

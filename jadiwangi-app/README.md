@@ -118,3 +118,7 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 ## 1.5.4 — Grafik interaktif tren gaji
 - Grafik 12 bulan per pegawai; hijau naik, merah turun, ungu tetap atau belum dibandingkan. Ketuk bulan atau pakai tombol panah untuk nominal dan perubahan dari bulan sebelumnya.
 - Grafik tidak menganggap bulan kosong sebagai nol; sumbu menampilkan nilai negatif dan nol sesuai data. Rincian 12 bulan tertutup secara default.
+
+## 1.5.5 — Total gaji semua pegawai pada grafik
+- Grafik batang ungu meliputi total gaji bersih seluruh pegawai di outlet aktif. Ketuk bulan untuk nominal masing-masing pegawai, jumlah pegawai tercatat, total dan perubahan dari bulan sebelumnya.
+- Slip tersimpan menggantikan arsip pegawai/bulan yang sama; tidak ada penghitungan ganda. Bulan tanpa data tidak dianggap nol, kecuali bulan dinyatakan lengkap tanpa slip. Rincian 12 bulan tetap opsional.
