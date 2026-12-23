@@ -9,26 +9,37 @@ test('purchase dates define closed and open detergent cycles; same-day purchases
  assert.equal(detergentCycleCost(150000,400,50).equivalent,450);assert.equal(detergentCycleCost(150000,400,50).costPerEquivalent,150000/450);
 });
 test('missing or ambiguous jerrycan count never invented',()=>{assert.equal(parseJerrycans('deterjen 50.000'),null);assert.equal(parseJerrycans('beli dua jerigen detergen'),2);assert.equal(parseJerrycans('2 jerigen 3 jerigen'),null);assert.equal(detergentCycleCost(150000,null,50).costPerEquivalent,null);});
-import {estimateCycle,monthlyDetergentConsumption} from '../src/detergentCycle.ts';
-test('prorate by calendar days across months, one pcs equals one kg',()=>{
- const cycles=detergentCycles([row('1','2026-11-21',200000,'deterjen 2 jerigen'),row('2','2026-12-11',100000,'deterjen 1 jerigen')]);
- const volume=(m:string)=>m==='2026-11'?{kg:900,pcs:30,complete:true}:{kg:930,pcs:31,complete:true};
- const r=estimateCycle(cycles[0],volume);
- assert.equal(r.slices.length,2);assert.equal(r.slices[0].days,10);assert.equal(r.slices[1].days,10);assert.equal(r.kg,600);assert.equal(r.pcs,20);assert.equal(r.equivalent,620);assert.equal(r.rate,200000/620);
- assert.equal(estimateCycle(cycles[1],volume).rate,null);
+
+import {resolveActualCycle,cycleSegments,purchaseFingerprint} from '../src/detergentCycle.ts';
+test('full completed payroll months link automatically; partial date ranges must be confirmed',()=>{
+ const c=detergentCycles([row('1','2026-11-21',150000,'3 jerigen detergen'),row('2','2027-01-11',150000,'3 jerigen detergen')])[0];
+ const lookup=(m:string)=>m==='2026-12'?{volume:{washingKg:1100,ironingKg:1200,pcs:30},complete:true}:{volume:{washingKg:900,ironingKg:900,pcs:20},complete:true};
+ const segments=cycleSegments(c,lookup);
+ assert.equal(segments.length,3);assert.equal(segments[0].automatic,false);assert.equal(segments[1].automatic,true);assert.equal(segments[2].automatic,false);
+ assert.equal(resolveActualCycle(c,lookup).rate,null);
+ const actual={startDate:c.date,endDate:c.end!,stockBeforeNext:1,manualSegments:{[segments[0].key]:{washingKg:300,ironingKg:250,pcs:10},[segments[2].key]:{washingKg:100,ironingKg:100,pcs:10}}};
+ const r=resolveActualCycle(c,lookup,actual);
+ assert.equal(r.washingKg,1500);assert.equal(r.ironingKg,1550);assert.equal(r.kg,1550);assert.equal(r.pcs,50);assert.equal(r.equivalent,1600);assert.equal(r.rate,150000/1600);
 });
-test('monthly consumption replaces purchases only for complete closed cycle coverage',()=>{
- const cycles=detergentCycles([row('1','2026-11-01',300000,'deterjen 2 jerigen'),row('2','2026-12-01',310000,'1 jerigen deterjen'),row('3','2027-01-01',100000,'1 jerigen deterjen')]);
- const vol=()=>({kg:900,pcs:30,complete:true});
- assert.deepEqual(monthlyDetergentConsumption(cycles,'2026-12',vol),{amount:310000,provisional:false});
- assert.equal(monthlyDetergentConsumption(cycles,'2027-01',vol).amount,null);
- assert.equal(monthlyDetergentConsumption(cycles,'2026-12',()=>({kg:null,pcs:null,complete:false})).amount,null);
+test('full month must be marked complete, and no rate if physical stock missing',()=>{
+ const c=detergentCycles([row('1','2026-12-01',150000,'3 jerigen detergen'),row('2','2027-01-01',100000,'2 jerigen detergen')])[0];
+ const lookup=()=>({volume:{washingKg:400,ironingKg:380,pcs:50},complete:true});
+ const r=resolveActualCycle(c,lookup);
+ assert.equal(r.kg,400);assert.equal(r.rate,null);
+ assert.equal(resolveActualCycle(c,lookup,{startDate:c.date,endDate:c.end!,stockBeforeNext:1,manualSegments:{}}).rate,150000/450);
+ assert.equal(cycleSegments(c,()=>({...lookup(),complete:false}))[0].volume,null);
 });
-import {forecastDetergentReorder} from '../src/detergentCycle.ts';
-test('one-jerrycan reorder: steady-state uses purchased quantity between order dates',()=>{
- const cycles=detergentCycles([row('1','2026-12-01',150000,'3 jerigen detergent'),row('2','2026-12-11',200000,'4 jerigen detergen'),row('3','2026-12-21',100000,'2 jerigen deterjen')]);
- const r=forecastDetergentReorder(cycles,'2026-12-23')!;
- assert.equal(r.dailyUse,0.35);assert.ok(Math.abs(r.remaining-2.3)<1e-9);assert.equal(r.reorderDate,'2026-12-27');assert.equal(r.remainingDays,4);assert.equal(r.needsOrder,false);
- assert.equal(forecastDetergentReorder(cycles,'2026-12-27')?.needsOrder,true);
- assert.equal(forecastDetergentReorder([cycles[2]],'2026-12-23'),null);
+test('physical stock fingerprint changes on same-day new purchase',()=>{
+ const a=[row('1','2026-12-01',150000,'3 jerigen detergen')];
+ assert.notEqual(purchaseFingerprint(a),purchaseFingerprint([...a,row('2','2026-12-01',50000,'1 jerigen detergen')]));
 });
+
+test('available kg auto-linked from full slip month, only missing pcs requested',()=>{
+ const c=detergentCycles([row('1','2026-12-01',150000,'3 jerigen detergen'),row('2','2027-01-01',100000,'2 jerigen detergen')])[0];
+ const lookup=()=>({volume:{washingKg:400,ironingKg:380},complete:true});
+ const seg=cycleSegments(c,lookup)[0];assert.equal(seg.automatic,false);assert.equal(seg.auto.washingKg,400);assert.equal(seg.auto.pcs,undefined);
+ const r=resolveActualCycle(c,lookup,{startDate:c.date,endDate:c.end!,stockBeforeNext:1,manualSegments:{[seg.key]:{pcs:50}}});
+ assert.equal(r.rate,150000/450);
+});
+
+test('backdated purchase invalidates last confirmed stock too',()=>{const a=[row('later','2026-12-20',50000,'1 jerigen detergen')];assert.notEqual(purchaseFingerprint(a),purchaseFingerprint([...a,row('earlier','2026-12-10',50000,'1 jerigen detergen')]));});

@@ -7,6 +7,8 @@ import type { Profile } from './profiles';
 import type { LedgerEntry, LedgerDraft, Outlet } from './finance';
 import { jakartaDate } from './finance';
 import {readAllReportPages,type ReportRow} from './expenseReport';
+import {purchaseFingerprint,detergentCycles,type CycleActual} from './detergentCycle';
+import type {DetergentStock} from './detergentStock';
 
 export type Connection={endpoint:string;token:string};
 type Action={action:'list'}|{action:'saveProfile';profile:Profile;create:boolean}|{action:'savePayroll';payroll:Omit<PayrollRecord,'id'>}|{action:'saveMonth';month:MonthRecord};
@@ -101,6 +103,28 @@ export async function listDetergentLedger(c:Connection,outletId:string):Promise<
   const r=await db.from('jw2_ledger').select('id,client_id,business_date,kind,category,amount,method,note',{count:'exact'}).eq('owner_id',owner).eq('outlet_id',outletId).eq('kind','expense').or('note.ilike.%deterjen%,note.ilike.%detergen%,category.ilike.%deterjen%,category.ilike.%detergen%').order('business_date',{ascending:true}).order('id',{ascending:true}).range(offset,offset+limit-1);
   fail(r.error);return {rows:(r.data??[]).map(row=>({...row,amount:Number(row.amount)}) as LedgerEntry),count:r.count};
  });
+}
+export type DetergentActualData={rows:LedgerEntry[];actuals:CycleActual[];stock:DetergentStock|null};
+export async function loadDetergentActualData(c:Connection,outletId:string):Promise<DetergentActualData>{
+ const {db,owner}=await auth(c);
+ const [rows,a,st]=await Promise.all([
+  listDetergentLedger(c,outletId),
+  db.from('jw2_detergent_cycles').select('start_date,end_date,manual_segments,stock_before_next').eq('owner_id',owner).eq('outlet_id',outletId).order('start_date').limit(1000),
+  db.from('jw2_detergent_stock').select('quantity,checked_at,purchase_fingerprint').eq('owner_id',owner).eq('outlet_id',outletId).maybeSingle()
+ ]);
+ fail(a.error);fail(st.error);if((a.data?.length??0)>=1000)throw Error('Riwayat siklus terlalu besar. Rekonsiliasi data sebelum melanjutkan.');
+ return {rows,actuals:(a.data??[]).map(x=>({startDate:x.start_date,endDate:x.end_date,manualSegments:x.manual_segments,stockBeforeNext:Number(x.stock_before_next)})),stock:st.data?{quantity:Number(st.data.quantity),checkedAt:st.data.checked_at,purchaseFingerprint:st.data.purchase_fingerprint}:null};
+}
+export async function saveDetergentActual(c:Connection,outletId:string,record:CycleActual){
+ const {db,owner}=await auth(c);const current=await listDetergentLedger(c,outletId);
+ if(!detergentCycles(current).some(x=>x.date===record.startDate&&x.end===record.endDate))throw Error('Tanggal pembelian berubah. Muat ulang siklus sebelum menyimpan.');
+ const {error}=await db.from('jw2_detergent_cycles').upsert({owner_id:owner,outlet_id:outletId,start_date:record.startDate,end_date:record.endDate,manual_segments:record.manualSegments,stock_before_next:record.stockBeforeNext,updated_at:new Date().toISOString()},{onConflict:'owner_id,outlet_id,start_date,end_date'});fail(error);
+}
+export async function saveDetergentStock(c:Connection,outletId:string,quantity:number,fingerprint:string){
+ if(!Number.isFinite(quantity)||quantity<0||quantity>10000)throw Error('Jumlah stok tidak valid.');
+ const {db,owner}=await auth(c);const current=await listDetergentLedger(c,outletId);
+ if(purchaseFingerprint(current)!==fingerprint)throw Error('Ada pembelian baru. Muat ulang daftar pembelian dan hitung stok kembali.');
+ const {error}=await db.from('jw2_detergent_stock').upsert({owner_id:owner,outlet_id:outletId,quantity,checked_at:new Date().toISOString(),purchase_fingerprint:fingerprint},{onConflict:'owner_id,outlet_id'});fail(error);
 }
 export async function saveLedger(c:Connection,outlet:string,draft:LedgerDraft):Promise<LedgerEntry>{
   const {db,owner}=await auth(c);const row={...draft,owner_id:owner,outlet_id:outlet};

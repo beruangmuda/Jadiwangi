@@ -45,57 +45,44 @@ export function parseJerrycanAnswer(text:string):number|null{
 }
 export function withJerrycanNote(note:string,qty:number|null){return note.replace(/\s*\[Jumlah jerigen: [^\]]*\]/gi,'').trim().slice(0,450)+' [Jumlah jerigen: '+(qty===null?'belum diketahui':qty)+']';}
 
-export type MonthVolume={kg:number|null;pcs:number|null;complete:boolean};
-export type CycleSlice={month:string;days:number;kg:number|null;pcs:number|null;equivalent:number|null;complete:boolean};
-export function estimateCycle(cycle:DetergentCycle,lookup:(month:string)=>MonthVolume){
- const slices:CycleSlice[]=[];
- if(!cycle.end)return {slices,kg:null,pcs:null,equivalent:null,rate:null,provisional:false};
- const day=(s:string)=>Date.parse(s+'T00:00:00Z')/86400000;
+
+export type ActualVolume={washingKg:number;ironingKg:number;pcs:number};
+export type MonthlyActual={volume:Partial<ActualVolume>|null;complete:boolean};
+export type CycleActual={startDate:string;endDate:string;manualSegments:Record<string,Partial<ActualVolume>>;stockBeforeNext:number};
+export type ActualSegment={key:string;start:string;end:string;month:string;volume:ActualVolume|null;automatic:boolean;auto:Partial<ActualVolume>};
+const validVolume=(v:Partial<ActualVolume>|undefined|null):v is ActualVolume=>!!v&&typeof v.washingKg==="number"&&Number.isFinite(v.washingKg)&&v.washingKg>=0&&typeof v.ironingKg==="number"&&Number.isFinite(v.ironingKg)&&v.ironingKg>=0&&typeof v.pcs==="number"&&Number.isSafeInteger(v.pcs)&&v.pcs>=0;
+export function cycleSegments(cycle:DetergentCycle,lookup:(month:string)=>MonthlyActual,actual?:CycleActual):ActualSegment[]{
+ if(!cycle.end)return [];
+ const result:ActualSegment[]=[];
  let start=cycle.date;
  while(start<cycle.end){
-  const month=start.slice(0,7);
-  const nextDate=new Date(month+'-01T00:00:00Z');nextDate.setUTCMonth(nextDate.getUTCMonth()+1);
-  const next=nextDate.toISOString().slice(0,10);
-  const end=next<cycle.end?next:cycle.end;
-  const days=day(end)-day(start),monthDays=day(next)-day(month+'-01');
-  const v=lookup(month),kg=v.kg===null?null:v.kg*days/monthDays,pcs=v.pcs===null?null:v.pcs*days/monthDays;
-  slices.push({month,days,kg,pcs,equivalent:kg!==null&&pcs!==null?kg+pcs:null,complete:v.complete});start=end;
+  const month=start.slice(0,7);const date=new Date(month+'-01T00:00:00Z');date.setUTCMonth(date.getUTCMonth()+1);
+  const next=date.toISOString().slice(0,10),end:string=next<cycle.end?next:cycle.end,key=start+'|'+end;
+  const m=lookup(month),fullMonth=start===month+'-01'&&end===next&&m.complete;
+  const auto:Partial<ActualVolume>=fullMonth?m.volume??{}:{};const automatic=validVolume(auto);
+  const merged={...(actual?.manualSegments?.[key]??{}),...auto};
+  result.push({key,start,end,month,automatic,auto,volume:validVolume(merged)?merged:null});start=end;
  }
- const complete=slices.length>0&&slices.every(s=>s.equivalent!==null);
- const kg=complete?slices.reduce((n,s)=>n+s.kg!,0):null,pcs=complete?slices.reduce((n,s)=>n+s.pcs!,0):null;
- const estimated=detergentCycleCost(cycle.amount,kg,pcs);
- return {slices,kg,pcs,equivalent:estimated.equivalent,rate:cycle.mixed?null:estimated.costPerEquivalent,provisional:slices.some(s=>!s.complete)};
+ return result;
 }
-/** Replace purchase cost with consumption only where closed, estimable cycles cover the entire billing month. */
-export function monthlyDetergentConsumption(cycles:DetergentCycle[],month:string,lookup:(month:string)=>MonthVolume){
- const start=month+'-01',date=new Date(start+'T00:00:00Z');date.setUTCMonth(date.getUTCMonth()+1);const end=date.toISOString().slice(0,10);
- const relevant=cycles.filter(c=>c.date<end&&(c.end===null||c.end>start));
- let cursor=start,total=0,provisional=false;
- for(const c of relevant){
-  if(c.date>cursor||!c.end)return {amount:null,provisional:false};
-  const est=estimateCycle(c,lookup),slice=est.slices.find(s=>s.month===month);
-  if(est.rate===null||!slice||slice.equivalent===null)return {amount:null,provisional:false};
-  total+=est.rate*slice.equivalent;provisional||=est.provisional;
-  if(c.end>cursor)cursor=c.end;
- }
- if(cursor<end)return {amount:null,provisional:false};
- return {amount:Math.round(total),provisional};
+export function resolveActualCycle(cycle:DetergentCycle,lookup:(month:string)=>MonthlyActual,actual?:CycleActual){
+ const segments=cycleSegments(cycle,lookup,actual);
+ const complete=segments.length>0&&segments.every(s=>s.volume!==null);
+ const washingKg=complete?segments.reduce((n,s)=>n+s.volume!.washingKg,0):null;
+ const ironingKg=complete?segments.reduce((n,s)=>n+s.volume!.ironingKg,0):null;
+ const pcs=complete?segments.reduce((n,s)=>n+s.volume!.pcs,0):null;
+ const kg=washingKg!==null&&ironingKg!==null?Math.max(washingKg,ironingKg):null;
+ const stock=actual?.stockBeforeNext;
+ const stockKnown=stock!==undefined&&Number.isFinite(stock)&&stock>=0&&stock<=10000;
+ const cost=detergentCycleCost(cycle.amount,kg,pcs);
+ return {segments,washingKg,ironingKg,kg,pcs,equivalent:cost.equivalent,stock:stockKnown?stock!:null,rate:complete&&stockKnown&&!cycle.mixed?cost.costPerEquivalent:null,missing:segments.filter(s=>s.volume===null).length};
 }
-
-export const DETERGENT_REORDER_POINT=1;
-export function forecastDetergentReorder(cycles:DetergentCycle[],today:string){
- const day=(s:string)=>Date.parse(s+'T00:00:00Z')/86400000;
- const now=day(today);
- const closed=cycles.filter(c=>c.end!==null&&c.end<=today&&c.jerrycans!==null&&c.jerrycans>0&&!c.mixed&&day(c.end)>day(c.date)).slice(-3);
- const current=cycles.findLast(c=>c.end===null&&c.date<=today);
- if(!current||current.jerrycans===null||!current.jerrycans||current.mixed||!closed.length)return null;
- const historicalDays=closed.reduce((n,c)=>n+day(c.end!)-day(c.date),0);
- const historicalQty=closed.reduce((n,c)=>n+c.jerrycans!,0);
- const dailyUse=historicalQty/historicalDays;
- if(!Number.isFinite(dailyUse)||dailyUse<=0)return null;
- const daysToThreshold=Math.max(1,Math.ceil(current.jerrycans/dailyUse));
- const reorderDay=day(current.date)+daysToThreshold;
- const remaining=Math.max(0,DETERGENT_REORDER_POINT+current.jerrycans-dailyUse*Math.max(0,now-day(current.date)));
- const remainingDays=reorderDay-now;
- return {currentDate:current.date,jerrycans:current.jerrycans,dailyUse,remaining,remainingDays,reorderDate:new Date(reorderDay*86400000).toISOString().slice(0,10),cyclesUsed:closed.length,needsOrder:remaining<=DETERGENT_REORDER_POINT||remainingDays<=0};
+export function purchaseFingerprint(rows:readonly LedgerEntry[]){
+ const purchases=detergentPurchases(rows);
+ if(!purchases.length)return 'no-purchase';
+ // Deterministic fingerprint changes after any new purchase (including backdated ones).
+ const value=purchases.map(g=>g.date+':'+g.amount+':'+g.details.map(r=>r.id).sort().join('|')).join(';');
+ let hash=2166136261;
+ for(let i=0;i<value.length;i++){hash=Math.imul(hash^value.charCodeAt(i),16777619);}
+ return 'v2:'+purchases.reduce((n,g)=>n+g.details.length,0)+':'+(hash>>>0).toString(16);
 }

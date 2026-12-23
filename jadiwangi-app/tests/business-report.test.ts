@@ -27,7 +27,7 @@ test('volume from saved monthly slips sums each employee and chooses larger tota
  const row=(id:string,employee:string,month:string,washingKg:number,ironingKg:number,washingPieces=0)=>({id,employee,month,input:{washingKg,ironingKg,washingPieces}} as any);
  const b={payroll:[row('1','A','2026-12',600,900,8),row('2','B','2026-12',500,300,12),row('3','B','2026-11',2000,4000)],archives:[]};
  const volume=volumeFromPayroll(b,'2026-12',parse);
- assert.deepEqual(volume,{washingKg:1100,ironingKg:1200,washingPieces:20,selectedKg:1200,source:'ironing',recorded:2,missing:0});
+ assert.deepEqual(volume,{washingKg:1100,ironingKg:1200,washingPieces:20,selectedKg:1200,source:'ironing',recorded:2,missing:0,missingPieces:0});
  const second=volumeFromPayroll({...b,payroll:[row('1','A','2026-12',2100,900)]},'2026-12',parse);
  assert.equal(second.selectedKg,2100);assert.equal(second.source,'washing');
  assert.equal(volumeFromPayroll(b,'2025-12',parse).selectedKg,null);
@@ -53,8 +53,9 @@ test('COGS takes 100% actual payroll and recorded utilities, ignoring legacy all
  assert.equal(report.productionLabor,2000000);assert.equal(report.productionUtility,200000);
  assert.equal(report.cogs,2700000);assert.equal(report.cogsPerKg,2700);
 });
-test('when a closed detergent cycle covers the month, replace detergent purchase cost without double counting',()=>{
- const r=calcBusinessReport({month:'2026-12',rows:[txn('a','Detergen (jerigen)',500000,'2 jerigen'),txn('b','Bahan laundry',200000,'Pewangi'),txn('c','Listrik',100000)],revenue:10000000,payrollCost:2000000,payrollNet:1900000,payrollComplete:true,settings:{},laundryVolumeKg:1050,detergentConsumed:300000,detergentPurchasesInMonth:500000});
- assert.equal(r.costs['Bahan laundry'],700000);assert.equal(r.expenses,800000);
- assert.equal(r.materialCost,500000);assert.equal(r.cogs,2600000);assert.equal(r.cogsPerKg,2476);
+
+test('legacy payroll slip without piece quantity does not become an invented zero',()=>{
+ const x={id:'legacy',employee:'A',month:'2026-12',input:{washingKg:100,ironingKg:120}} as any;
+ const v=volumeFromPayroll({payroll:[x],archives:[]},'2026-12',parsePayrollNumber);
+ assert.equal(v.selectedKg,120);assert.equal(v.washingPieces,null);assert.equal(v.missingPieces,1);
 });

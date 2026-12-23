@@ -96,3 +96,11 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 - COGS keseluruhan dibagi kg ekuivalen. Jika siklus tertutup mencakup semua hari bulan dan volume tersedia, biaya detergen terpakai diprorata berdasarkan kg ekuivalen dan menggantikan (bukan menambah) pembelian detergen pada COGS. Jika belum lengkap, tampilkan COGS sementara berdasarkan pengeluaran aktual; laporan arus kas tetap memakai pembayaran aktual.
 
 - Reorder point 1 jerigen. Gunakan konsumsi historis per hari (maksimal 3 siklus tertutup) untuk memperkirakan sisa stok dan tanggal reorder; bukan stok fisik dan tidak memesan otomatis.
+
+## 1.5.1 — Angka aktual, tanpa proyeksi
+- ROP tetap 1 jerigen, berdasarkan hitungan stok fisik Owner bertanggal. Pembelian baru membatalkan konfirmasi stok lama; tidak ada prediksi stok/tanggal order. Konfirmasi ulang stok dari laporan atau pintasan Beranda.
+- Pembelian detergen berikutnya membuka formulir volume aktual untuk siklus sebelumnya. Bila seluruh bulan berada di dalam siklus dan slip telah ditandai lengkap, kg cuci, kg setrika, dan pcs yang tersedia diisi otomatis. Hanya bidang/rentang yang belum tersedia diminta; tidak ada prorata berdasarkan hari atau menganggap pcs kosong sebagai nol. Simpan sisa fisik sebelum order. Data yang belum lengkap tidak menghasilkan biaya/kg.
+- Biaya pembelian detergen per kg ekuivalen memakai nilai pembelian asli dibagi max(total kg cuci, total kg setrika) + pcs aktual (1 pcs = 1 kg). Pembelian tercampur bahan lain tidak menghasilkan angka detergen terpisah tanpa nominal khusus. Laporan bulanan menunjukkan COGS berdasarkan biaya pembelian yang tercatat (bukan valuasi persediaan), hanya menghitung COGS/kg bila gaji lengkap dan volume aktual tersedia.
+- Migration `detergent_actual_cycle_and_stock` membuat dua tabel Owner/outlet-scoped dengan RLS dan allowlist; tidak mengubah data lama. Volume dan stok fisik dapat dikoreksi tanpa mengubah transaksi pembelian.
+
+- Kartu COGS ringkas dan tertutup secara default; tombol Detail membuka/melipat seluruh sumber biaya, volume, siklus, dan stok fisik. Pintasan Stok detergen di Beranda langsung membuka detail.

@@ -28,26 +28,27 @@ export function classifyCost(row:Pick<LedgerEntry,'category'|'note'>):CostCatego
  if(/\b(bahan laundry|deterjen|detergen|detergent|sabun laundry|pewangi|pelicin|softener|parfum laundry|plastik laundry|chemical|pemutih)\b/.test(note))return 'Bahan laundry';
  return exact??'Lainnya';
 }
-export type LaundryVolume={washingKg:number|null;ironingKg:number|null;washingPieces:number|null;selectedKg:number|null;source:'washing'|'ironing'|'equal'|null;recorded:number;missing:number};
+export type LaundryVolume={washingKg:number|null;ironingKg:number|null;washingPieces:number|null;selectedKg:number|null;source:'washing'|'ironing'|'equal'|null;recorded:number;missing:number;missingPieces:number};
 export function volumeFromPayroll(book:Pick<Book,'payroll'|'archives'>,month:string,parse:(v:PayrollNumber)=>number|null):LaundryVolume{
  const key=(name:string)=>name.trim().toLowerCase().replace(/\s+/g,' ');
  const slips=new Map(book.payroll.filter(r=>r.month===month).map(r=>[key(r.employee),r]));
  const history=new Set(book.archives.filter(r=>r.month===month&&!slips.has(key(r.employee))).map(r=>key(r.employee)));
- let washingKg=0,ironingKg=0,washingPieces=0,recorded=0,missing=history.size;
+ let washingKg=0,ironingKg=0,washingPieces=0,recorded=0,missing=history.size,missingPieces=history.size;
  for(const r of slips.values()){
-  if(!r.input){missing++;continue;}
-  const wash=parse(r.input.washingKg),iron=parse(r.input.ironingKg),pieces=parse(r.input.washingPieces??0);
-  if(wash===null||iron===null||pieces===null){missing++;continue;}
-  washingKg+=wash;ironingKg+=iron;washingPieces+=pieces;recorded++;
+  if(!r.input){missing++;missingPieces++;continue;}
+  const wash=parse(r.input.washingKg),iron=parse(r.input.ironingKg),pieces=r.input.washingPieces===undefined?null:parse(r.input.washingPieces);
+  if(pieces===null)missingPieces++;else washingPieces+=pieces;
+  if(wash===null||iron===null){missing++;continue;}
+  washingKg+=wash;ironingKg+=iron;recorded++;
  }
- if(!recorded)return {washingKg:null,ironingKg:null,washingPieces:null,selectedKg:null,source:null,recorded,missing};
+ if(!recorded)return {washingKg:null,ironingKg:null,washingPieces:null,selectedKg:null,source:null,recorded,missing,missingPieces};
  const source=washingKg>ironingKg?'washing':ironingKg>washingKg?'ironing':'equal';
- return {washingKg,ironingKg,washingPieces,selectedKg:Math.max(washingKg,ironingKg),source,recorded,missing};
+ return {washingKg,ironingKg,washingPieces:missingPieces>0?null:washingPieces,selectedKg:Math.max(washingKg,ironingKg),source,recorded,missing,missingPieces};
 }
 export type BusinessInputs = {
- month:string; rows:readonly LedgerEntry[]; revenue:number|null; payrollCost:number|null; payrollNet:number|null; payrollComplete:boolean; settings:MonthlySettings; laundryVolumeKg?:number|null; detergentConsumed?:number|null; detergentPurchasesInMonth?:number;
+ month:string; rows:readonly LedgerEntry[]; revenue:number|null; payrollCost:number|null; payrollNet:number|null; payrollComplete:boolean; settings:MonthlySettings; laundryVolumeKg?:number|null;
 };
-export function calcBusinessReport({month,rows,revenue,payrollCost,payrollNet,payrollComplete,settings,laundryVolumeKg,detergentConsumed,detergentPurchasesInMonth=0}:BusinessInputs){
+export function calcBusinessReport({month,rows,revenue,payrollCost,payrollNet,payrollComplete,settings,laundryVolumeKg}:BusinessInputs){
  const matching=[...new Map(rows.filter(x=>x.business_date.slice(0,7)===month).map(x=>[x.id,x])).values()];
  const income=matching.filter(x=>x.kind==='income');
  const ledgerRevenue=income.length?income.reduce((n,r)=>n+r.amount,0):null;
@@ -69,9 +70,15 @@ export function calcBusinessReport({month,rows,revenue,payrollCost,payrollNet,pa
  const utilities=costs['Air PAM']+costs.Listrik+costs['Listrik & air (gabungan)'];
  const productionLabor=payrollCost;
  const productionUtility=utilities;
- const materialCost=detergentConsumed!=null?Math.max(0,costs['Bahan laundry']-detergentPurchasesInMonth)+detergentConsumed:costs['Bahan laundry'];
+ const materialCost=costs['Bahan laundry'];
  const cogs=productionLabor!==null?materialCost+productionLabor+productionUtility:null;
  const cogsPerKg=cogs!==null&&laundryVolumeKg!=null&&laundryVolumeKg>0?Math.round(cogs/laundryVolumeKg):null;
  const pct=(x:number|null)=>x!==null&&turnover!==null&&turnover>0?x/turnover*100:null;
  return {turnover,incomeSource,ledgerRevenue,payrollCost,payrollNet,payrollComplete,afterPayroll,expenses,operating,costs,materialCost,materialPurchases,reserves,salaryTransactions,targetRent,reserve,available,productionLabor,productionUtility,cogs,cogsPerKg,pct};
+}
+
+export function monthlyActualFromPayroll(book:Book,month:string,parse:(v:PayrollNumber)=>number|null){
+ const volume=volumeFromPayroll(book,month,parse);
+ const complete=book.months.some(m=>m.month===month&&m.payrollComplete);
+ return {complete,volume:{...(volume.missing===0&&volume.washingKg!==null&&volume.ironingKg!==null?{washingKg:volume.washingKg,ironingKg:volume.ironingKg}:{}),...(volume.washingPieces!==null?{pcs:volume.washingPieces}:{})}};
 }
