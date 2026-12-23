@@ -1,0 +1,14 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {startExpense,applyExpense,nextQuestion,toExpenseDraft} from '../src/voiceExpense.ts';
+const today='2026-12-23',outlet='Pulomas';
+const say=(input:string,s=startExpense(today))=>applyExpense(s,input,today,outlet);
+test('full Indonesian spoken amount saves without follow-up',()=>{const s=say('Beli deterjen empat puluh lima ribu bayar tunai');assert.equal(nextQuestion(s),'complete');assert.equal(toExpenseDraft(s,'test').amount,45000);assert.equal(s.category,'Bahan laundry');assert.equal(s.method,'cash');});
+test('missing payment asks and retains prior utterance',()=>{const a=say('beli deterjen 45 ribu');assert.equal(nextQuestion(a),'method');const b=say('transfer',a);assert.equal(nextQuestion(b),'complete');assert.equal(b.amount,45000);assert.equal(b.method,'transfer');});
+test('multiple amounts never guesses total',()=>{const s=say('beli deterjen 45 ribu dan plastik 20 ribu bayar QRIS');assert.equal(nextQuestion(s),'amount');const b=say('65 ribu',s);assert.equal(nextQuestion(b),'complete');assert.equal(b.amount,65000);});
+test('unknown category waits and asks only missing detail',()=>{const s=say('beli rak sepatu 150 ribu bayar tunai');assert.equal(nextQuestion(s),'category');assert.equal(nextQuestion(say('Operasional',s)),'complete');});
+test('numeric rupiah, date yesterday and methods',()=>{const s=say('Kemarin bayar listrik Rp150.000 via QRIS');assert.equal(s.date,'2026-12-22');assert.equal(s.amount,150000);assert.equal(s.method,'qris');assert.equal(nextQuestion(s),'complete');});
+test('wrong outlet blocked and unpaid cannot post',()=>{const s=say('Outlet Kalimulya beli deterjen 45 ribu tunai');assert.equal(nextQuestion(s),'outlet');assert.equal(nextQuestion(say('outlet aktif',s)),'complete');assert.equal(nextQuestion(say('beli deterjen 45 ribu belum dibayar')),'unpaid');});
+test('explicit cancellation and incomplete data are not accepted',()=>{assert.equal(nextQuestion(say('batal')),'cancelled');assert.throws(()=>toExpenseDraft(say('50 ribu tunai'),'test'));});
+test('switch methods ambiguous and per-unit amounts require total',()=>{assert.equal(nextQuestion(say('Beli deterjen 45 ribu tunai atau QRIS')),'method');assert.equal(nextQuestion(say('Beli deterjen 30 ribu per liter transfer')),'amount');});
+test('plans and equal repeated amounts must never auto-save',()=>{assert.equal(nextQuestion(say('Rencana beli deterjen 45 ribu tunai')),'unpaid');assert.equal(nextQuestion(say('Beli deterjen 45 ribu dan plastik 45 ribu bayar tunai')),'amount');});

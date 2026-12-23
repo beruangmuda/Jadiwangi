@@ -1,0 +1,5 @@
+# Verify the authenticated Owner explicitly via auth.getUser + allowlist in the function.
+# The gateway JWT pre-check is disabled to support asymmetric signing keys.
+# No endpoint is open to unauthenticated transcription.
+[functions.transcribe-expense]
+verify_jwt = false

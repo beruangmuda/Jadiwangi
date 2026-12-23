@@ -82,3 +82,13 @@ export async function saveLedger(c:Connection,outlet:string,draft:LedgerDraft):P
   if(!r.data||Number(r.data.amount)!==draft.amount||r.data.kind!==draft.kind||r.data.category!==draft.category||r.data.business_date!==draft.business_date||r.data.method!==draft.method||r.data.note!==draft.note)throw Error('ID transaksi sudah digunakan untuk data yang berbeda. Jangan simpan ulang sebelum rekonsiliasi.');
   return {...r.data,amount:Number(r.data.amount)} as LedgerEntry;
 }
+
+// This request is made only after a user explicitly records a clip and chooses to send it.
+export async function transcribeExpense(c:Connection, audio:ArrayBuffer, mime:string):Promise<string>{
+  if(audio.byteLength>2*1024*1024)throw Error('Rekaman terlalu panjang. Ucapkan maksimal 30 detik.');
+  const {db}=await auth(c);
+  const {data,error}=await db.functions.invoke('transcribe-expense',{body:audio,headers:{'Content-Type':mime}});
+  if(error)throw Error('Pengenalan suara belum tersedia atau koneksi terputus. Gunakan dikte keyboard.');
+  if(typeof data?.text!=='string'||!data.text.trim())throw Error('Suara belum terdengar jelas. Coba lagi.');
+  return data.text.trim().slice(0,500);
+}

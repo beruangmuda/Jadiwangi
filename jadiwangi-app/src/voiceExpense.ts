@@ -1,0 +1,105 @@
+import type { LedgerDraft } from './finance';
+export type ExpenseCategory='Bahan laundry'|'Listrik & air'|'Operasional'|'Transportasi'|'Lainnya';
+export type PaymentMethod=LedgerDraft['method'];
+export type ExpenseState={amount?:number;category?:ExpenseCategory;description?:string;method?:PaymentMethod;date:string;issue?:string;cancelled?:boolean;blockedOutlet?:string;unpaid?:boolean};
+export type Question='amount'|'description'|'category'|'method'|'date'|'outlet'|'unpaid'|'complete'|'cancelled';
+const words:Record<string,number>={nol:0,satu:1,dua:2,tiga:3,empat:4,lima:5,enam:6,tujuh:7,delapan:8,sembilan:9,sepuluh:10,sebelas:11,seratus:100,seribu:1000,sejuta:1000000};
+const w=Object.keys(words).filter(k=>!['seribu','sejuta'].includes(k)).join('|')+'|belas|puluh|ratus|koma';
+const moneyRegex=new RegExp('\\b(?:rp\\.?\\s*)?([0-9]+(?:[.,][0-9]+)*|(?:(?:'+w+')\\s+)*(?:'+w+'))\\s*(juta|jt|ribu|rb|rupiah)\\b|\\brp\\.?\\s*([0-9]+(?:[.,][0-9]+)*)|\\b(seribu|sejuta)\\b','gi');
+function wordNum(v:string):number|null{
+ const tokens=v.trim().split(/\s+/);let n=0,p=0;
+ for(const t of tokens){if(t==='koma'){return null;}if(t==='belas'){p+=10;}else if(t==='puluh'){p*=10;}else if(t==='ratus'){p*=100;n+=p;p=0;}else if(t in words){p+=words[t];}else return null;}
+ return n+p;
+}
+function numberText(v:string,mult:number):number|null{
+ const raw=v.trim().toLowerCase();let n:number|null;
+ if(/^[0-9]/.test(raw)){
+   if(/^[0-9]+$/.test(raw)) n=Number(raw);
+   else if(/^[1-9][0-9]{0,2}(?:\.[0-9]{3})+(?:,[0-9]+)?$/.test(raw))n=Number(raw.replace(/\./g,'').replace(',','.'));
+   else if(mult>1&&/^\d+[.,]\d{1,2}$/.test(raw))n=Number(raw.replace(',','.'));
+   else return null;
+ }else n=wordNum(raw);
+ const a=n===null?NaN:n*mult;return Number.isSafeInteger(a)&&a>0&&a<=100000000000?a:null;
+}
+function amounts(text:string,expected:Question):{values:number[];spans:string[];ambiguity:boolean}{
+ const matches=[...text.matchAll(moneyRegex)];const values:number[]=[],spans:string[]=[];
+ for(const m of matches){const scale=/^(juta|jt)$/i.test(m[2]||'')?1e6:/^(ribu|rb)$/i.test(m[2]||'')?1e3:1;const amount=numberText(m[1]||m[3]||m[4]||'',scale);if(amount!==null)values.push(amount);spans.push(m[0]);}
+ if(!matches.length&&expected==='amount'){
+   const s=text.replace(/^(?:total|nominal|harganya|jumlahnya)\s*/i,'').trim().replace(/[.!?]$/,'');
+   if(/^\d{3,}$|^[1-9][0-9]{0,2}(?:\.[0-9]{3})+$/.test(s)){const n=numberText(s,1);if(n!==null){values.push(n);spans.push(s);}}
+ }
+ const distinct=[...new Set(values)];return {values:distinct,spans,ambiguity:matches.length>1||distinct.length>1||/\b(masing[- ]masing|per\s+(?:kg|liter|pcs|botol|bungkus|buah|unit)|\d+\s*(?:x|kali)\s*\d+)\b/i.test(text)||matches.some(m=>!m[0])};
+}
+function category(t:string):ExpenseCategory|undefined{
+ if(/\b(bahan laundry|deterjen|detergen|detergent|sabun|pewangi|pelicin|softener|parfum|plastik|chemical|pemutih)\b/i.test(t))return 'Bahan laundry';
+ if(/\b(listrik|pln|pdam|token listrik|tagihan air|air galon|listrik\s*(?:dan|&)\s*air)\b/i.test(t))return 'Listrik & air';
+ if(/\b(transportasi|bensin|bbm|ongkir|parkir|tol|gojek|grab|ojek|solar)\b/i.test(t))return 'Transportasi';
+ if(/\b(operasional|sewa|servis|service|perbaikan|gaji|upah|alat|peralatan|makan|kasbon|internet|wifi|pulsa|galon|sampah)\b/i.test(t))return 'Operasional';
+ if(/\b(lainnya|lain lain|lain-lain)\b/i.test(t))return 'Lainnya';
+ return undefined;
+}
+function methods(t:string):PaymentMethod[]{
+ const a:PaymentMethod[]=[];if(/\b(tunai|cash|uang kas|kontan)\b/i.test(t))a.push('cash');if(/\b(qris|qr is|kode qr)\b/i.test(t))a.push('qris');
+ if(/\b(transfer|bank transfer|m banking|mobile banking|rekening|bca|mandiri|bri|bni)\b/i.test(t))a.push('transfer');if(/\b(e-money|emoney|e wallet|ewallet|e-wallet|gopay|ovo|dana|shopeepay|lainnya)\b/i.test(t))a.push('other');return a;
+}
+const labels:Record<PaymentMethod,string>={cash:'Tunai',qris:'QRIS',transfer:'Transfer',other:'Lainnya'};
+export const methodLabel=(m:PaymentMethod)=>labels[m];
+export function startExpense(today:string):ExpenseState{return {date:today}}
+const knownOutlets=['pulomas','kalimulya','ujungberung','ujung berung','antapani'];
+function normalizeOutlet(t:string){return t.toLowerCase().replace(/\s+/g,'').replace(/[^a-z0-9]/g,'')}
+function validDate(s:string){const dt=new Date(s+'T12:00:00Z');return /^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(dt.valueOf())&&dt.toISOString().slice(0,10)===s;}
+function shift(s:string,d:number){const x=new Date(s+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+d);return x.toISOString().slice(0,10)}
+export function nextQuestion(s:ExpenseState):Question{
+ if(s.cancelled)return 'cancelled';if(s.blockedOutlet)return 'outlet';if(s.unpaid)return 'unpaid';if(s.issue==='date')return 'date';
+ if(!s.amount)return 'amount';if(!s.description)return 'description';if(!s.category)return 'category';if(!s.method)return 'method';return 'complete';
+}
+export function questionText(s:ExpenseState,activeOutlet:string):string{
+ switch(nextQuestion(s)){
+ case 'cancelled':return 'Baik, pencatatan dibatalkan. Belum ada pengeluaran yang disimpan.';
+ case 'outlet':return 'Kamu menyebut outlet '+s.blockedOutlet+', sedangkan outlet aktif '+activeOutlet+'. Ucapkan "outlet aktif" jika benar, atau tutup dan pilih outlet yang sesuai.';
+ case 'unpaid':return 'Pengeluaran belum dibayar. Ini catatan arus kas; belum bisa disimpan. Setelah sudah dibayar, sebut metode pembayarannya atau batalkan.';
+ case 'date':return 'Tanggal pengeluaran belum jelas. Sebutkan tanggal lengkap, misalnya 23-12-2026, hari ini, atau kemarin.';
+ case 'amount':return s.issue==='ambiguousAmount'?'Ada beberapa nominal atau harga satuan. Berapa total yang benar-benar dibayar?':'Berapa total pengeluarannya? Contoh empat puluh lima ribu rupiah.';
+ case 'description':return 'Pengeluaran itu untuk apa? Sebutkan barang atau keperluannya.';
+ case 'category':return 'Masuk kategori apa: bahan laundry, listrik dan air, operasional, transportasi, atau lainnya?';
+ case 'method':return s.issue==='ambiguousMethod'?'Aku mendengar beberapa metode pembayaran. Pilih satu metode yang digunakan.':'Pembayarannya menggunakan tunai, QRIS, transfer, atau metode lainnya?';
+ case 'complete':return 'Semua informasi sudah lengkap.';
+ }
+}
+export function applyExpense(previous:ExpenseState,utterance:string,today:string,activeOutlet:string):ExpenseState{
+ const text=utterance.trim().slice(0,500),t=text.toLowerCase().replace(/\s+/g,' '),expected=nextQuestion(previous);if(!text)return previous;
+ if(/\b(batal(?:kan)?|jangan (?:catat|simpan)|hapus draft|tidak jadi)\b/.test(t))return {...previous,cancelled:true};
+ const state:ExpenseState={...previous,issue:undefined,cancelled:false};
+ if(/\b(belum (?:lunas|bayar|dibayar|beli)|utang|hutang|bayar nanti|rencana|mau beli|akan beli)\b/.test(t))state.unpaid=true;
+ else if(state.unpaid&&/\b(sudah (?:lunas|bayar|dibayar))\b/.test(t))state.unpaid=false;
+ const explicit=knownOutlets.find(x=>new RegExp('\\b'+x+'\\b','i').test(t));
+ if(/\boutlet aktif\b/.test(t))state.blockedOutlet=undefined;
+ else if(explicit){state.blockedOutlet=normalizeOutlet(activeOutlet).includes(normalizeOutlet(explicit))?undefined:explicit;}
+ const dateMatch=t.match(/\b(\d{4}-\d{2}-\d{2})\b|\b(\d{1,2})[-/](\d{1,2})[-/](\d{4})\b/);
+ if(/\b(kemarin lusa|dua hari lalu|2 hari lalu)\b/.test(t))state.date=shift(today,-2);
+ else if(/\bkemarin\b/.test(t))state.date=shift(today,-1);
+ else if(/\bhari ini\b/.test(t))state.date=today;
+ else if(dateMatch){const ds=dateMatch[1]||dateMatch[4]+'-'+dateMatch[3].padStart(2,'0')+'-'+dateMatch[2].padStart(2,'0');if(validDate(ds)&&ds<=today)state.date=ds;else state.issue='date';}
+ else if(/\b(tanggal|tgl|bulan lalu|minggu lalu|besok|tadi malam)\b/.test(t)||expected==='date')state.issue='date';
+ const a=amounts(t,expected);
+ if(a.ambiguity){delete state.amount;state.issue=state.issue||'ambiguousAmount';}
+ else if(a.values.length===1)state.amount=a.values[0];
+ else if(expected==='amount'&&/\b(seratus|puluh|ratus|sejuta|seribu)\b/.test(t)){state.amount=undefined;}
+ const m=methods(t);
+ if(m.length>1||/\b(bukan|tidak)\s+(?:tunai|cash|qris|transfer)\b/.test(t)){delete state.method;state.issue=state.issue||'ambiguousMethod';}
+ else if(m.length===1&&expected!=='category')state.method=m[0];
+ const cat=category(t);if(cat&&!(expected==='method'&&t==='lainnya'))state.category=cat;
+ // Only extract a description from the first expense or an explicit answer, never from payment/amount replies.
+ if(!state.description||expected==='description'){
+ let detail=text;
+ for(const span of a.spans)detail=detail.replace(new RegExp(span.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i'),' ');
+ detail=detail.replace(/\b(?:bayar(?:\s+pakai|\s+via|\s+dengan)?|dibayar|tunai|cash|qris|transfer|bca|mandiri|bri|bni|kontan|uang kas|hari ini|kemarin|outlet aktif)\b/gi,' ').replace(/\b\d{1,4}[-/]\d{1,2}[-/]\d{2,4}\b/g,' ').replace(/\b(?:rp|rupiah|nominal|total|pengeluaran|catat|sebesar|untuk)\b/gi,' ').replace(/\b(?:pulomas|kalimulya|ujungberung|ujung berung|antapani)\b/gi,' ').replace(/[,.!?;:-]+/g,' ').replace(/\s+/g,' ').trim().replace(/^(?:beli|membeli)\s*$/i,'');
+ if(/[a-z]{3,}/i.test(detail)&&!/^\s*(?:lainnya|operasional|bahan laundry|listrik dan air|transportasi|sudah lunas|sudah bayar)\s*$/i.test(detail))state.description=detail.slice(0,400);
+ else if(expected==='description'&&cat&&detail.length>3)state.description=detail.slice(0,400);
+ }
+ return state;
+}
+export function toExpenseDraft(s:ExpenseState,clientId:string):LedgerDraft{
+ if(nextQuestion(s)!=='complete'||!s.amount||!s.category||!s.description||!s.method)throw Error('Informasi pengeluaran belum lengkap.');
+ return {client_id:clientId,business_date:s.date,kind:'expense',category:s.category,amount:s.amount,method:s.method,note:s.description};
+}

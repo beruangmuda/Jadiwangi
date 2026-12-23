@@ -8,7 +8,7 @@ import {ReportScreen} from './src/ReportScreen';
 import {emptyBook,exampleBook,jakartaMonth,summarizeYear,toPayrollRecord,type Book} from './src/data';
 import {Dashboard} from './src/Dashboard';
 import {exampleLedger,type LedgerDraft,type Outlet} from './src/finance';
-import {loadConnection,storeConnection,signIn,signOut,listOutlets,createOutlet,readOrWrite,saveLedger,type Connection} from './src/supabase';
+import {loadConnection,storeConnection,signIn,signOut,listOutlets,createOutlet,readOrWrite,saveLedger,transcribeExpense,type Connection} from './src/supabase';
 const tabs=['Beranda','Gaji','Laporan','Setelan'] as const;
 type Tab=typeof tabs[number];
 const emptyConnection={endpoint:'',token:''};
@@ -19,6 +19,7 @@ function makeDemo():Book{const book=exampleBook(Number(jakartaMonth().slice(0,4)
 export default function App(){return <SafeAreaProvider><Main/></SafeAreaProvider>}
 function Main(){
 const width=useWindowDimensions().width,desktop=Platform.OS==='web'&&width>=1100;
+const [voiceBusy,setVoiceBusy]=useState(false);
 const [tab,setTab]=useState<Tab>('Beranda'),[book,setBook]=useState<Book>(emptyBook),[demoBook,setDemoBook]=useState<Book>(makeDemo);
 const [connection,setConnection]=useState<Connection|null>(null),[field,setField]=useState<Connection>(emptyConnection),[email,setEmail]=useState(''),[password,setPassword]=useState('');
 const [outlets,setOutlets]=useState<Outlet[]>([]),[outlet,setOutlet]=useState<Outlet|undefined>(),[outletName,setOutletName]=useState('');
@@ -41,18 +42,18 @@ async function saveProfile(p:Profile,create:boolean){if(!ready||!connection||!ou
 async function savePayroll(entry:PayrollEntry){if(!ready||!connection||!outlet||demo)throw Error('Hubungkan Supabase dan pilih outlet.');await operate(async()=>{apply(outlet.id,await readOrWrite(connection,outlet.id,{action:'savePayroll',payroll:toPayrollRecord(entry)}));setMonth(entry.month);setYear(Number(entry.month.slice(0,4)));setNotice('Slip gaji tersimpan.');});}
 async function saveMonth(m:string,revenue:number|null,payrollComplete:boolean){if(!ready||!connection||!outlet||demo)throw Error('Hubungkan Supabase dan pilih outlet.');await operate(async()=>{apply(outlet.id,await readOrWrite(connection,outlet.id,{action:'saveMonth',month:{month:m,revenue,payrollComplete}}));setNotice('Omzet dan cakupan gaji tersimpan.');});}
 async function saveTransaction(draft:LedgerDraft){if(demo){setDemoBook(old=>({...old,ledger:[{...draft,id:draft.client_id},...(old.ledger??[])]}));return;}if(!connection||!outlet)throw Error('Hubungkan Supabase dan pilih outlet.');await operate(async()=>{const row=await saveLedger(connection,outlet.id,draft);const current=cache.current.get(outlet.id)??book;const next={...current,ledger:[row,...(current.ledger??[]).filter(r=>r.id!==row.id)]};apply(outlet.id,next);setNotice('Transaksi berhasil tersimpan.');});}
-function changeTab(next:Tab){setTab(next);setNotice('');}
+function changeTab(next:Tab){if(voiceBusy)return;setTab(next);setNotice('');}
 const months=summarizeYear(visible,year,profile?.name);
 return <SafeAreaView style={[s.safe,desktop&&{flexDirection:'row'}]}><StatusBar barStyle="light-content"/>
 <View style={[s.header,desktop&&s.rail]}><View style={[s.headerInner,desktop&&s.railInner]}>
 <View style={s.brand}><Image source={require('./assets/jadiwangi.png')} style={s.logo} accessibilityLabel="Jadiwangi Laundry"/><View><Text style={s.brandName}>Jadiwangi Laundry</Text><Text style={s.sub}>Operations Manager</Text></View></View>
 <View accessibilityRole="tablist" style={[s.nav,desktop&&s.railNav]}>{tabs.map(item=><Pressable key={item} accessibilityRole="tab" accessibilityState={{selected:item===tab}} style={[s.tab,!desktop&&{flex:1},item===tab&&s.active]} onPress={()=>changeTab(item)}><Text style={[s.tabLabel,item===tab&&s.activeLabel]}>{item}</Text></Pressable>)}</View>
-{desktop&&<View style={s.sideFoot}><Text style={s.muted}>JADIWANGI APP · 1.2.0</Text><Text style={s.muted}>{demo?'Preview data contoh':'Owner-only pilot'}</Text></View>}</View></View>
+{desktop&&<View style={s.sideFoot}><Text style={s.muted}>JADIWANGI APP · 1.3.0</Text><Text style={s.muted}>{demo?'Preview data contoh':'Owner-only pilot'}</Text></View>}</View></View>
 {initializing?<View style={s.loading}><ActivityIndicator color="#BC9AFF"/><Text style={s.muted}>Membuka aplikasi…</Text></View>:<ScrollView style={{flex:1,minWidth:0}} contentContainerStyle={[s.page,desktop&&{padding:28}]} keyboardShouldPersistTaps="handled"><View style={s.content}>
 {demo&&<View style={s.banner}><Text style={[s.muted,{flex:1}]}>Mode demo: angka contoh, tidak terhubung database asli.</Text><Btn label="Setelan" action={()=>changeTab('Setelan')}/></View>}
-{connection&&outlets.length>0&&<View style={s.outletBar}><Text style={s.label}>Outlet aktif</Text><View style={s.actions}>{outlets.map(o=><Pressable key={o.id} accessibilityRole="button" disabled={busy} accessibilityState={{selected:o.id===outlet?.id}} onPress={()=>switchOutlet(o)} style={[s.pick,o.id===outlet?.id&&s.active]}><Text style={s.tabLabel}>{o.name}</Text></Pressable>)}</View></View>}
+{connection&&outlets.length>0&&<View style={s.outletBar}><Text style={s.label}>Outlet aktif</Text><View style={s.actions}>{outlets.map(o=><Pressable key={o.id} accessibilityRole="button" disabled={busy||voiceBusy} accessibilityState={{selected:o.id===outlet?.id}} onPress={()=>switchOutlet(o)} style={[s.pick,o.id===outlet?.id&&s.active]}><Text style={s.tabLabel}>{o.name}</Text></Pressable>)}</View></View>}
 {busy&&!demo&&<Text accessibilityLiveRegion="polite" style={s.muted}>Memperbarui data… tampilan tetap tersedia.</Text>}{!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}{!!notice&&<Text accessibilityLiveRegion="polite" style={s.success}>{notice}</Text>}
-{tab==='Beranda'&&<Dashboard key={activeOutlet?.id??'new'} outlet={activeOutlet} rows={visible.ledger??[]} ready={ready&&!demo} busy={busy} demo={demo} updated={updated} onSave={saveTransaction} onRefresh={refresh} onSettings={()=>changeTab('Setelan')}/>}
+{tab==='Beranda'&&<Dashboard key={activeOutlet?.id??'new'} outlet={activeOutlet} rows={visible.ledger??[]} ready={ready&&!demo} busy={busy} demo={demo} updated={updated} onSave={saveTransaction} onRefresh={refresh} onSettings={()=>changeTab('Setelan')} onTranscribe={connection&&!demo?(bytes,mime)=>transcribeExpense(connection,bytes,mime):undefined} onVoiceBusy={setVoiceBusy}/>}
 {tab==='Gaji'&&<><Text accessibilityRole="header" style={s.screenTitle}>Gaji pegawai</Text><Text style={s.muted}>{activeOutlet?.name??'Pilih outlet terlebih dahulu'} · Perhitungan real-time</Text>{!demo&&!ready?<View style={s.card}><Text style={s.muted}>Hubungkan Supabase dan buat outlet sebelum mendaftarkan pegawai.</Text><Btn label="Buka Setelan" action={()=>changeTab('Setelan')}/></View>:<><Employees profiles={profiles} selected={profile} select={selectEmployee} save={saveProfile}/>{profile&&<PayrollScreen key={JSON.stringify([profile,month,activeOutlet?.id])} profile={profile} embedded month={month} onMonthChange={setMonth} onSave={ready&&!demo?savePayroll:undefined}/>}</>}</>}
 {tab==='Laporan'&&<><Text style={s.label}>Karyawan pembanding · {profile?.name??'Pilih di menu Gaji'}</Text><ReportScreen embedded year={year} onYearChange={setYear} months={months} onRetry={ready?refresh:undefined} onSaveMonth={ready&&!demo?saveMonth:undefined}/></>}
 {tab==='Setelan'&&<View style={s.card}><Text accessibilityRole="header" style={s.screenTitle}>Database & akses</Text><Text style={s.muted}>Supabase PostgreSQL · Masuk akun Owner untuk mengakses database Jadiwangi.</Text>
