@@ -69,7 +69,7 @@ return <SafeAreaView style={[s.safe,desktop&&{flexDirection:'row'}]}><StatusBar 
 <View style={[s.header,desktop&&s.rail]}><View style={[s.headerInner,desktop&&s.railInner]}>
 <View style={s.brand}><Image source={require('./assets/jadiwangi.png')} style={s.logo} accessibilityLabel="Jadiwangi Laundry"/><View><Text style={s.brandName}>Jadiwangi Laundry</Text><Text style={s.sub}>Operations Manager</Text></View></View>
 <View accessibilityRole="tablist" style={[s.nav,desktop&&s.railNav]}>{tabs.map(item=><Pressable key={item} accessibilityRole="tab" accessibilityState={{selected:item===tab}} style={[s.tab,!desktop&&{flex:1},item===tab&&s.active]} onPress={()=>changeTab(item)}><Text style={[s.tabLabel,item===tab&&s.activeLabel]}>{item}</Text></Pressable>)}</View>
-{desktop&&<View style={s.sideFoot}><Text style={s.muted}>JADIWANGI APP · 1.5.9</Text><Text style={s.muted}>{demo?'Preview data contoh':'Owner-only pilot'}</Text></View>}</View></View>
+{desktop&&<View style={s.sideFoot}><Text style={s.muted}>JADIWANGI APP · 1.5.10</Text><Text style={s.muted}>{demo?'Preview data contoh':'Owner-only pilot'}</Text></View>}</View></View>
 {initializing?<View style={s.loading}><ActivityIndicator color="#BC9AFF"/><Text style={s.muted}>Membuka aplikasi…</Text></View>:<ScrollView ref={scrollRef} style={{flex:1,minWidth:0}} contentContainerStyle={[s.page,desktop&&{padding:28}]} keyboardShouldPersistTaps="handled"><View style={s.content}>
 {demo&&<View style={s.banner}><Text style={[s.muted,{flex:1}]}>Mode demo: angka contoh, tidak terhubung database asli.</Text><Btn label="Setelan" action={()=>changeTab('Setelan')}/></View>}
 {tab==='Laporan'&&<View style={s.reportNav}>

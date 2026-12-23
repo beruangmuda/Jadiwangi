@@ -79,3 +79,10 @@ test('detergent asks missing jerrycan count, preserves total and outlet',()=>{
  assert.match(toExpenseDraft(b,'x').note,/Jumlah jerigen: 2/);
  const c=say('tidak tahu',a);assert.equal(nextQuestion(c),'complete');assert.match(toExpenseDraft(c,'x').note,/belum diketahui/);
 });
+
+test('inline example command completes with actual outlet, amount and quantity and no payment follow-up',()=>{
+ const input='Beli 2 jerigen detergen Rp50.000 untuk Pulomas hari ini.';
+ const s=speak(input);
+ assert.equal(nextQuestion(s),'complete');assert.equal(s.outlet?.id,'pul');assert.equal(s.amount,50000);
+ assert.equal(s.jerrycans,2);assert.equal(toExpenseDraft(s,'example').method,'other');
+});

@@ -139,3 +139,6 @@ Native build dan Supabase live UAT belum dijalankan. Demo tidak mengakses databa
 ## 1.5.9 — Catat transaksi minimalis
 - Tombol + Pemasukan dan + Pengeluaran setara; hanya Catat pengeluaran dengan suara menjadi tombol utama dengan ikon mikrofon.
 - Area suara menghapus paragraf panjang dan kolom kosong; tetap mempertahankan pertanyaan untuk informasi yang belum lengkap, konfirmasi, serta informasi transkripsi bila diaktifkan.
+
+## 1.5.10 — Contoh perintah suara
+- Bubble pembuka dihapus. Contoh kalimat pengeluaran singkat tampil di bawah kolom input sebelum pengguna mulai; pertanyaan dan konfirmasi tetap tampil saat dibutuhkan.
