@@ -225,3 +225,12 @@ export async function posOwnerCreateAccount(c:Connection,outlet:string,username:
 export async function posOwnerSetAccountActive(c:Connection,outlet:string,userId:string,active:boolean):Promise<void>{
  const {db}=await auth(c);const res=await db.rpc('jwpos_staff_accounts',{p_outlet:outlet,p_action:'active',p_data:{userId,active}});fail(res.error);
 }
+
+export async function posOwnerResetPassword(c:Connection,outlet:string,userId:string,password:string,requestId:string):Promise<void>{
+ const {db}=await auth(c);const res=await db.functions.invoke('jwpos-staff-account',{body:{action:'reset_password',outletId:outlet,userId,password,requestId}});
+ if(res.error){
+  let code='';try{code=(await res.error.context?.json())?.error??''}catch{}
+  throw Error(code==='FORBIDDEN'?'Password hanya dapat diubah Owner akun ini.':code==='INVALID_PASSWORD'?'Gunakan password yang lebih kuat (8–64 karakter).':code==='RESET_PENDING'?'Reset sedang diproses. Coba lagi dengan password yang sama setelah beberapa menit.':'Reset belum dapat dikonfirmasi. Coba lagi tanpa mengganti password baru.');
+ }
+ if(res.data?.ok!==true)throw Error('Reset belum dapat dikonfirmasi. Coba lagi.');
+}

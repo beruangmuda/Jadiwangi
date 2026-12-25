@@ -18,6 +18,32 @@ Deno.serve(async req=>{
   const raw=await req.text();if(raw.length>2000)return reply({error:'INVALID_ACCOUNT'},400);
   let data;try{data=JSON.parse(raw)}catch{return reply({error:'INVALID_ACCOUNT'},400)}
   if(!data||typeof data!=='object'||Array.isArray(data))return reply({error:'INVALID_ACCOUNT'},400);
+  if(data.action==='reset_password'){
+   const {outletId,requestId,userId,password}=data;
+   if(!isUuid(outletId)||!isUuid(requestId)||!isUuid(userId)||typeof password!=='string'||password.length<8||password.length>64||new TextEncoder().encode(password).length>72||!password.trim())return reply({error:'INVALID_PASSWORD'},400);
+   const attemptId=crypto.randomUUID();
+   const args={p_outlet:outletId,p_action:'claim',p_data:{userId,requestId,attemptId}};
+   const claim=await user.rpc('jwpos_staff_password_reset',args);
+   if(claim.error)return safeError(claim.error.message);
+   if(claim.data?.state==='completed')return reply({ok:true});
+   if(claim.data?.state==='pending')return reply({error:'RESET_PENDING'},409);
+   if(claim.data?.state!=='claimed')return reply({error:'RESET_FAILED'},503);
+   const admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
+   // No email is sent. The deferred SQL trigger rechecks all membership owners
+   // and writes the reset receipt/audit atomically with GoTrue's password update.
+   const result=await admin.auth.admin.updateUserById(userId,{password,app_metadata:{jwpos_staff_reset_v1:{actor:verified.data.user.id,outletId,requestId,attemptId}}});
+   const status=await user.rpc('jwpos_staff_password_reset',{...args,p_action:'status'});
+   if(!status.error&&status.data?.state==='completed')return reply({ok:true});
+   if(status.error)return safeError(status.error.message);
+   // Release only a definite rejected request; a timeout/unknown outcome remains
+   // pending until verification or the lease expires. Never echo Auth error details.
+   if(result.error&&['weak_password','validation_failed','user_not_found'].includes(result.error.code??'')){
+    await user.rpc('jwpos_staff_password_reset',{...args,p_action:'release'});
+    return reply({error:result.error.code==='weak_password'?'INVALID_PASSWORD':'RESET_FAILED'},400);
+   }
+   return reply({error:'RESET_PENDING'},409);
+  }
+  if(data.action!==undefined&&data.action!=='create')return reply({error:'INVALID_ACCOUNT'},400);
   const {outletId,requestId,role,password}=data,username=typeof data.username==='string'?data.username.trim().toLowerCase():'';
   if(!isUuid(outletId)||!isUuid(requestId)||!['pegawai','super_admin'].includes(role)||!/^[a-z0-9][a-z0-9_-]{2,31}$/.test(username)||
    typeof password!=='string'||password.length<8||password.length>64||new TextEncoder().encode(password).length>72||!password.trim())return reply({error:'INVALID_ACCOUNT'},400);
