@@ -12,8 +12,15 @@ export type Item={serviceId:string;name:string;unit:'kg'|'pcs'|'m';actual:number
 export type OrderStatus='RECEIVED'|'IN_PROGRESS'|'READY'|'HANDED_OVER'|'CANCELLED';
 export type PaymentStatus='UNPAID'|'PENDING'|'PAID'|'EXPIRED'|'FAILED';
 export type Evidence={uri:string;capturedAt:string;expiresAt:string;verified:boolean};
-export type Notice={event:'receipt'|'ready';state:'queued'|'skipped'|'preview';at:string};
-export type Order={id:string;outletId:string;number:string;customer:string;phone:string;consent:boolean;items:Item[];total:number;createdAt:string;dueAt:string;status:OrderStatus;payment:PaymentStatus;method:'cash'|'qris'|null;paidAt?:string;evidence?:Evidence;notices:Notice[];notes:string;shiftId?:string;readyAt?:string;handedAt?:string};
+export type Notice={event:'receipt'|'ready'|'completion';state:'queued'|'skipped'|'preview';at:string};
+export const deliveryOptions=[{id:'none',label:'Tanpa ongkir',fee:0},{id:'pickup',label:'Jemput',fee:5000},{id:'delivery',label:'Antar',fee:5000},{id:'roundtrip',label:'Antar Jemput',fee:10000}] as const;
+export type DeliveryMode=typeof deliveryOptions[number]['id'];
+export function deliveryOption(mode:DeliveryMode='none'){const option=deliveryOptions.find(x=>x.id===mode);if(!option)throw Error('Pilihan ongkir tidak valid.');return option}
+export type ProductionStage='WASHING'|'DRYER'|'IRON_QUEUE'|'PACKING'|'READY';
+export const productionLabels:Record<ProductionStage,string>={WASHING:'Dicuci',DRYER:'Pengering',IRON_QUEUE:'Antrian Setrika',PACKING:'Packing',READY:'Siap di Ambil / di Antar'};
+const allStages:ProductionStage[]=['WASHING','DRYER','IRON_QUEUE','PACKING','READY'];
+export type StageEvent={stage:ProductionStage;at:string};
+export type Order={id:string;outletId:string;number:string;customer:string;phone:string;consent:boolean;items:Item[];total:number;createdAt:string;dueAt:string;status:OrderStatus;payment:PaymentStatus;method:'cash'|'qris'|null;paidAt?:string;evidence?:Evidence;notices:Notice[];notes:string;shiftId?:string;readyAt?:string;handedAt?:string;deliveryMode?:DeliveryMode;shippingFee?:number;deliveryRadiusConfirmed?:boolean;paymentDeferred?:boolean;stage?:ProductionStage;stageHistory?:StageEvent[]};
 export type Expense={id:string;outletId:string;category:Category;amount:number;vendor:string;note:string;createdAt:string;date:string;evidence:Evidence;status:'SUBMITTED'|'APPROVED'|'NEEDS_REVISION';quantity?:number;unit?:string};
 export type Fund={id:string;outletId:string;amount:number;source:'external'|'drawer';at:string;shiftId?:string};
 export type Shift={id:string;outletId:string;openedAt:string;opening:number;closedAt?:string;counted?:number;expected?:number;variance?:number;reason?:string};
@@ -41,15 +48,63 @@ export function addCatalogItem(items:Item[],service:Service,quantity:number,dett
 }
 export function totalOf(items:Item[]){return items.reduce((s,i)=>s+i.subtotal,0)}
 export function activeShift(b:Book,outletId:string){return b.shifts.find(s=>s.outletId===outletId&&!s.closedAt)}
-export function nextOrder(b:Book,outlet:Outlet,customer:string,phone:string,consent:boolean,items:Item[],notes:string,id:string,at:string):Order {if(!customer.trim())throw Error('Masukkan nama pelanggan.');if(!items.length)throw Error('Tambahkan layanan.');if(consent&&!phone)throw Error('Nomor WhatsApp diperlukan untuk notifikasi.');const normal=phoneNumber(phone),day=localDay(at),no=b.orders.filter(o=>o.outletId===outlet.id&&localDay(o.createdAt)===day).length+1;return {id,outletId:outlet.id,number:`${outlet.code}-${day.replace(/-/g,'')}-${String(no).padStart(3,'0')}`,customer:customer.trim(),phone:normal,consent,items,total:totalOf(items),createdAt:at,dueAt:new Date(new Date(at).getTime()+Math.max(...items.map(i=>i.minutes))*60000).toISOString(),status:'RECEIVED',payment:'UNPAID',method:null,notices:[{event:'receipt',state:consent&&normal?'preview':'skipped',at}],notes}}
-export function advanceOrder(order:Order,next:OrderStatus,at:string,evidence?:Evidence):Order {if(order.status==='RECEIVED'&&next==='IN_PROGRESS')return {...order,status:next};if(order.status==='IN_PROGRESS'&&next==='READY'){if(!evidence?.verified||!evidence.uri)throw Error('Foto bukti laundry wajib.');return {...order,status:next,evidence,readyAt:at,notices:order.notices.some(n=>n.event==='ready')?order.notices:[...order.notices,{event:'ready',state:order.consent&&order.phone?'preview':'skipped',at}]}}if(order.status==='READY'&&next==='HANDED_OVER'){if(order.payment!=='PAID')throw Error('Order belum lunas.');return {...order,status:next,handedAt:at}}throw Error('Perubahan status tidak valid.')}
-export function cashPayment(order:Order,received:number,shift:Shift|undefined,at:string):Order {if(order.payment==='PAID'||order.payment==='PENDING')throw Error('Pembayaran sudah lunas atau QRIS masih pending.');if(order.status==='CANCELLED')throw Error('Order batal.');if(!shift||shift.closedAt||shift.outletId!==order.outletId)throw Error('Buka shift kasir terlebih dahulu.');if(!Number.isSafeInteger(received)||received<order.total)throw Error('Uang diterima kurang dari tagihan.');return {...order,payment:'PAID',method:'cash',paidAt:at,shiftId:shift.id}}
+export function nextOrder(b:Book,outlet:Outlet,customer:string,phone:string,consent:boolean,items:Item[],notes:string,id:string,at:string,deliveryMode:DeliveryMode='none'):Order {const option=deliveryOption(deliveryMode);if(!customer.trim())throw Error('Masukkan nama pelanggan.');if(!items.length)throw Error('Tambahkan layanan.');if(consent&&!phone)throw Error('Nomor WhatsApp diperlukan untuk notifikasi.');const normal=phoneNumber(phone),day=localDay(at),no=b.orders.filter(o=>o.outletId===outlet.id&&localDay(o.createdAt)===day).length+1;return {id,outletId:outlet.id,number:`${outlet.code}-${day.replace(/-/g,'')}-${String(no).padStart(3,'0')}`,customer:customer.trim(),phone:normal,consent,items,total:totalOf(items)+option.fee,deliveryMode:option.id,shippingFee:option.fee,deliveryRadiusConfirmed:option.id!=='none',createdAt:at,dueAt:new Date(new Date(at).getTime()+Math.max(...items.map(i=>i.minutes))*60000).toISOString(),status:'RECEIVED',payment:'UNPAID',method:null,notices:[],notes}}
+// The broad order status remains stable for queue and report filters; stage shows operational progress.
+export function productionRoute(order:Pick<Order,'items'>):ProductionStage[]{
+ const isIronOnly=(i:Item)=>i.serviceId.startsWith('setrika-')||i.serviceId==='setrika';
+ const isFoldOnly=(i:Item)=>i.serviceId.startsWith('lipat-')||i.serviceId==='lipat';
+ const needsWash=order.items.some(i=>!isIronOnly(i)),needsIron=order.items.some(i=>!isFoldOnly(i));
+ return allStages.filter(stage=>stage==='WASHING'||stage==='DRYER'?needsWash:stage==='IRON_QUEUE'?needsIron:true);
+}
+export function currentProductionStage(order:Order):ProductionStage|undefined{
+ if(order.status==='READY'||order.status==='HANDED_OVER')return 'READY';
+ if(order.status==='IN_PROGRESS')return order.stage??productionRoute(order)[0];
+ return undefined;
+}
+export function nextProductionStage(order:Order):ProductionStage|undefined{
+ if(order.status==='RECEIVED')return productionRoute(order)[0];
+ if(order.status!=='IN_PROGRESS')return undefined;
+ const route=productionRoute(order);return route[route.indexOf(currentProductionStage(order)!)+1];
+}
+export function stageLabel(order:Order):string{if(order.status==='RECEIVED')return 'Baru';if(order.status==='HANDED_OVER')return 'Selesai';if(order.status==='CANCELLED')return 'Batal';return productionLabels[currentProductionStage(order)??'READY'];}
+export function advanceProduction(order:Order,at:string,evidence?:Evidence):Order{
+ const next=nextProductionStage(order);if(!next)throw Error('Order tidak dapat dilanjutkan.');
+ if(next==='READY'){if(currentProductionStage(order)!=='PACKING')throw Error('Tahap Packing belum selesai.');return {...order,status:'READY',stage:'READY',stageHistory:[...(order.stageHistory??[]),{stage:'READY',at}],readyAt:at,notices:order.notices.some(n=>n.event==='ready')?order.notices:[...order.notices,{event:'ready',state:order.consent&&order.phone?'preview':'skipped',at}]}}
+ return {...order,status:'IN_PROGRESS',stage:next,stageHistory:[...(order.stageHistory??[]),{stage:next,at}]};
+}
+export function advanceOrder(order:Order,next:OrderStatus,at:string,evidence?:Evidence):Order{
+ if(order.status==='RECEIVED'&&next==='IN_PROGRESS')return advanceProduction(order,at);
+ if(order.status==='IN_PROGRESS'&&next==='READY'&&nextProductionStage(order)==='READY')return advanceProduction(order,at,evidence);
+ if(order.status==='READY'&&next==='HANDED_OVER'){if(order.payment!=='PAID')throw Error('Order belum lunas.');return {...order,status:next,handedAt:at}}
+ throw Error('Perubahan status tidak valid.');
+}
+export function deferPayment(order:Order):Order{
+ if(order.status!=='RECEIVED'||order.payment==='PAID'||order.payment==='PENDING')throw Error('Pembayaran tidak dapat ditunda.');
+ return {...order,paymentDeferred:true,payment:'UNPAID',method:null};
+}
+export function selectQrisPreview(order:Order):Order{
+ if(order.payment==='PAID'||order.payment==='PENDING'||order.status==='CANCELLED'||order.status==='HANDED_OVER')throw Error('Pembayaran tidak dapat dimulai.');
+ return {...order,payment:'PENDING',method:'qris'};
+}
+// Local sandbox only, this MUST NOT be used to mark a real provider payment settled.
+export function confirmQrisPreview(order:Order,at:string):Order{
+ if(order.payment!=='PENDING'||order.method!=='qris')throw Error('QRIS belum dimulai.');
+ return {...order,payment:'PAID',paidAt:at};
+}
+export function recordReceiptPreview(order:Order,event:'receipt'|'completion',at:string):Order{
+ if(event==='receipt'&&(order.status==='CANCELLED'||(order.payment!=='PAID'&&(!order.paymentDeferred||order.payment==='PENDING'))))throw Error('Pilih pembayaran terlebih dahulu.');
+ if(event==='completion'&&(order.status!=='HANDED_OVER'||order.payment!=='PAID'))throw Error('Order harus selesai dan lunas.');
+ if(order.notices.some(n=>n.event===event&&n.state==='preview'))return order;
+ return {...order,notices:[...order.notices.filter(n=>n.event!==event),{event,state:order.phone&&order.consent?'preview':'skipped',at}]};
+}
+export function cashPayment(order:Order,received:number,shift:Shift|undefined,at:string):Order {if(order.payment==='PAID'||order.payment==='PENDING')throw Error('Pembayaran sudah lunas atau QRIS masih pending.');if(order.status==='CANCELLED'||order.status==='HANDED_OVER')throw Error('Order tidak aktif.');if(!shift||shift.closedAt||shift.outletId!==order.outletId)throw Error('Buka shift kasir terlebih dahulu.');if(!Number.isSafeInteger(received)||received<order.total)throw Error('Uang diterima kurang dari tagihan.');return {...order,payment:'PAID',method:'cash',paidAt:at,shiftId:shift.id}}
 export const fundBalance=(book:Book,outletId:string)=>book.funds.filter(f=>f.outletId===outletId).reduce((a,f)=>a+f.amount,0)-book.expenses.filter(e=>e.outletId===outletId).reduce((a,e)=>a+e.amount,0);
 export function addExpense(book:Book,e:Expense,now:string):Book{if(book.expenses.some(x=>x.id===e.id))return book;if(!categories.includes(e.category)||!Number.isSafeInteger(e.amount)||e.amount<=0||!e.vendor.trim()||!e.note.trim()||!e.evidence.verified||!e.evidence.uri||e.evidence.expiresAt<=now)throw Error('Lengkapi nominal, kategori, penjual, keperluan dan foto bukti.');if(e.amount>fundBalance(book,e.outletId))throw Error('Saldo petty cash tidak cukup.');return {...book,expenses:[e,...book.expenses]}}
 export function cashExpected(book:Book,shift:Shift){return shift.opening+book.orders.filter(o=>o.shiftId===shift.id&&o.payment==='PAID'&&o.method==='cash').reduce((sum,o)=>sum+o.total,0)-book.funds.filter(f=>f.shiftId===shift.id&&f.source==='drawer').reduce((sum,f)=>sum+f.amount,0)}
 export function closeShift(book:Book,shift:Shift,counted:number,reason:string,at:string):Book{const exp=cashExpected(book,shift),variance=counted-exp;if(shift.closedAt||!Number.isSafeInteger(counted)||counted<0||variance!==0&&!reason.trim())throw Error('Hitung uang fisik dan isi alasan jika terdapat selisih.');return {...book,shifts:book.shifts.map(s=>s.id===shift.id?{...s,closedAt:at,counted,expected:exp,variance,reason}:s)}}
-export function receiptText(o:Order,outlet:Outlet){return `Halo ${o.customer}, laundry kamu sudah kami terima di Jadiwangi ${outlet.name}.\nNota ${o.number}\n${o.items.map(i=>`${i.name}${i.dettol?' + Dettol':''}${i.softener?' + Softener':''} • ${i.billable} ${i.unit} • ${rupiah(i.subtotal)}`).join('\n')}\nTotal ${rupiah(o.total)}\nStatus: ${o.payment==='PAID'?'LUNAS':'BELUM LUNAS'}\nJadwal selesai: ${fmtDate(o.dueAt)} WIB\n#besoksudahwangi`}
-export function readyText(o:Order,outlet:Outlet){return `Halo ${o.customer}, laundry ${o.number} sudah selesai dan siap diambil di Jadiwangi ${outlet.name}. ${o.payment==='PAID'?'Sudah lunas.':`Sisa tagihan ${rupiah(o.total)}.`} Terima kasih! #besoksudahwangi`}
+export function receiptText(o:Order,outlet:Outlet){return `Halo ${o.customer}, laundry kamu sudah kami terima di Jadiwangi ${outlet.name}.\nNota ${o.number}\n${o.items.map(i=>`${i.name}${i.dettol?' + Dettol':''}${i.softener?' + Softener':''} • ${i.billable} ${i.unit} • ${rupiah(i.subtotal)}`).join('\n')}${(o.shippingFee??0)>0?'\nOngkir '+deliveryOption(o.deliveryMode).label+' • '+rupiah(o.shippingFee!):''}\nTotal ${rupiah(o.total)}\nStatus: ${o.payment==='PAID'?'LUNAS':'BELUM LUNAS'}\nJadwal selesai: ${fmtDate(o.dueAt)} WIB\n#besoksudahwangi`}
+export function readyText(o:Order,outlet:Outlet){const ready=o.deliveryMode==='delivery'||o.deliveryMode==='roundtrip'?'siap diantar':'siap diambil';return `Halo ${o.customer}, laundry ${o.number} sudah selesai dan ${ready} dari Jadiwangi ${outlet.name}. ${o.payment==='PAID'?'Sudah lunas.':`Sisa tagihan ${rupiah(o.total)}.`} Terima kasih! #besoksudahwangi`}
+export function completionReceiptText(o:Order,outlet:Outlet){if(o.status!=='HANDED_OVER'||o.payment!=='PAID'||!o.handedAt)throw Error('Order belum selesai.');return `Nota Penyelesaian Jadiwangi ${outlet.name}\n${receiptText(o,outlet).split('\n').slice(1,-1).join('\n')}\nStatus order: SELESAI\nSerah terima: ${fmtDate(o.handedAt)} WIB\nPembayaran: ${o.method==='qris'?'QRIS':'Tunai'} • LUNAS\nTerima kasih telah menggunakan Jadiwangi Laundry.`}
 export function purgePreview(book:Book,at:string){const uris:string[]=[];const expire=(e?:Evidence)=>{if(e?.uri&&e.expiresAt<=at){uris.push(e.uri);return {...e,uri:''}}return e};return {book:{...book,orders:book.orders.map(o=>({...o,evidence:expire(o.evidence)})),expenses:book.expenses.map(e=>({...e,evidence:expire(e.evidence)!}))},uris}}
 
 // Dashboard and queue use the same selectors, so every tile's count equals its drill-down.
