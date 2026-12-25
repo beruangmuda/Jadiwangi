@@ -3,7 +3,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Pressable,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
 import {type Outlet,jakartaDate} from './finance';
 import {type ReportRow,formatReportDate,moveMonth,reportPeriod,summarizeExpenses,customReportPeriod,dateInputValue,parseReportDate} from './expenseReport';
-import {ReportCalendar} from './ReportCalendar';
+import {ReportCalendar,ReportDateField} from './ReportCalendar';
 import {formatPayrollRupiah as rp,payrollColors as c} from './PayrollScreen';
 type Props={externalRefreshKey?:string;embedded?:boolean;demo:boolean;outlet?:Outlet;demoRows:ReportRow[];load?:(ids:string[],start:string,end:string)=>Promise<ReportRow[]>};
 const accent='#BC9AFF', expense='#FF829D';
@@ -36,8 +36,7 @@ export function ExpenseReportScreen({demo,outlet,demoRows,load,embedded=false,ex
  {mode==='month'&&<View style={s.line}><Chip label="‹" onPress={()=>setMonth(moveMonth(month,-1))}/><Text style={[s.period,{flex:1,textAlign:'center'}]}>{period.label}</Text><Chip label="›" disabled={month>=thisMonth} onPress={()=>setMonth(moveMonth(month,1))}/></View>}
  {(mode==='today'||mode==='yesterday')&&<Text style={s.period}>{period.label}</Text>}
  {mode==='range'&&<View style={s.rangeBox}>
- <View style={[s.dateFields,wide&&{flexDirection:'row'}]}><View style={{flex:1,gap:6}}><Text style={s.label}>Tanggal mulai</Text><Pressable accessibilityRole="button" accessibilityLabel="Pilih tanggal mulai" style={[s.dateInput,s.line]} onPress={()=>{setCalendar('start');}}><Text style={s.label}>{formatReportDate(startDate)}</Text><Text style={s.calendarIcon}>▦</Text></Pressable></View>
- <View style={{flex:1,gap:6}}><Text style={s.label}>Tanggal sampai</Text><Pressable accessibilityRole="button" accessibilityLabel="Pilih tanggal sampai" style={[s.dateInput,s.line]} onPress={()=>{setCalendar('end');}}><Text style={s.label}>{formatReportDate(endDate)}</Text><Text style={s.calendarIcon}>▦</Text></Pressable></View></View>
+ <View style={[s.dateFields,wide&&{flexDirection:'row'}]}><ReportDateField target="start" date={startDate} onPress={()=>setCalendar('start')}/><ReportDateField target="end" date={endDate} onPress={()=>setCalendar('end')}/></View>
  <Text style={s.muted}>Ketuk tanggal untuk memilih dari kalender. Kedua tanggal dihitung.</Text>{!!dateError&&<Text accessibilityRole="alert" style={{color:expense}}>{dateError}</Text>}
  <ReportCalendar visible={calendar!==null} target={calendar??'start'} start={startDate} end={endDate} today={today} onSelect={selectDate} onClose={()=>setCalendar(null)}/>
  <Chip label="Terapkan periode" active onPress={applyRange}/>

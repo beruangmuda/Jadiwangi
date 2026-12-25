@@ -1,9 +1,8 @@
 import React,{useEffect,useState} from 'react';
 import {ActivityIndicator,AppState,Pressable,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
 import {payrollColors as c,formatPayrollRupiah as rp} from './PayrollScreen';
-import {ReportCalendar} from './ReportCalendar';
+import {ReportCalendar,ReportDateField} from './ReportCalendar';
 import {FilterDropdown} from './FilterDropdown';
-import {formatReportDate} from './expenseReport';
 import {jakartaDate,type Outlet} from './finance';
 import {posOwnerPeriod,watchPosOwnerToday,type Connection} from './supabase';
 import {resolvePosPeriod,type PeriodSelection,type PeriodMode,type PosPeriod} from './posPeriod';
@@ -20,7 +19,7 @@ export function PosPeriodReport({kind,selection,onSelection,connection,outlet,de
  const {width,fontScale}=useWindowDimensions();
  const scope=JSON.stringify([outlet?.id,period.start,period.end,offset]),data=result?.scope===scope?result.data:null;
  useEffect(()=>{setStart(period.start);setEnd(period.end);setOffset(0);setDetail(null)},[period.start,period.end,outlet?.id]);
- function choose(mode:PeriodMode){setOffset(0);setDetail(null);onSelection(mode==='range'?{mode,start:selection.start??period.start,end:selection.end??period.end}:{...selection,mode})}
+ function choose(mode:PeriodMode){setOffset(0);setDetail(null);if(mode==='range'){const from=selection.start??period.start,to=selection.end??period.end;setStart(from);setEnd(to);onSelection({mode,start:from,end:to});setCalendar('start')}else{setCalendar(null);onSelection({...selection,mode})}}
  function pick(iso:string){if(calendar==='start'){setStart(iso);if(iso>end)setEnd(iso)}else setEnd(iso);setCalendar(null)}
  function apply(){if(start>end||end>today)return;setOffset(0);setDetail(null);onSelection({mode:'range',start,end})}
  useEffect(()=>{
@@ -33,7 +32,9 @@ export function PosPeriodReport({kind,selection,onSelection,connection,outlet,de
  const stacked=width<350||fontScale>1.25;
  return <View style={{gap:10}}>
  <Text style={s.label}>Periode laporan</Text><FilterDropdown<PeriodMode> label="Sortir periode" value={selection.mode} options={modes} expanded={expanded} onExpandedChange={setExpanded} onChange={choose}/>
- {selection.mode==='range'&&<View style={s.block}><Text style={s.muted}>Tanggal mulai</Text><Button label={formatReportDate(start)+' ▦'} onPress={()=>setCalendar('start')}/><Text style={s.muted}>Tanggal sampai</Text><Button label={formatReportDate(end)+' ▦'} onPress={()=>setCalendar('end')}/><Button label="Terapkan periode" onPress={apply} disabled={start>end||end>today}/><ReportCalendar visible={calendar!==null} target={calendar??'start'} start={start} end={end} today={today} onSelect={pick} onClose={()=>setCalendar(null)}/></View>}
+ {selection.mode==='range'&&<View style={s.block}><View style={width>=780?s.grid:s.stack}><ReportDateField target="start" date={start} onPress={()=>setCalendar('start')}/><ReportDateField target="end" date={end} onPress={()=>setCalendar('end')}/></View><Button label="Terapkan periode" onPress={apply} disabled={start>end||end>today}/></View>}
+ <ReportCalendar visible={calendar!==null&&selection.mode==='range'} target={calendar??'start'} start={start} end={end} today={today} onSelect={pick} onClose={()=>setCalendar(null)}/>
+
  <Text style={[s.muted,{color:accent,fontWeight:'700'}]}>{period.label} · WIB</Text>
  {!connection||!outlet||demo?<Text style={s.muted}>Pilih outlet terhubung untuk melihat transaksi POS asli.</Text>:!data&&!error?<><ActivityIndicator color={accent}/><Text style={s.muted}>Memuat data periode ini…</Text></>:null}
  {!!error&&<View style={{gap:6}}><Text accessibilityRole="alert" style={{color:c.danger,fontSize:12}}>{data?'Data terakhir · ':''}{error}</Text><Button label="Muat ulang" onPress={()=>setRetry(v=>v+1)}/></View>}
@@ -41,4 +42,4 @@ export function PosPeriodReport({kind,selection,onSelection,connection,outlet,de
  {loading&&data&&<Text style={s.muted}>Memperbarui data…</Text>}
  </View>
 }
-const s=StyleSheet.create({label:{fontSize:14,color:c.text,fontWeight:'800'},muted:{fontSize:12,color:c.muted,lineHeight:17},row:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},value:{fontSize:13,color:c.text,fontWeight:'800'},button:{minHeight:44,paddingVertical:8,paddingHorizontal:12,borderRadius:9,borderWidth:1,borderColor:'#65518C',backgroundColor:'#251C3A',alignItems:'center',justifyContent:'center'},btn:{fontSize:12,color:'#DDCCFF',fontWeight:'800'},grid:{flexDirection:'row',gap:8},stack:{flexDirection:'column'},metric:{flex:1,minWidth:0,borderWidth:1,borderColor:c.border,borderRadius:12,backgroundColor:c.input,gap:4,padding:10},highlight:{backgroundColor:'#322137',borderColor:'#6F425C'},big:{fontSize:19,color:c.text,fontWeight:'900',fontVariant:['tabular-nums']},block:{gap:6,borderWidth:1,borderColor:c.border,borderRadius:11,padding:10,backgroundColor:c.input}});
+const s=StyleSheet.create({label:{fontSize:14,color:c.text,fontWeight:'800'},muted:{fontSize:12,color:c.muted,lineHeight:17},row:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},value:{fontSize:13,color:c.text,fontWeight:'800'},button:{minHeight:44,paddingVertical:8,paddingHorizontal:12,borderRadius:9,borderWidth:1,borderColor:'#65518C',backgroundColor:'#251C3A',alignItems:'center',justifyContent:'center'},btn:{fontSize:12,color:'#DDCCFF',fontWeight:'800'},grid:{flexDirection:'row',gap:8},stack:{flexDirection:'column',gap:8},metric:{flex:1,minWidth:0,borderWidth:1,borderColor:c.border,borderRadius:12,backgroundColor:c.input,gap:4,padding:10},highlight:{backgroundColor:'#322137',borderColor:'#6F425C'},big:{fontSize:19,color:c.text,fontWeight:'900',fontVariant:['tabular-nums']},block:{gap:6,borderWidth:1,borderColor:c.border,borderRadius:11,padding:10,backgroundColor:c.input}});
