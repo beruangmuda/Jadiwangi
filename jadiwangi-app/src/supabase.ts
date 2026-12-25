@@ -169,3 +169,15 @@ export async function transcribeExpense(c:Connection, audio:ArrayBuffer, mime:st
   if(typeof data?.text!=='string'||!data.text.trim())throw Error('Suara belum terdengar jelas. Coba lagi.');
   return data.text.trim().slice(0,500);
 }
+
+// Shared POS reads/writes go through the authenticated outlet-scoped RPC; no duplicate ledger writes.
+export async function posOwnerCommand<T=any>(c:Connection,outlet:string,action:string,data:object={}):Promise<T>{
+ const {db}=await auth(c);const res=await db.rpc('jwpos_sync',{p_outlet:outlet,p_action:action,p_data:data});fail(res.error);return res.data as T;
+}
+export async function posOwnerEvidence(c:Connection,path:string):Promise<string>{
+ const {db}=await auth(c);const res=await db.storage.from('jwpos-shared-evidence').createSignedUrl(path,300);fail(res.error);if(!res.data?.signedUrl)throw Error('Foto tidak tersedia.');return res.data.signedUrl;
+}
+
+export async function posOwnerAdmin(c:Connection,outlet:string,action:string,data:object):Promise<void>{const {db}=await auth(c);const res=await db.rpc('jwpos_admin',{p_outlet:outlet,p_action:action,p_data:data});fail(res.error);}
+const posPurgeDay=new Map<string,string>();
+export async function posOwnerPurge(c:Connection,outlet:string){const d=jakartaDate();if(posPurgeDay.get(outlet)===d)return;posPurgeDay.set(outlet,d);try{const {db}=await auth(c);const r=await db.functions.invoke('pos-shared-purge',{body:{outletId:outlet}});if(r.error)posPurgeDay.delete(outlet);}catch{posPurgeDay.delete(outlet);}}
