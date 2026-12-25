@@ -3,18 +3,18 @@
     "name": "Jadiwangi Laundry",
     "slug": "jadiwangi-payroll",
     "scheme": "jadiwangi-payroll",
-    "version": "1.5.16",
+    "version": "1.6.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#090B13",
     "ios": {
       "bundleIdentifier": "app.jadiwangi.payroll",
-      "buildNumber": "26",
+      "buildNumber": "27",
       "supportsTablet": true
     },
     "android": {
       "package": "app.jadiwangi.payroll",
-      "versionCode": 26,
+      "versionCode": 27,
       "allowBackup": false,
       "permissions": [
         "android.permission.RECORD_AUDIO",
