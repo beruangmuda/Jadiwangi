@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {resolvePosPeriod,POS_PERIOD_OPTIONS} from '../src/posPeriod.ts';
+import {resolvePosPeriod,POS_PERIOD_OPTIONS,POS_PAYMENT_OPTIONS} from '../src/posPeriod.ts';
 const range=(today:string,mode:Parameters<typeof resolvePosPeriod>[1])=>{const {start,end}=resolvePosPeriod(today,mode);return [start,end]};
 test('period presets use Monday-Sunday inclusive in WIB',()=>{
  assert.deepEqual(range('2026-12-25',{mode:'lastweek'}),['2026-12-14','2026-12-20']);
@@ -13,3 +13,5 @@ test('period presets use Monday-Sunday inclusive in WIB',()=>{
 });
 
 test('period selector places shortest presets before month and custom range',()=>{assert.deepEqual(POS_PERIOD_OPTIONS.map(x=>x.value),['today','yesterday','week','lastweek','month','range'])});
+
+test('payment filter has all, cash, QRIS in that order',()=>assert.deepEqual(POS_PAYMENT_OPTIONS.map(x=>x.value),['all','cash','qris']));
