@@ -181,3 +181,19 @@ export async function posOwnerEvidence(c:Connection,path:string):Promise<string>
 export async function posOwnerAdmin(c:Connection,outlet:string,action:string,data:object):Promise<void>{const {db}=await auth(c);const res=await db.rpc('jwpos_admin',{p_outlet:outlet,p_action:action,p_data:data});fail(res.error);}
 const posPurgeDay=new Map<string,string>();
 export async function posOwnerPurge(c:Connection,outlet:string){const d=jakartaDate();if(posPurgeDay.get(outlet)===d)return;posPurgeDay.set(outlet,d);try{const {db}=await auth(c);const r=await db.functions.invoke('pos-shared-purge',{body:{outletId:outlet}});if(r.error)posPurgeDay.delete(outlet);}catch{posPurgeDay.delete(outlet);}}
+
+// Real-time publishes only an owner-scoped invalidation pulse; figures are fetched securely from one aggregate RPC.
+export type PosToday={outletId:string;day:string;checkedAt:string;income:number;turnover:number;transactions:number;pettyBalance:number;kg:number;pcs:number;meters:number;cash:number;qris:number;pettySpent:number};
+export async function posOwnerToday(c:Connection,outlet:string):Promise<PosToday>{
+ const db=ensure(c);const res=await db.rpc('jwpos_owner_today',{p_outlet:outlet});fail(res.error);
+ const x=res.data as PosToday;
+ if(!x||x.outletId!==outlet||!/^\d{4}-\d{2}-\d{2}$/.test(x.day)||['income','turnover','transactions','pettyBalance'].some(k=>!Number.isFinite(x[k as keyof PosToday])))throw Error('Ringkasan POS belum valid. Muat ulang.');
+ return x;
+}
+export function watchPosOwnerToday(c:Connection,outlet:string,onChange:()=>void,onStatus:(connected:boolean)=>void){
+ const db=ensure(c);
+ const channel=db.channel('owner-pos-'+outlet+'-'+Math.random().toString(36).slice(2),{config:{postgres_changes_options:{wait:true}}})
+ .on('postgres_changes',{event:'*',schema:'public',table:'jwpos_owner_updates',filter:'outlet_id=eq.'+outlet},()=>onChange())
+ .subscribe(status=>{onStatus(status==='SUBSCRIBED');if(status==='SUBSCRIBED')onChange()});
+ return ()=>{void db.removeChannel(channel)};
+}
