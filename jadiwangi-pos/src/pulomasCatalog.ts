@@ -816,6 +816,6 @@ export const pulomasCatalog: CatalogRow[] = [
     "speed": "addon",
     "min": null,
     "kind": "addon",
-    "note": "Add on Dettol +Rp2.000 tercantum di bawah Bed Cover/Selimut; cakupan kategori premium lain perlu konfirmasi."
+    "note": "Owner konfirmasi 25 Desember 2026: Add on Dettol +Rp2.000 berlaku seluruh Premium Care. Untuk layanan tarif per meter, basis pengenaan per meter atau per barang belum dikonfirmasi."
   }
 ];

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {services,servicesForOutlet,outlets,priceItem,addCatalogItem,isExpressOrder,nextOrder,emptyBook} from '../src/domain.ts';
+import {services,servicesForOutlet,outlets,priceItem,addCatalogItem,dettolFor,isExpressOrder,nextOrder,emptyBook} from '../src/domain.ts';
 import {pulomasCatalog} from '../src/pulomasCatalog.ts';
 test('official Pulomas catalog only: 66 services, 2 addons; no Super XL express',()=>{
  assert.equal(pulomasCatalog.length,68);assert.equal(services.length,66);
@@ -22,4 +22,8 @@ test('meter decimal, pieces integer, express and minimum billable weight',()=>{
  const items=addCatalogItem([priceItem(find('cks-reg'),2)],find('cks-reg'),2);
  assert.equal(items.length,1);assert.equal(items[0].actual,4);assert.equal(items[0].subtotal,52500);
  assert.equal(isExpressOrder(nextOrder(emptyBook,outlets[0],'Test','',false,[priceItem(find('bed-queen-exp'),1)],'','id','2026-12-25T04:00:00Z')),true);
+});
+
+test('Dettol applies to every premium category; unresolved meter pricing cannot be charged',()=>{
+ for(const service of services){const addon=dettolFor(service);assert.equal(addon?.price,service.unit==='kg'?1000:2000);if(service.unit==='m')assert.throws(()=>priceItem(service,2,true));else if(service.unit==='pcs')assert.equal(priceItem(service,2,true).subtotal,2*(service.price+2000));}
 });
