@@ -34,3 +34,36 @@ export function closeShift(book:Book,shift:Shift,counted:number,reason:string,at
 export function receiptText(o:Order,outlet:Outlet){return `Halo ${o.customer}, laundry kamu sudah kami terima di Jadiwangi ${outlet.name}.\nNota ${o.number}\n${o.items.map(i=>`${i.name} • ${i.billable} ${i.unit} • ${rupiah(i.subtotal)}`).join('\n')}\nTotal ${rupiah(o.total)}\nStatus: ${o.payment==='PAID'?'LUNAS':'BELUM LUNAS'}\nJadwal selesai: ${fmtDate(o.dueAt)} WIB\n#besoksudahwangi`}
 export function readyText(o:Order,outlet:Outlet){return `Halo ${o.customer}, laundry ${o.number} sudah selesai dan siap diambil di Jadiwangi ${outlet.name}. ${o.payment==='PAID'?'Sudah lunas.':`Sisa tagihan ${rupiah(o.total)}.`} Terima kasih! #besoksudahwangi`}
 export function purgePreview(book:Book,at:string){const uris:string[]=[];const expire=(e?:Evidence)=>{if(e?.uri&&e.expiresAt<=at){uris.push(e.uri);return {...e,uri:''}}return e};return {book:{...book,orders:book.orders.map(o=>({...o,evidence:expire(o.evidence)})),expenses:book.expenses.map(e=>({...e,evidence:expire(e.evidence)!}))},uris}}
+
+// Dashboard and queue use the same selectors, so every tile's count equals its drill-down.
+export type OrderFilter='ACTIVE'|'TODAY'|'INCOME_TODAY'|'PROCESSING'|'OVERDUE'|'RECEIVED'|'IN_PROGRESS'|'READY'|'HANDED_OVER';
+export const LOYAL_CUSTOMER_SPEND=10_000_000;
+export const isAwaitingProduction=(o:Order)=>o.status==='RECEIVED'||o.status==='IN_PROGRESS';
+export const isActiveOrder=(o:Order)=>isAwaitingProduction(o)||o.status==='READY';
+export const isExpressOrder=(o:Order)=>o.items.some(i=>i.serviceId==='express'||/^express\b/i.test(i.name));
+export const isOverdueOrder=(o:Order,at:string)=>isAwaitingProduction(o)&&Date.parse(o.dueAt)<Date.parse(at);
+export const overdueMinutes=(o:Order,at:string)=>isOverdueOrder(o,at)?Math.max(1,Math.floor((Date.parse(at)-Date.parse(o.dueAt))/60000)):0;
+export function paidCustomerSpend(book:Book,phone:string):number {
+  let normalized:string;try{normalized=phoneNumber(phone)}catch{return 0}if(!normalized)return 0;
+  // No inferred history and no name matching. Preview only: real unified customer identity/paid net history is required in the live backend.
+  return [...new Map(book.orders.map(o=>[o.id,o])).values()].filter(o=>o.phone===normalized&&o.payment==='PAID'&&o.paidAt&&o.status!=='CANCELLED').reduce((sum,o)=>sum+o.total,0);
+}
+export const isLoyalCustomer=(book:Book,phone:string)=>paidCustomerSpend(book,phone)>LOYAL_CUSTOMER_SPEND;
+export function selectOrders(book:Book,outletId:string,filter:OrderFilter,at:string,search=''):Order[]{
+ const day=localDay(at),needle=search.trim().toLowerCase(),digits=needle.replace(/\D/g,'');
+ const matching=[...new Map(book.orders.map(o=>[o.id,o])).values()].filter(o=>o.outletId===outletId&&(
+   filter==='ACTIVE'?isActiveOrder(o):filter==='TODAY'?o.status!=='CANCELLED'&&localDay(o.createdAt)===day:
+   filter==='INCOME_TODAY'?o.status!=='CANCELLED'&&o.payment==='PAID'&&Boolean(o.paidAt&&localDay(o.paidAt)===day):
+   filter==='PROCESSING'?isAwaitingProduction(o):filter==='OVERDUE'?isOverdueOrder(o,at):o.status===filter
+ )&&(!needle||`${o.customer} ${o.number} ${o.phone}`.toLowerCase().includes(needle)||(digits.length>=3&&o.phone.includes(digits.replace(/^0/,'62')))));
+ return matching.sort((a,b)=>{
+  if(filter==='INCOME_TODAY')return (b.paidAt??'').localeCompare(a.paidAt??'')||a.id.localeCompare(b.id);
+  if(filter==='HANDED_OVER')return (b.handedAt??b.createdAt).localeCompare(a.handedAt??a.createdAt)||a.id.localeCompare(b.id);
+  // Express tasks always lead the operational queue; earliest due first within each group, including late tasks.
+  return Number(isExpressOrder(b))-Number(isExpressOrder(a))||Date.parse(a.dueAt)-Date.parse(b.dueAt)||a.createdAt.localeCompare(b.createdAt)||a.id.localeCompare(b.id);
+ });
+}
+export function dashboardOrders(book:Book,outletId:string,at:string){
+ const todayOrders=selectOrders(book,outletId,'TODAY',at),paid=selectOrders(book,outletId,'INCOME_TODAY',at);
+ return {income:paid.reduce((a,o)=>a+o.total,0),turnover:todayOrders.reduce((a,o)=>a+o.total,0),today:todayOrders.length,processing:selectOrders(book,outletId,'PROCESSING',at).length,ready:selectOrders(book,outletId,'READY',at).length,overdue:selectOrders(book,outletId,'OVERDUE',at).length};
+}
