@@ -173,3 +173,20 @@ export function closeDayPreview(book:Book,outletId:string,at:string):Book{
  const closing:DailyClosing={outletId,day,totals,closedAt:at,revision:(saved?.revision??0)+1};
  return {...book,closings:[closing,...(book.closings??[]).filter(s=>s.outletId!==outletId||s.day!==day)]};
 }
+
+// The local customer directory is derived only from orders in the active outlet.
+// A name alone is not an identity: matching customers are disambiguated by normalized WhatsApp.
+export type RegisteredCustomer={name:string;phone:string;lastOrderAt:string};
+export function registeredCustomers(previous:Order[],outletId:string):RegisteredCustomer[]{
+ const byPhone=new Map<string,RegisteredCustomer>();
+ for(const o of [...previous].filter(o=>o.outletId===outletId&&o.status!=='CANCELLED').sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||a.id.localeCompare(b.id))){
+  let phone='';try{phone=phoneNumber(o.phone)}catch{continue}
+  if(!phone||!o.customer.trim()||byPhone.has(phone))continue;
+  byPhone.set(phone,{name:o.customer.trim(),phone,lastOrderAt:o.createdAt});
+ }
+ return [...byPhone.values()];
+}
+export function findRegisteredCustomers(previous:Order[],outletId:string,name:string):RegisteredCustomer[]{
+ const key=name.trim().toLocaleLowerCase('id-ID');if(key.length<2)return [];
+ return registeredCustomers(previous,outletId).filter(x=>x.name.toLocaleLowerCase('id-ID').includes(key)).sort((a,b)=>Number(b.name.toLocaleLowerCase('id-ID')===key)-Number(a.name.toLocaleLowerCase('id-ID')===key)||b.lastOrderAt.localeCompare(a.lastOrderAt));
+}
