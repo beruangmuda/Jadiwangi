@@ -1,0 +1,48 @@
+{
+  "expo": {
+    "name": "Jadiwangi POS",
+    "slug": "jadiwangi-pos",
+    "scheme": "jadiwangi-pos",
+    "version": "0.1.0",
+    "orientation": "default",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#FBF7FC",
+    "icon": "./assets/logo.png",
+    "android": {
+      "package": "app.jadiwangi.pos",
+      "versionCode": 1,
+      "allowBackup": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/logo.png",
+        "backgroundColor": "#E9C5F0"
+      },
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "ios": {
+      "bundleIdentifier": "app.jadiwangi.pos",
+      "supportsTablet": true
+    },
+    "web": {
+      "bundler": "metro",
+      "lang": "id"
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": false,
+          "cameraPermission": "Jadiwangi POS menggunakan kamera untuk foto bukti order dan belanja."
+        }
+      ]
+    ],
+    "owner": "pradito",
+    "extra": {
+      "eas": {
+        "projectId": "4c554332-4653-4cca-9309-2782635a91d8"
+      }
+    }
+  }
+}

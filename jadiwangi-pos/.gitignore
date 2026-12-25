@@ -1,0 +1,10 @@
+node_modules/
+.expo/
+dist/
+.env*
+!.env.example
+*.jks
+*.keystore
+
+dist-android/
+supabase/.temp/

@@ -1,0 +1,11 @@
+# Deploy to an explicitly reviewed STAGING project only. Server functions perform their own JWT/job signature checks.
+[functions.pos-api]
+verify_jwt = false
+[functions.pos-midtrans-webhook]
+verify_jwt = false
+[functions.pos-wa-worker]
+verify_jwt = false
+[functions.pos-wa-webhook]
+verify_jwt = false
+[functions.pos-purge-evidence]
+verify_jwt = false
