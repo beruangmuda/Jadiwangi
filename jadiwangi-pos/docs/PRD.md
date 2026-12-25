@@ -1,0 +1,68 @@
+# PRD Jadiwangi POS — Kasir & Operasional Outlet
+**Revisi dokumen 2.0 | 25 Desember 2026 | Target APK 0.3.0 (4)**
+Status: kandidat APK internal terhubung ke Supabase; fitur yang dinonaktifkan dan keterbatasan UAT di bawah wajib diperhatikan. Menggantikan rancangan v1.2 (foto order wajib, shift, WhatsApp otomatis dan skema staging lama).
+
+## 1. Tujuan, lingkup, arsitektur
+POS memudahkan pegawai menerima order, mengatur antrean, melunasi nota, menyerahkan laundry, mencatat petty cash dan closing harian. Jadiwangi App khusus Owner memantau dan mengelola POS, keuangan, gaji dan laporan. Dua aplikasi Android terpisah dengan satu Supabase PostgreSQL/Auth/Storage; satu order/pembayaran dicatat sekali. Tidak ada Emergent, Google Sheets, penyimpanan database duplikat, atau akses payroll di POS. Pilot Pulomas (70 entri katalog sah); siapkan Kalimulya dan Ujungberung hanya berdasarkan data Owner. Layout HP/tablet, potret, minimalis; logo launcher tidak terpotong. Fokus input cepat dan aman.
+
+## 2. Role dan login
+- Owner: akun Auth individual yang terdaftar allowlist, mengelola POS dari Jadiwangi App: master tarif/outlet, role akun, pesan/nota, audit, koreksi aman, top-up dan closing, laporan finansial. Hanya Owner mengangkat/mencabut Super Admin.
+- Super Admin: penugasan outlet, kewenangan administratif dalam scope outlet (akun level bawah, tarif dan koreksi yang diizinkan server); bukan akses payroll/keuangan seluruh bisnis. UI administrasi pusat pada Jadiwangi App; tidak semua kontrol admin tersedia di POS.
+- Pegawai: akun sendiri di Supabase Auth, outlet ditugaskan Owner; buat order, antrean, konfirmasi cash, status produksi, petty dan closing. Tidak melihat agregat omzet/pemasukan/profit/gaji atau outlet lain. Akun belum ada harus didaftarkan aman melalui dashboard; jangan pakai akun Owner/password bersama.
+- Customer tidak memiliki login POS; menerima nota/pemberitahuan WA melalui perangkat outlet sesuai consent. Scope diverifikasi server, bukan sekadar menu disembunyikan.
+
+## 3. Beranda dan daftar order
+Empat kartu klik: Jumlah Order Hari Ini, Sedang Diproses, Siap Diambil/Antar, Order Terlambat. Masing-masing membuka daftar yang sesuai. Pemasukan/omzet dihapus dari pegawai, petty cash di menu sendiri. Navigasi bawah: Beranda, Order, tombol utama + Buat Order tengah, Petty Cash, Closing Hari Ini.
+Semua antrean terlihat dan dapat digulir, tidak ada "lihat order lainnya" tersembunyi. Express selalu di atas, badge jelas; urut deadline/antrean. Kartu berisi pelanggan, nomor nota, layanan/status/deadline, harga dan label Lunas/Belum Lunas langsung di bawah nominal. Ikon mahkota setelah nama loyal customer jika spend pembayaran sah kumulatif > Rp10 juta (bukan nilai order belum dibayar).
+
+## 4. Buat order
+1. Langkah pelanggan: cari nama/nomor WA dinormalisasi. Pelanggan lama pilih hasil lookup (nomor terisi, nama sama dibedakan), pelanggan baru isi nama + WA; setelah simpan berhasil, tambahkan kontak HP bila izin kontak tersedia dan belum duplikat. Persetujuan pesan transaksi dan promo terpisah.
+2. Langkah layanan: nama pelanggan tetap tampil, tombol Back/hardware back menjaga draft; jika keluar konfirmasi. Hanya Kiloan dan Satuan (Premium Care). Kiloan Cuci Kering Setrika, Cuci Lipat, Setrika; reguler/express sesuai katalog. Fokus input berat besar, minimum tagihan 5 kg otomatis bila berat lebih rendah; tidak tampilkan teks "3 kg aktual 5 kg ditagih"; simpan berat aktual untuk analitik/produksi terpisah dari billable quantity. Premium Care checklist per jenis pakaian/kelompok (atasan, bawahan, bedcover, selimut, bantal/boneka, ibadah, sepatu/tas, karpet/gorden, kasur, dll) dan jumlah per unit. Tidak menawarkan tarif/express yang tidak ada.
+3. Add-on checklist kecil: Dettol +Rp1.000/kg atau Rp2.000/pcs; Softener +Rp1.000/kg atau Rp1.000/pcs, mengikuti min 5 kg untuk kiloan. Karpet dan gorden tidak memakai Dettol atau Softener. Harga aktual Pulomas disimpan Supabase: CKS Rp10.500 reguler/Rp18.000 express; Cuci Lipat Rp8.000/Rp13.000; Setrika Rp9.000/Rp11.000. Semua Premium Care memakai katalog database, bukan tarif ilustrasi.
+4. Ongkir default tanpa ongkir. Toggle "Pakai Ongkir": jemput saja atau antar saja Rp5.000/trip; antar jemput Rp10.000 untuk jarak <5 km. Tidak ada isian alamat/jarak dari outlet. Di luar cakupan sementara belum dilayani. Konfirmasi cakupan manual; tidak otomatis menagih jika toggle mati.
+5. "Buat Order" menyimpan server-side, harga dihitung ulang dari katalog dan snapshot, request idempoten, nomor nota unik: JWPUL/YYYYMMDD/001, JWKAL, JWUBE (urutan independen per outlet/tanggal WIB). Nomor lama tetap. Draft tidak membuat nota. Server menolak harga stale atau scope salah.
+
+## 5. Pembayaran dan nota
+Layar setelah buat order fokus nilai dan pembayaran, tanpa status pekerjaan. Urutan QRIS (utama secara desain), Tunai, Bayar di Akhir; hilangkan tulisan penjelas "metode utama"/"order tetap belum lunas", status faktual tetap terlihat. **Kandidat live: QRIS disabled sampai Midtrans gateway existing diverifikasi dan diintegrasikan end-to-end.** Tunai input uang diterima dan kembalian; server menolak kurang dari total. Pembayaran akhir menyimpan UNPAID, bukan uang diterima. Jangan menandai pembayaran QRIS lunas dari screenshot atau simulasi.
+Setelah cash sah atau memilih bayar akhir, tampilkan Kirim Nota melalui WhatsApp. Nota teks tanpa gambar/PDF/logo attachment agar ringan: identitas outlet, WA/alamat, nomor, tanggal, nama, rincian item, ongkir, total, status pembayaran, ketentuan, #besoksudahwangi. Identitas dan ketentuan dari konfigurasi Owner; jangan mengirim placeholder palsu. Uji cetak/unduh tidak menjadi persyaratan.
+Roadmap Midtrans: verifikasi merchant, environment, kanal QRIS, callback dan status Get API; server-only credentials; signature/nominal/merchant/reference, concurrency/idempotency, pending/expired tidak lunas; settlement aktual baru mengubah status. Refund dan split payment belum didukung di live; jangan batalkan order lunas sebagai refund.
+
+## 6. Produksi, serah terima dan pesan pelanggan
+Detail kartu dapat diklik: data order, pembayaran dan tahapan Dicuci → Pengering → Antrian Setrika → Packing → Siap Diambil/Diantar. Cuci Lipat melewati setrika, Setrika langsung tahap relevan. Perubahan tahap berikutnya tervalidasi server, row version/record audit; latar antrean express jelas. **Tidak perlu foto pada tahapan order/packing/ready/serah terima saat ini** (keputusan terbaru); foto wajib hanya petty cash.
+Saat READY tampil opsi kirim pesan siap diambil/antar. Tombol Selesai Order: jika belum lunas wajib ke halaman pelunasan dahulu, baru konfirmasi serah terima. Setelah selesai tampil opsi WA nota penyelesaian dan pesan terima kasih; bukan mengubah pembayaran. Status selesai tidak menghilangkan order historis.
+WhatsApp: tombol membuka WhatsApp/WA Business yang terpasang pada perangkat outlet dengan nomor pelanggan dan teks siap kirim. Akun WA aktif di HP itulah pengirim; pegawai harus menekan Kirim. Tidak ada server auto-send atau klaim delivered/read; status yang dapat diketahui hanya dibuka. Consent transaksi untuk nota/pemberitahuan; promo hanya dengan persetujuan pemasaran tersendiri. Template identitas, ketentuan, siap ambil, terima kasih, promo, direct Owner feedback/keluhan dan link Google Maps dapat diedit di Jadiwangi App. Rating jujur terpisah dari promo diskon kunjungan berikutnya (tidak mensyaratkan bintang 5); jangan menjanjikan redemption otomatis, promo aktif hanya jika Owner mengatur. Nomor Owner privat tidak masuk repo. Jangan kirim foto operasional kepada pelanggan.
+
+## 7. Petty Cash
+Saldo awal/top-up oleh Owner (kebiasaan Rp200.000, nominal editable sesuai dana sebenarnya), lihat sisa saldo besar dan histori belanja. Pegawai tekan catat belanja, masukkan keperluan (galon, gas, iuran kebersihan, dll), jumlah rupiah, foto struk/nota atau barang, tanggal bisnis. Kategori sesuai kategori baku; galon/gas/iuran kecil bisa Petty Cash. Bukti JPEG terkompresi, maksimum 2 MB, upload sukses ke bucket privat dan terverifikasi sebelum submit; jika gagal jangan kurangi saldo/anggap sukses. Saldo = top-up − belanja valid, tidak negatif. Owner cocokkan saldo dengan uang fisik; top-up alokasi bukan biaya/pemasukan jasa, belanja aktual biaya satu kali. Koreksi jumlah/catatan dengan alasan dan audit oleh role berwenang.
+Retensi: file foto dua bulan kalender sejak upload, akses ditolak setelah kedaluwarsa; Edge Function pos-shared-purge menghapus file lewat Storage API (dipanggil harian saat app terbuka; jika tidak digunakan, cleanup saat terbuka kembali). Metadata transaksi dan audit tetap ada; simpan bukti asli keuangan yang perlu diarsipkan terpisah. Tidak ada file publik atau foto pelanggan.
+
+## 8. Closing Hari Ini
+Tidak ada shift buka/tutup rumit. Pegawai melihat Jumlah Transaksi (angka besar), Jumlah Kiloan aktual dan Satuan, meter bila relevan, serta sisa uang petty cash (Rp). Tidak ada omzet/nilai agregat pemasukan. Kartu proporsional dan minimalis. Tombol Closing Hari Ini menyimpan snapshot tanggal bisnis WIB yang dapat ditarik Owner dari Jadiwangi App tanpa ekspor/manual WA. Closing ulang idempoten per outlet/tanggal, pembaruan terkini diaudit; bukan mengunci atau membukukan pendapatan kedua. Data finansial lengkap hanya untuk Owner; harus cocok dengan actual POS dan petty. Rekonsiliasi uang fisik dilakukan Owner.
+
+## 9. Data model aktual & integrasi
+| Schema/tabel | Isi dan kontrol |
+|---|---|
+| jw2_outlets, jw2_owner_access | outlet dan Owner, jangan duplikasi |
+| jwpos_service_catalog | tarif outlet, jenis layanan, unit/minimum, variant, add-on |
+| jwpos_shared.members | outlet, user, role dan status |
+| jwpos_shared.settings | template nota/WA/owner contact/promo privat |
+| jwpos_shared.orders | snapshot item (actual/billable, tarif, add-on), pelanggan/consent, kode nota, total/ongkir, payment dan stage terpisah, optimistic version/request IDs |
+| jwpos_shared.funds | penambahan dana petty |
+| jwpos_shared.expenses | belanja aktual, sumber/bukti, tanggal/actor dan metadata expiry |
+| jwpos_shared.closings | snapshot harian per outlet, revisi |
+| jwpos_shared.audit | audit koreksi/admin/kejadian |
+| public.jwpos_owner_updates | pulse revision Owner per outlet, tanpa payload PII/uang |
+| public.jwpos_sync, jwpos_admin, jwpos_owner_today, jwpos_owner_report, jwpos_expired_photos | RPC scoped; server menguji role/outlet dan transaksi idempoten |
+| Storage jwpos-shared-evidence | bucket privat, path uploader/outlet, signed URLs, JPEG 2 MB |
+Aplikasi connected memakai Auth dan RPC sama dengan Owner, harga dihitung server, nomor nota dan perubahan status atomic. RLS deny default, private schema tanpa akses tabel langsung, credentials server di secret environment. Migration actual: supabase/integration/jwpos_shared_v1.sql, jwpos_shared_admin_v2.sql, jwpos_owner_realtime_v3.sql, jwpos_owner_reports_v4.sql. **Jangan deploy skema POS staging lama sebagai runtime**. Owner membaca omzet order date dan pemasukan paid date, laporan transaksi, produk dan pelanggan YoY; snapshot lama tidak dihitung lagi. Live state refresh 30 detik/foreground; Owner memakai Supabase Realtime pulse. Mode preview terisolasi; jangan memasukkan data bisnis ke preview.
+
+## 10. Verifikasi dan acceptance
+- Login akun terdaftar, hanya outlet yang ditugaskan; katalog Pulomas 70 entri; pegawai tidak dapat baca gaji/aggregate revenue/outlet lain melalui RPC. Server menolak pemalsuan harga, status dan bayar QRIS tanpa verifikasi. Unknown/ambiguous customer tidak dipilih diam-diam.
+- Uji pelanggan baru/lama, back menjaga draft, min 5 kg actual vs billable, add-on dan pengecualian, berbagai premium/express, ongkir default 0 dan 5k/10k, order tap ulang satu nota, prefix/urut WIB. Express top, kartu status paid, crown sesuai paid spend, semua antrean terlihat.
+- Uji tunai, defer, produksi relevan, unpaid blocked sampai pelunasan, handover, WA membuka aplikasi yang benar (manual Send), template/consent, tidak mengirim sungguhan pada tes otomatis.
+- Uji petty bukti wajib, stok file privat, saldo dan top-up vs spend, expiry metadata, closing ulang tidak duplikat, Owner menerima closing dan laporan yang sama, perubahan live tanpa refresh layar.
+- Sebelum kandidat: 28 test unit POS, 2 suite database integration, 82 unit Owner lulus; typecheck/Metro dan replay web dengan API sintetis; real DB read-only terverifikasi. Native device/UAT Android, bukti aktual kamera & WA, login akun pegawai, rekonsiliasi dengan uang fisik tetap wajib sebelum operasi rutin. Tidak ada dummy/pengiriman/charge di database produksi. Target input order sederhana ≤60 detik, nol duplikat, 100% nota dan closing cocok; ukur pada pilot.
+- Belum siap: QRIS live, akun pegawai aktual, price list outlet lain, detail WA/alamat/Maps per outlet, refund/correction kuantitas order paid, otomatisasi slip upah per pegawai, portal pelanggan. Pastikan target/security/backup/UAT; promosi dan Midtrans tidak aktif hanya karena APK baru. Foto order tidak diminta; bukti petty tetap wajib.
+
+## 11. Rilis dan source control
+Repo beruangmuda/Jadiwangi, branch codex/pos-v010-staging, folder jadiwangi-pos; baseline fitur 71067e50ec1066d4a37c06b517723f3b4e4406dc. Android package app.jadiwangi.pos. **Build profile connected**: APK internal dengan mode live; preview terisolasi tidak terhubung. Tidak ada store submission. Setelan administrasi dan 8 kelompok laporan di PRD Owner jadiwangi-app/docs/PRD.md pada branch codex/supabase-dashboard-v120. Rujukan implementasi: docs/shared-integration.md, docs/whatsapp-flow.md, src/live.ts, src/domain.ts, src/whatsapp.ts, tests/sharedIntegration.test.mjs. Jangan commit PII, secret, file foto, atau data produksi.
