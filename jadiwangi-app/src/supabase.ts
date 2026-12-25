@@ -206,7 +206,7 @@ export async function posOwnerReport(c:Connection,outlet:string,year:number,mont
 export async function posOwnerPeriod(c:Connection,outlet:string,start:string,end:string,offset=0):Promise<import('./posPeriod').PosPeriod>{
  const db=ensure(c);const r=await db.rpc('jwpos_owner_period',{p_outlet:outlet,p_start:start,p_end:end,p_offset:offset});fail(r.error);
  const v=r.data as import('./posPeriod').PosPeriod;
- if(!v||v.outletId!==outlet||v.start!==start||v.end!==end||v.offset!==offset||!Array.isArray(v.transactions)||!v.financial||!v.counts||Object.values(v.financial).some(n=>!Number.isFinite(n))||Object.values(v.counts).some(n=>!Number.isFinite(n)))throw Error('Laporan periode POS belum valid.');
+ if(!v||v.outletId!==outlet||v.start!==start||v.end!==end||v.offset!==offset||!Array.isArray(v.transactions)||!v.financial||!v.counts||Object.values(v.financial).some(n=>!Number.isFinite(n))||Object.values(v.counts).some(n=>!Number.isFinite(n))||(v.financeTransactions!==undefined&&(!Array.isArray(v.financeTransactions)||!Number.isSafeInteger(v.financeTransactionCount)||(v.financeTransactionCount??-1)<0)))throw Error('Laporan periode POS belum valid.');
  return v;
 }
 

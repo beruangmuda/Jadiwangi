@@ -43,7 +43,7 @@ function MonthSelector({month,onChange}:{month:string;onChange:(month:string)=>v
 type Props={connection?:Connection;outlet?:Outlet;year:number;onYearChange:(n:number)=>void;book:Book;refreshKey:string;saveMonth?:(r:MonthRecord)=>Promise<void>;demo:boolean};
 type Bundle={scope:string;pos:PosReport;book:Book;rows:LedgerEntry[]};
 export function GroupedReports({connection,outlet,year,onYearChange,book,refreshKey,saveMonth,demo}:Props){
- const [financeSelection,setFinanceSelection]=useState<PeriodSelection>({mode:'month'}),[transactionSelection,setTransactionSelection]=useState<PeriodSelection>({mode:'month'});
+ const [financeSelection,setFinanceSelection]=useState<PeriodSelection>({mode:'today'}),[transactionSelection,setTransactionSelection]=useState<PeriodSelection>({mode:'month'});
  const todayMonth=jakartaMonth(),currentYear=Number(todayMonth.slice(0,4)),[open,setOpen]=useState<Group|null>(null),[chosenMonth,setChosenMonth]=useState(todayMonth),[result,setResult]=useState<Bundle|null>(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[online,setOnline]=useState(false),[retry,setRetry]=useState(0);
  const month=chosenMonth.startsWith(String(year)+'-')?chosenMonth:year===currentYear?todayMonth:year+'-12';
  const scope=outlet?.id+'|'+year+'|'+month;
