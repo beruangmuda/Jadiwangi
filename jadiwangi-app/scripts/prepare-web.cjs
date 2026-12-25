@@ -17,7 +17,7 @@ const manifest = {
   theme_color: '#090B13',
   icons: [{ src: '/jadiwangi-icon.png', sizes: '1024x1024', type: 'image/png', purpose: 'any' }]
 };
-fs.copyFileSync(path.join(__dirname, '../assets/launcher-icon.png'), icon);
+fs.copyFileSync(path.join(__dirname, '../assets/launcher-ios.png'), icon);
 fs.writeFileSync(path.join(dist, 'manifest.webmanifest'), JSON.stringify(manifest, null, 2));
 const html = fs.readFileSync(index, 'utf8');
 const metadata = [
