@@ -1,0 +1,104 @@
+import React,{useCallback,useEffect,useState,useRef} from 'react';
+import {ActivityIndicator,AppState,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
+import {payrollColors as c,formatPayrollRupiah as rp} from './PayrollScreen';
+import {jakartaMonth,summarizeYear,type Book,type MonthRecord} from './data';
+import type {Outlet,LedgerEntry} from './finance';
+import {ExpenseReportScreen} from './ExpenseReportScreen';
+import {EmployeeSalaryTrend} from './EmployeeSalaryTrend';
+import {BusinessOverview} from './BusinessOverview';
+import {moveMonth} from './expenseReport';
+import {posOwnerReport,watchPosOwnerToday,readOrWrite,listMonthlyLedger,listExpenseReport,type Connection} from './supabase';
+import {annualRecorded,yoyPercent,type PosReport,type PosTransaction} from './liveReports';
+type Group='expenses'|'salary'|'cogs'|'finance'|'transactions'|'products'|'customers';
+const groups:{id:Group;name:string;hint:string;icon:string}[]=[
+ {id:'expenses',name:'Pengeluaran',hint:'Kategori & transaksi',icon:'01'},
+ {id:'salary',name:'Gaji Pegawai',hint:'Gaji bersih & tren',icon:'02'},
+ {id:'cogs',name:'COGS',hint:'Biaya produksi per kg',icon:'03'},
+ {id:'finance',name:'Laporan Keuangan',hint:'Omzet, pemasukan & piutang POS',icon:'04'},
+ {id:'transactions',name:'Laporan Transaksi',hint:'Daftar nota POS',icon:'05'},
+ {id:'products',name:'Laporan Produk',hint:'Top layanan & YoY',icon:'06'},
+ {id:'customers',name:'Laporan Pelanggan',hint:'Top spender & YoY',icon:'07'},
+];
+const pink='#F6ACD2';
+const rupiah=(n:number|null|undefined)=>n==null?'—':rp(n);
+const fmt=(m:string)=>new Intl.DateTimeFormat('id-ID',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'-01T00:00:00Z'));
+const qty=(n:number)=>new Intl.NumberFormat('id-ID',{maximumFractionDigits:3}).format(n);
+const date=(s:string)=>s.slice(0,10).split('-').reverse().join('/');
+function Row({label,value,tone}:{label:string;value:string;tone?:string}){return <View style={s.row}><Text style={[s.muted,{flex:1}]}>{label}</Text><Text style={[s.value,{color:tone??c.text,textAlign:'right'}]}>{value}</Text></View>}
+function Btn({label,onPress,disabled=false}:{label:string;onPress:()=>void;disabled?:boolean}){return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.button,disabled&&{opacity:.45}]}><Text style={s.btnText}>{label}</Text></Pressable>}
+function YoY({current,previous,money=false}:{current:number;previous:number|null;money?:boolean}){
+ const pct=yoyPercent(current,previous),base=previous===null?'Tidak ada data pembanding':money?rp(previous):qty(previous)+' order';
+ return <View style={[s.row,{marginTop:2}]}><Text style={s.hint}>YoY: {base}</Text>{pct!==null?<Text style={[s.hint,{color:pct>0?c.positive:pct<0?c.danger:c.muted,fontWeight:'800'}]}>{pct>0?'+':''}{new Intl.NumberFormat('id-ID',{maximumFractionDigits:1}).format(pct)}%</Text>:previous===0?<Text style={s.hint}>—</Text>:null}</View>
+}
+function MonthSelector({month,onChange}:{month:string;onChange:(month:string)=>void}){
+ const now=jakartaMonth();
+ return <View style={[s.row,{backgroundColor:c.input,borderRadius:11,padding:6}]}><Btn label="‹" onPress={()=>onChange(moveMonth(month,-1))}/><Text style={[s.value,{flex:1,textAlign:'center'}]}>{fmt(month)}</Text><Btn label="›" disabled={month>=now} onPress={()=>onChange(moveMonth(month,1))}/></View>
+}
+type Props={connection?:Connection;outlet?:Outlet;year:number;onYearChange:(n:number)=>void;book:Book;refreshKey:string;saveMonth?:(r:MonthRecord)=>Promise<void>;demo:boolean};
+type Bundle={scope:string;pos:PosReport;book:Book;rows:LedgerEntry[]};
+export function GroupedReports({connection,outlet,year,onYearChange,book,refreshKey,saveMonth,demo}:Props){
+ const todayMonth=jakartaMonth(),currentYear=Number(todayMonth.slice(0,4)),[open,setOpen]=useState<Group|null>(null),[chosenMonth,setChosenMonth]=useState(todayMonth),[offset,setOffset]=useState(0),[result,setResult]=useState<Bundle|null>(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[online,setOnline]=useState(false),[retry,setRetry]=useState(0),[detail,setDetail]=useState<string|null>(null);
+ const month=chosenMonth.startsWith(String(year)+'-')?chosenMonth:year===currentYear?todayMonth:year+'-12';
+ const scope=outlet?.id+'|'+year+'|'+month;
+ const valid=result?.scope===scope?result:null,pos=valid?.pos,actualBook=valid?.book??book;
+ const rows=valid?.rows??(demo?book.ledger??[]:[]);
+ const monthlyRows=summarizeYear(actualBook,year);
+ const annual=valid?annualRecorded(year,monthlyRows,actualBook,rows,todayMonth,pos!):null;
+ const monthRow=monthlyRows.find(x=>x.month===month)??{month,employeeNet:null,payrollNet:null,revenue:null,payrollComplete:false};
+ const liveMonth=pos?.monthly.find(p=>p.month===month);
+ const cogsRow={...monthRow,revenue:pos?.firstOrderDate&&month>=pos.firstOrderDate.slice(0,7)?liveMonth?.turnover??0:monthRow.revenue};
+ const [rent,setRent]=useState(''),[saving,setSaving]=useState(false),[saveNotice,setSaveNotice]=useState('');
+ useEffect(()=>{setOffset(0);setDetail(null);setSaveNotice('')},[month,outlet?.id]);
+ useEffect(()=>{const saved=actualBook.months.find(x=>x.month===month)?.annualRent;setRent(saved==null?'':String(saved))},[month,valid?.book.months.find(x=>x.month===month)?.annualRent]);
+ useEffect(()=>{
+  if(!connection||!outlet||demo){setOnline(false);return}
+  let live=true,busy=false,pending=false;setError('');
+  async function load(){if(!live)return;if(busy){pending=true;return}busy=true;setLoading(true);
+   try{const [p,b,r]=await Promise.all([posOwnerReport(connection!,outlet!.id,year,month,offset),readOrWrite(connection!,outlet!.id,{action:'list'}),listMonthlyLedger(connection!,outlet!.id,year+'-01-01',(year+1)+'-01-01')]);if(live){setResult({scope,pos:p,book:b,rows:r});setError('')}}
+   catch(e){if(live)setError(e instanceof Error?e.message:'Laporan gagal dimuat.')}
+   finally{busy=false;if(live)setLoading(false);if(pending&&live){pending=false;void load()}}
+  }
+  void load();let unsubscribe=()=>{};
+  try{unsubscribe=watchPosOwnerToday(connection,outlet.id,()=>void load(),v=>{if(live)setOnline(v)})}catch{setOnline(false)}
+  // Realtime pulse covers POS and manual records. Polling catches reconnections and midnight WIB.
+  const timer=setInterval(()=>void load(),30000),app=AppState.addEventListener('change',st=>{if(st==='active')void load()});
+  return()=>{live=false;clearInterval(timer);app.remove();unsubscribe()};
+ },[connection?.endpoint,connection?.token,outlet?.id,year,month,offset,refreshKey,retry,demo]);
+ const nextMonth=(m:string)=>{setChosenMonth(m);const y=Number(m.slice(0,4));if(y!==year)onYearChange(y)};
+ const loadYearLedger=useCallback(async(_id:string,start:string,end:string)=>rows.filter(r=>r.business_date>=start&&r.business_date<end),[rows]);
+ const expenseLoad=useCallback((ids:string[],start:string,end:string)=>{if(!connection)throw Error('Hubungkan Supabase');return listExpenseReport(connection,ids,start,end)},[connection]);
+ const hasData=!!valid;
+ async function changeMonthly(complete:boolean,newRent?:number|null){
+  if(!saveMonth||saving)return;setSaving(true);setSaveNotice('');
+  try{const old=actualBook.months.find(x=>x.month===month);await saveMonth({...old,month,revenue:old?.revenue??null,payrollComplete:complete,annualRent:newRent===undefined?old?.annualRent??null:newRent});setSaveNotice('Tersimpan.');setRetry(x=>x+1)}
+  catch(e){setSaveNotice(e instanceof Error?e.message:'Belum tersimpan.')}
+  finally{setSaving(false)}
+ }
+ function amountBox(label:string,value:number|null,color?:string,full=false){return <View style={[s.metric,full&&{flexGrow:0,flexBasis:'auto',minHeight:70}]}><Text style={s.hint}>{label}</Text><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.65} style={[s.big,{color:color??c.text}]}>{rupiah(value)}</Text></View>}
+ function period(){return <MonthSelector month={month} onChange={nextMonth}/>}
+ function noPos(message:string){return <Text style={s.muted}>{message}</Text>}
+ function compareLabel(){return <Text style={s.hint}>YoY: {pos?date(pos.priorStart)+' – '+date(pos.priorEnd):'—'}</Text>}
+ function renderTransaction(o:PosTransaction){const expanded=detail===o.id;return <View key={o.id} style={s.block}><Pressable accessibilityRole="button" accessibilityState={{expanded}} onPress={()=>setDetail(expanded?null:o.id)}><View style={s.row}><View style={{flex:1,minWidth:0}}><Text style={s.value}>{o.customer}</Text><Text style={s.hint}>{o.number}</Text><Text style={s.hint}>{date(o.createdAt)} · {o.status==='CANCELLED'?'Batal':o.status==='HANDED_OVER'?'Selesai':'Aktif'}</Text></View><View style={{alignItems:'flex-end',gap:3}}><Text style={s.value}>{rp(o.total)}</Text><Text style={[s.hint,{color:o.payment==='PAID'?c.positive:c.danger}]}>{o.payment==='PAID'?'Lunas':'Belum lunas'} {expanded?'⌃':'⌄'}</Text></View></View></Pressable>{expanded&&<><View style={s.sep}/>{o.items.map((i,j)=><Row key={j} label={i.label+' · '+qty(i.billable)+' '+i.unit} value={rp(i.amount)}/>)}{o.total-o.items.reduce((n,i)=>n+i.amount,0)>0&&<Row label="Ongkir" value={rp(o.total-o.items.reduce((n,i)=>n+i.amount,0))}/>} {o.paidAt&&<Row label="Dibayar" value={date(o.paidAt)+(o.method?' · '+o.method.toUpperCase():'')}/>}</>}</View>}
+ return <View style={{gap:10}}>
+ <View style={s.row}><Text accessibilityRole="header" style={s.title}>Laporan</Text><Text style={s.muted}>{outlet?.name??'Pilih outlet di Beranda'}</Text></View>
+ <View style={s.annual}><View style={s.row}><View style={{flex:1,gap:3}}><Text style={s.eyebrow}>RINGKASAN TAHUNAN · {online&&valid&&!error?'LIVE':valid?'SINKRON':'MEMUAT'}</Text><Text style={s.year}>{year}</Text></View><View style={{alignItems:'flex-end',gap:6}}><View style={s.badge}><Text accessibilityLabel={annual?annual.complete+' dari 12 bulan lengkap':'Bulan belum dimuat'} style={s.badgeText}>{annual?annual.complete+'/12':'—/12'}</Text></View><View style={{flexDirection:'row',gap:5}}><Btn label="‹" disabled={year<=1900} onPress={()=>onYearChange(year-1)}/><Btn label="›" disabled={year>=currentYear} onPress={()=>onYearChange(year+1)}/></View></View></View>
+ <View style={s.grid}>{amountBox('Omzet',annual?.turnover??null)}{amountBox('Pengeluaran total',annual?.expenses??null)}</View>
+ {amountBox('Pendapatan bersih tercatat',annual?.net??null,undefined,true)}
+ <View style={s.rent}><Text style={s.hint}>Pendapatan setelah target sewa ruko</Text><Text style={[s.rentValue,{color:annual?.afterRent==null?c.muted:annual.afterRent>0?c.positive:c.danger}]}>{rupiah(annual?.afterRent)}</Text></View>
+ {annual&&annual.overlap>0&&<Text style={{fontSize:11,color:c.danger}}>⚠ {annual.overlap} bulan histori tumpang tindih; perlu rekonsiliasi.</Text>}
+ {loading&&!valid&&<ActivityIndicator color={pink}/>}
+ {!!error&&<Pressable accessibilityRole="button" onPress={()=>setRetry(v=>v+1)}><Text accessibilityLabel={error} style={{color:c.danger,fontSize:12}}>{valid?'Data terakhir · ':'Laporan belum dimuat · '}Muat ulang</Text></Pressable>}</View>
+ {groups.map(g=><View key={g.id} style={s.group}><Pressable accessibilityRole="button" accessibilityState={{expanded:open===g.id}} accessibilityLabel={g.name} style={s.groupHead} onPress={()=>setOpen(open===g.id?null:g.id)}><View style={s.icon}><Text style={{color:pink,fontWeight:'800',fontSize:12}}>{g.icon}</Text></View><View style={{flex:1,gap:3}}><Text style={s.groupTitle}>{g.name}</Text><Text style={s.hint}>{g.hint}</Text></View><Text style={{color:pink,fontSize:21,fontWeight:'700'}}>{open===g.id?'⌃':'⌄'}</Text></Pressable>
+ {open===g.id&&<View style={s.expanded}>
+ {g.id==='expenses'&&<><Text style={s.hint}>Catatan manual. Pemakaian petty cash POS ada di Laporan Keuangan; alokasi tidak dihitung ulang.</Text><ExpenseReportScreen embedded externalRefreshKey={pos?.checkedAt} demo={demo} outlet={outlet} demoRows={(book.ledger??[]).map(r=>({...r,outlet_id:outlet?.id??''}))} load={connection&&!demo?expenseLoad:undefined}/></>}
+ {g.id==='salary'&&<><EmployeeSalaryTrend book={actualBook} year={year}/>{period()}<Row label="Gaji bersih bulan ini" value={rupiah(monthRow.payrollNet)}/>{saveMonth&&<Btn label={monthRow.payrollComplete?'Batalkan tanda gaji lengkap':'Tandai gaji bulan ini lengkap'} disabled={saving} onPress={()=>void changeMonthly(!monthRow.payrollComplete)}/>}</>}
+ {g.id==='cogs'&&<>{period()}{hasData||demo?<BusinessOverview cogsOnly row={cogsRow} book={actualBook} outletId={outlet?.id} demo={demo} refreshKey={refreshKey+(pos?.checkedAt??'')} load={loadYearLedger}/>:noPos('Menunggu data pengeluaran dan gaji.')}</>}
+ {g.id==='finance'&&<>{period()}{pos?<><View style={s.grid}>{amountBox('Omzet POS',pos.financial.turnover)}{amountBox('Pemasukan POS',pos.financial.received)}</View><Row label="Tunai" value={rp(pos.financial.cash)}/><Row label="QRIS" value={rp(pos.financial.qris)}/><Row label="Belum lunas (order bulan ini)" value={rp(pos.financial.outstanding)} tone={pos.financial.outstanding>0?c.danger:c.text}/><Row label="Belanja petty cash POS" value={rp(pos.financial.pettySpent)}/><Row label="Pembayaran" value={qty(pos.financial.payments)+' transaksi'}/><Text style={s.hint}>Pemasukan sesuai tanggal pelunasan, omzet sesuai tanggal order. Data POS tercatat saja.</Text>{saveMonth&&<><Text style={s.hint}>Target sewa ruko per tahun (Rp)</Text><TextInput accessibilityLabel="Target sewa ruko per tahun" value={rent} onChangeText={setRent} keyboardType="number-pad" style={s.input}/><Btn label="Simpan target sewa" disabled={saving||!rent.trim()||!/^\d+$/.test(rent)} onPress={()=>void changeMonthly(monthRow.payrollComplete,Number(rent))}/></>}</>:noPos('Belum ada data POS yang dapat dimuat.')}</>}
+ {g.id==='transactions'&&<>{period()}{pos?<><Text style={s.hint}>{pos.transactionCount} nota pada periode ini</Text>{pos.transactions.length?pos.transactions.map(renderTransaction):noPos('Belum ada transaksi POS pada periode ini.')}<View style={s.row}><Btn label="‹ Sebelumnya" disabled={loading||pos.offset===0} onPress={()=>setOffset(Math.max(0,pos.offset-25))}/><Btn label="Berikutnya ›" disabled={loading||pos.offset+pos.transactions.length>=pos.transactionCount} onPress={()=>setOffset(pos.offset+25)}/></View></>:noPos('Menunggu data POS.')}</>}
+ {g.id==='products'&&<>{period()}{compareLabel()}{pos?.products.length?pos.products.map((p,i)=><View key={p.key} style={s.block}><View style={s.row}><View style={{flex:1,gap:3}}><Text style={s.value}>{i+1}. {p.label}</Text><Text style={s.hint}>{qty(p.quantity)} {p.unit} · {rp(p.amount)}</Text></View><Text style={s.value}>{qty(p.orders)} order</Text></View><YoY current={p.orders} previous={p.priorOrders}/></View>):noPos('Belum ada order layanan POS pada bulan ini.')}{pos&&!pos.hasPriorOrders&&noPos('Belum ada data POS tahun lalu untuk perbandingan.')}</>}
+ {g.id==='customers'&&<>{period()}{compareLabel()}{pos?.customers.length?pos.customers.map((p,i)=><View key={p.key} style={s.block}><View style={s.row}><View style={{flex:1,gap:3}}><Text style={s.value}>{i+1}. {p.name}</Text><Text style={s.hint}>WA •••• {p.lastFour} · {qty(p.orders)} lunas</Text></View><Text style={s.value}>{rp(p.spend)}</Text></View><YoY current={p.spend} previous={p.priorSpend} money/></View>):noPos('Belum ada pembayaran POS pada bulan ini.')}{pos&&!pos.hasPriorPaid&&noPos('Belum ada data pembayaran POS tahun lalu.')}</>}
+ {!!saveNotice&&['salary','finance'].includes(g.id)&&<Text style={s.hint}>{saveNotice}</Text>}
+ </View>}</View>)}
+ </View>;
+}
+const s=StyleSheet.create({title:{color:c.text,fontWeight:'900',fontSize:26},muted:{color:c.muted,fontSize:12,lineHeight:18},hint:{color:c.muted,fontSize:11,lineHeight:16},row:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},annual:{backgroundColor:'#251D32',borderColor:'#8D507B',borderWidth:1.5,borderRadius:20,padding:14,gap:10},eyebrow:{color:pink,fontSize:10,fontWeight:'800',letterSpacing:.45},year:{fontSize:30,fontWeight:'900',color:c.text},badge:{borderRadius:20,borderWidth:1,borderColor:'#A86797',paddingHorizontal:9,paddingVertical:4,backgroundColor:'#36263C'},badgeText:{color:pink,fontWeight:'900',fontSize:12},grid:{flexDirection:'row',gap:8},metric:{flexGrow:1,flexBasis:0,backgroundColor:c.surface,borderRadius:12,borderWidth:1,borderColor:c.border,padding:12,gap:5,minWidth:0},big:{fontSize:20,fontWeight:'900',fontVariant:['tabular-nums']},rent:{backgroundColor:'#36263C',borderColor:'#A86797',borderWidth:1,borderRadius:12,padding:12,gap:4},rentValue:{fontSize:25,fontWeight:'900'},group:{borderWidth:1,borderColor:c.border,borderRadius:14,backgroundColor:c.surface,overflow:'hidden'},groupHead:{flexDirection:'row',alignItems:'center',gap:11,padding:11,minHeight:58},groupTitle:{color:c.text,fontWeight:'800',fontSize:15},icon:{width:34,height:34,borderRadius:10,backgroundColor:'#251C3A',alignItems:'center',justifyContent:'center'},expanded:{borderTopWidth:1,borderColor:c.border,padding:12,gap:10},value:{fontSize:13,color:c.text,fontWeight:'800'},button:{paddingVertical:8,paddingHorizontal:12,minHeight:36,justifyContent:'center',alignItems:'center',backgroundColor:'#251C3A',borderWidth:1,borderColor:'#65518C',borderRadius:9},btnText:{fontSize:12,color:'#DDCCFF',fontWeight:'800'},block:{borderWidth:1,borderColor:c.border,borderRadius:11,padding:10,gap:6,backgroundColor:c.input},sep:{height:1,backgroundColor:c.border},input:{padding:10,borderWidth:1,borderColor:c.border,borderRadius:9,color:c.text,backgroundColor:c.input,fontSize:14}});

@@ -10,14 +10,14 @@ import {formatPayrollRupiah as rp,payrollColors as c} from './PayrollScreen';
 import {parsePayrollNumber} from './payroll';
 import {monthlyDetergentSummary} from './detergentCycle';
 
-type Props={initialDetails?:boolean;row:MonthlyReport;book:Book;outletId?:string;demo:boolean;refreshKey:string;load?: (outletId:string,start:string,end:string)=>Promise<LedgerEntry[]>;save?:(record:MonthRecord)=>Promise<void>};
+type Props={cogsOnly?:boolean;initialDetails?:boolean;row:MonthlyReport;book:Book;outletId?:string;demo:boolean;refreshKey:string;load?: (outletId:string,start:string,end:string)=>Promise<LedgerEntry[]>;save?:(record:MonthRecord)=>Promise<void>};
 const amount=(n:number|null)=>n===null?'Belum ada data':rp(n);
 const percent=(n:number|null)=>n===null?'—':new Intl.NumberFormat('id-ID',{maximumFractionDigits:1}).format(n)+'%';
 const val=(n:number|null|undefined)=>n==null?'':String(n);
 function Row({label,value,pct,strong=false}:{label:string;value:number|null;pct?:number|null;strong?:boolean}){
  return <View style={[s.line,strong&&s.strong]}><Text style={s.label}>{label}</Text><View style={{alignItems:'flex-end',flexShrink:0}}><Text style={[s.money,strong&&{fontWeight:'800',color:value===null?c.muted:value>=0?c.positive:c.danger}]}>{amount(value)}</Text>{pct!==undefined&&<Text style={s.muted}>{percent(pct)} omzet</Text>}</View></View>;
 }
-export function BusinessOverview({initialDetails=false,row,book,outletId,demo,refreshKey,load,save}:Props){
+export function BusinessOverview({cogsOnly=false,initialDetails=false,row,book,outletId,demo,refreshKey,load,save}:Props){
  const existing=book.months.find(m=>m.month===row.month);
  const historical=book.summaries?.find(m=>m.month===row.month);
  const earlier=book.months.filter(m=>m.month<row.month).sort((a,b)=>b.month.localeCompare(a.month));
@@ -48,6 +48,7 @@ export function BusinessOverview({initialDetails=false,row,book,outletId,demo,re
  try{await save({month:row.month,revenue,payrollComplete:form.complete,annualRent:rent});setEditing(false);}catch(e){setMessage(e instanceof Error?e.message:'Data belum tersimpan.');}finally{setSaving(false);}
  }
  if(!outletId)return <Text style={s.muted}>Pilih atau buat outlet terlebih dahulu.</Text>;
+ if(historical&&cogsOnly)return <Text style={s.muted}>Rincian COGS tidak tersedia pada ringkasan historis.</Text>;
  if(historical){const net=historical.received-historical.expenses;return <View style={s.wrap}><View style={s.hero}><Text style={s.muted}>Pendapatan bersih · ringkasan historis</Text><Text style={[s.heroValue,{color:net>0?c.positive:c.danger}]}>{rp(net)}</Text><Text style={s.muted}>{historical.source==='pdf'?'Executive Summary PDF':'Ringkasan manual'}</Text></View><Pressable accessibilityRole="button" accessibilityLabel={showMonthly?'Sembunyikan detail ringkasan bulanan':'Tampilkan detail ringkasan bulanan'} style={s.btn} accessibilityState={{expanded:showMonthly}} onPress={()=>setShowMonthly(v=>!v)}><Text style={s.btnText}>{showMonthly?'Sembunyikan detail ▲':'Detail ringkasan bulanan ▼'}</Text></Pressable>{showMonthly&&<><Row label="Omzet" value={historical.turnover}/><Row label="Revenue diterima" value={historical.received}/><Row label="Pengeluaran total" value={historical.expenses}/><Row label="Pendapatan bersih" value={net} strong/><Text style={s.muted}>Angka histori merupakan total bulanan. Rincian kategori, slip gaji, dan COGS tidak tersedia dari ringkasan ini. Edit di Setelan → Data ringkasan bulanan.</Text></>}</View>;}
  if(error&&!data)return <View style={[s.box,{minHeight:contentHeight||100}]}><Text style={{color:c.danger}}>{error}</Text><Pressable accessibilityRole="button" onPress={()=>setRetry(x=>x+1)} style={s.btn}><Text style={s.btnText}>Muat ulang</Text></Pressable></View>;
  if(!data)return <View style={[s.box,{minHeight:contentHeight||100}]}><ActivityIndicator color={c.accent}/><Text style={s.muted}>Memuat semua transaksi bulan ini…</Text></View>;
@@ -56,30 +57,7 @@ export function BusinessOverview({initialDetails=false,row,book,outletId,demo,re
  const detergent=monthlyDetergentSummary(data,row.month);
  const equivalent=volume.selectedKg===null||volume.washingPieces===null?null:volume.selectedKg+volume.washingPieces;
  const report=calcBusinessReport({month:row.month,rows:data,revenue:row.revenue,payrollNet:row.payrollNet,payrollComplete:row.payrollComplete,settings,laundryVolumeKg:volume.missing===0&&row.payrollComplete?equivalent:null});
- return <View style={s.wrap} onLayout={event=>{const height=Math.ceil(event.nativeEvent.layout.height);if(height!==contentHeight)setContentHeight(height);}}>
- <View style={s.hero}><Text style={s.muted}>Sisa setelah gaji bersih & pengeluaran</Text><Text accessibilityLiveRegion="polite" style={[s.heroValue,{color:report.operating===null?c.muted:report.operating>=0?c.positive:c.danger}]}>{amount(report.operating)}</Text><Text style={s.muted}>{report.operating===null?'Lengkapi omzet dan slip gaji.':loading?'Memperbarui data bulan ini…':error?'Data terakhir ditampilkan; gagal memperbarui.':row.payrollComplete?'Berdasarkan biaya tercatat, sebelum cadangan dan pajak.':'Sementara · data gaji belum ditandai lengkap.'}</Text></View>
- <Pressable accessibilityRole="button" accessibilityLabel={showMonthly?'Sembunyikan detail ringkasan bulanan':'Tampilkan detail ringkasan bulanan'} accessibilityState={{expanded:showMonthly}} style={s.btn} onPress={()=>{if(!saving)setShowMonthly(v=>!v)}}><Text style={s.btnText}>{showMonthly?'Sembunyikan detail ▲':'Detail ringkasan bulanan ▼'}</Text></Pressable>
- {showMonthly&&<>
- {!!error&&<Pressable accessibilityRole="button" onPress={()=>setRetry(x=>x+1)} style={s.btn}><Text style={s.btnText}>Muat ulang transaksi</Text></Pressable>}
- <Row label="Omzet" value={report.turnover}/><Text style={s.muted}>{report.incomeSource==='manual'?'Omzet manual dipakai; pemasukan transaksi tidak ditambahkan lagi.':report.incomeSource==='ledger'?'Total pemasukan yang tercatat bulan ini.':'Masukkan omzet atau catat pemasukan.'}</Text>
- <Row label="Total gaji bersih pegawai" value={report.payrollNet} pct={report.pct(report.payrollNet)}/>
- <Row label="Omzet setelah gaji bersih" value={report.afterPayroll} strong/>
- <Text style={s.muted}>Gaji bersih diambil dari slip setelah kasbon dan potongan terlambat. Laporan menggunakan gaji bersih, bukan total biaya tenaga kerja sebelum kasbon.</Text>
- <Text style={s.heading}>Pengeluaran & proporsi omzet</Text>
- {expenseCategories.map(category=>{const value=category==='Kasbon'?report.kasbonRecorded:report.expenseBreakdown.find(g=>g.category===category)?.amount??0;return <Row key={category} label={category==='Kasbon'?'Kasbon (terpisah)':category} value={value} pct={report.pct(value)}/>})}
- {report.expenseBreakdown.filter(g=>g.category===unresolvedExpenseLabel).map(g=><Row key={g.category} label={g.category} value={g.amount} pct={report.pct(g.amount)}/>)}
- <Row label="Total pengeluaran selain gaji" value={report.expenses} pct={report.pct(report.expenses)} strong/>
- {!!report.salaryTransactions&&<Text style={s.muted}>Kasbon dan pembayaran gaji lama sebesar {rp(report.salaryTransactions)} dipisahkan dari laporan berbasis gaji bersih. Cocokkan dengan slip.</Text>}
- {!!report.costs['Petty cash']&&<Text style={s.muted}>Petty cash dihitung sebagai pengeluaran sesuai praktikmu. Jangan catat ulang transaksi yang sudah dibiayai dari penarikan tersebut.</Text>}
- <View style={s.box}><Text style={s.heading}>Saving sewa ruko</Text>
- <Row label="Target sewa per tahun" value={settings.annualRent??null}/>
- <Row label="Target tabungan per bulan" value={report.targetRent} pct={report.pct(report.targetRent)}/>
- <Row label="Tabungan tercatat" value={report.reserves}/>
- <Row label="Alokasi yang dipakai" value={report.reserve} pct={report.pct(report.reserve)}/>
- <Row label="Sisa setelah saving sewa" value={report.available} strong/>
- <Text style={s.muted}>Target tahunan ÷ 12. Alokasi memakai nilai terbesar antara target dan tabungan tercatat, tidak dihitung dua kali. Saving bukan biaya operasional.</Text>
- </View>
- <View style={s.box}><Text style={s.heading}>COGS bulanan</Text><Text style={[s.heroValue,{color:c.accent}]}>{amount(report.cogsPerKg)}{report.cogsPerKg!==null?' / kg ekuiv.':''}</Text>
+ const cogsPanel=(<View style={s.box}><Text style={s.heading}>COGS bulanan</Text><Text style={[s.heroValue,{color:c.accent}]}>{amount(report.cogsPerKg)}{report.cogsPerKg!==null?' / kg ekuiv.':''}</Text>
  <Pressable accessibilityRole="button" accessibilityLabel={showCogsDetails?'Sembunyikan detail COGS':'Detail COGS'} accessibilityState={{expanded:showCogsDetails}} style={s.btn} onPress={()=>setShowCogsDetails(v=>!v)}><Text style={s.btnText}>{showCogsDetails?'Sembunyikan detail ▲':'Detail ▼'}</Text></Pressable>
  {showCogsDetails&&<>
 
@@ -108,7 +86,33 @@ export function BusinessOverview({initialDetails=false,row,book,outletId,demo,re
  <Text style={s.muted}>Reorder point: 1 jerigen (asumsi tetap saat pembelian berikutnya, bukan stok saat ini). Nilai bahan mengikuti pembelian bulan ini, bukan nilai pemakaian persediaan.</Text>
  {detergent.mixed&&<Text style={s.muted}>Pembelian gabungan bahan lain termasuk dalam nominal transaksi, belum dipisahkan.</Text>}
  </> }
+ </View>);
+ if(cogsOnly)return <View style={s.wrap}>{cogsPanel}</View>;
+ return <View style={s.wrap} onLayout={event=>{const height=Math.ceil(event.nativeEvent.layout.height);if(height!==contentHeight)setContentHeight(height);}}>
+ <View style={s.hero}><Text style={s.muted}>Sisa setelah gaji bersih & pengeluaran</Text><Text accessibilityLiveRegion="polite" style={[s.heroValue,{color:report.operating===null?c.muted:report.operating>=0?c.positive:c.danger}]}>{amount(report.operating)}</Text><Text style={s.muted}>{report.operating===null?'Lengkapi omzet dan slip gaji.':loading?'Memperbarui data bulan ini…':error?'Data terakhir ditampilkan; gagal memperbarui.':row.payrollComplete?'Berdasarkan biaya tercatat, sebelum cadangan dan pajak.':'Sementara · data gaji belum ditandai lengkap.'}</Text></View>
+ <Pressable accessibilityRole="button" accessibilityLabel={showMonthly?'Sembunyikan detail ringkasan bulanan':'Tampilkan detail ringkasan bulanan'} accessibilityState={{expanded:showMonthly}} style={s.btn} onPress={()=>{if(!saving)setShowMonthly(v=>!v)}}><Text style={s.btnText}>{showMonthly?'Sembunyikan detail ▲':'Detail ringkasan bulanan ▼'}</Text></Pressable>
+ {showMonthly&&<>
+ {!!error&&<Pressable accessibilityRole="button" onPress={()=>setRetry(x=>x+1)} style={s.btn}><Text style={s.btnText}>Muat ulang transaksi</Text></Pressable>}
+ <Row label="Omzet" value={report.turnover}/><Text style={s.muted}>{report.incomeSource==='manual'?'Omzet manual dipakai; pemasukan transaksi tidak ditambahkan lagi.':report.incomeSource==='ledger'?'Total pemasukan yang tercatat bulan ini.':'Masukkan omzet atau catat pemasukan.'}</Text>
+ <Row label="Total gaji bersih pegawai" value={report.payrollNet} pct={report.pct(report.payrollNet)}/>
+ <Row label="Omzet setelah gaji bersih" value={report.afterPayroll} strong/>
+ <Text style={s.muted}>Gaji bersih diambil dari slip setelah kasbon dan potongan terlambat. Laporan menggunakan gaji bersih, bukan total biaya tenaga kerja sebelum kasbon.</Text>
+ <Text style={s.heading}>Pengeluaran & proporsi omzet</Text>
+ {expenseCategories.map(category=>{const value=category==='Kasbon'?report.kasbonRecorded:report.expenseBreakdown.find(g=>g.category===category)?.amount??0;return <Row key={category} label={category==='Kasbon'?'Kasbon (terpisah)':category} value={value} pct={report.pct(value)}/>})}
+ {report.expenseBreakdown.filter(g=>g.category===unresolvedExpenseLabel).map(g=><Row key={g.category} label={g.category} value={g.amount} pct={report.pct(g.amount)}/>)}
+ <Row label="Total pengeluaran selain gaji" value={report.expenses} pct={report.pct(report.expenses)} strong/>
+ {!!report.salaryTransactions&&<Text style={s.muted}>Kasbon dan pembayaran gaji lama sebesar {rp(report.salaryTransactions)} dipisahkan dari laporan berbasis gaji bersih. Cocokkan dengan slip.</Text>}
+ {!!report.costs['Petty cash']&&<Text style={s.muted}>Petty cash dihitung sebagai pengeluaran sesuai praktikmu. Jangan catat ulang transaksi yang sudah dibiayai dari penarikan tersebut.</Text>}
+ <View style={s.box}><Text style={s.heading}>Saving sewa ruko</Text>
+ <Row label="Target sewa per tahun" value={settings.annualRent??null}/>
+ <Row label="Target tabungan per bulan" value={report.targetRent} pct={report.pct(report.targetRent)}/>
+ <Row label="Tabungan tercatat" value={report.reserves}/>
+ <Row label="Alokasi yang dipakai" value={report.reserve} pct={report.pct(report.reserve)}/>
+ <Row label="Sisa setelah saving sewa" value={report.available} strong/>
+ <Text style={s.muted}>Target tahunan ÷ 12. Alokasi memakai nilai terbesar antara target dan tabungan tercatat, tidak dihitung dua kali. Saving bukan biaya operasional.</Text>
  </View>
+ {cogsPanel}
+
 
  {save&&(editing?<View style={s.box}><Text style={s.heading}>Input bulanan</Text>
  {([['revenue','Omzet manual (Rp)','Kosong = pemasukan tercatat'],['rent','Sewa ruko per tahun (Rp)','Contoh 36.000.000']] as const).map(([key,label,placeholder])=><View key={key} style={{gap:5}}><Text style={s.label}>{label}</Text><TextInput accessibilityLabel={label} style={s.input} inputMode="decimal" keyboardType="decimal-pad" editable={!saving} placeholder={placeholder} placeholderTextColor={c.muted} value={form[key]} onChangeText={v=>setForm(x=>({...x,[key]:v}))}/></View>)}

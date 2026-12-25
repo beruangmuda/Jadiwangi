@@ -5,19 +5,19 @@ import {type Outlet,jakartaDate} from './finance';
 import {type ReportRow,formatReportDate,moveMonth,reportPeriod,summarizeExpenses,customReportPeriod,dateInputValue,parseReportDate} from './expenseReport';
 import {ReportCalendar} from './ReportCalendar';
 import {formatPayrollRupiah as rp,payrollColors as c} from './PayrollScreen';
-type Props={demo:boolean;outlet?:Outlet;demoRows:ReportRow[];load?:(ids:string[],start:string,end:string)=>Promise<ReportRow[]>};
+type Props={externalRefreshKey?:string;embedded?:boolean;demo:boolean;outlet?:Outlet;demoRows:ReportRow[];load?:(ids:string[],start:string,end:string)=>Promise<ReportRow[]>};
 const accent='#BC9AFF', expense='#FF829D';
 function Chip({label,active=false,disabled=false,onPress}:{label:string;active?:boolean;disabled?:boolean;onPress:()=>void}){
  return <Pressable accessibilityRole="button" accessibilityState={{selected:active,disabled}} disabled={disabled} onPress={onPress} style={[s.chip,active&&s.active,disabled&&{opacity:.45}]}><Text style={[s.chipText,active&&{color:'#E2D5FF'}]}>{label}</Text></Pressable>;
 }
-export function ExpenseReportScreen({demo,outlet,demoRows,load}:Props){
+export function ExpenseReportScreen({demo,outlet,demoRows,load,embedded=false,externalRefreshKey}:Props){
  const today=jakartaDate(),thisMonth=today.slice(0,7),wide=useWindowDimensions().width>=780;
  const [mode,setMode]=useState<'today'|'yesterday'|'month'|'range'>('month'),[month,setMonth]=useState(thisMonth),[category,setCategory]=useState(''),[limit,setLimit]=useState(25),[refresh,setRefresh]=useState(0);
  const [startInput,setStartInput]=useState(dateInputValue(thisMonth+'-01')),[endInput,setEndInput]=useState(dateInputValue(today)),[range,setRange]=useState(()=>customReportPeriod(dateInputValue(thisMonth+'-01'),dateInputValue(today),today)),[dateError,setDateError]=useState(''),[calendar,setCalendar]=useState<'start'|'end'|null>(null);
  const startDate=parseReportDate(startInput)??today,endDate=parseReportDate(endInput)??today;
  function selectDate(iso:string){if(calendar==='start'){setStartInput(dateInputValue(iso));if(iso>endDate)setEndInput(dateInputValue(iso));}else if(calendar==='end'){setEndInput(dateInputValue(iso));}setDateError('');setCalendar(null);}
  function applyRange(){try{setRange(customReportPeriod(startInput,endInput,today));setDateError('');}catch(e){setDateError(e instanceof Error?e.message:'Tanggal tidak valid.');}}
- const period=mode==='range'?range:reportPeriod(today,mode,month),ids=outlet?[outlet.id]:[],idKey=JSON.stringify(ids),scopeKey=JSON.stringify([idKey,period.start,period.end]),requestKey=JSON.stringify([scopeKey,refresh]);
+ const period=mode==='range'?range:reportPeriod(today,mode,month),ids=outlet?[outlet.id]:[],idKey=JSON.stringify(ids),scopeKey=JSON.stringify([idKey,period.start,period.end]),requestKey=JSON.stringify([scopeKey,refresh,externalRefreshKey]);
  const [result,setResult]=useState<{key:string;scopeKey:string;rows:ReportRow[]}|null>(null),[failure,setFailure]=useState<{key:string;message:string}|null>(null),loader=useRef(load);loader.current=load;
  useEffect(()=>{if(demo||!loader.current||!ids.length)return;let live=true;const run=loader.current;(async()=>{try{const rows=await run(ids,period.start,period.end);if(live){setFailure(null);setResult({key:requestKey,scopeKey,rows});}}catch(e){if(live)setFailure({key:requestKey,message:e instanceof Error?e.message:'Laporan gagal dimuat.'});}})();return()=>{live=false;};},[requestKey,demo,!!load]);
  useEffect(()=>{setCategory('');setLimit(25);},[idKey,period.start,period.end]);
@@ -26,8 +26,8 @@ export function ExpenseReportScreen({demo,outlet,demoRows,load}:Props){
  const visible=category?summary.items.filter(r=>displayLedgerCategory(r)===category):summary.items;
  function bars(groups:{key:string;amount:number;count:number}[],label:(key:string)=>string,selectable=false){return groups.map(g=>{const pct=summary.total?Math.round(g.amount/summary.total*100):0;return <Pressable key={g.key} accessibilityRole={selectable?'button':undefined} accessibilityLabel={label(g.key)+', '+rp(g.amount)+', '+pct+' persen'} onPress={selectable?()=>{setCategory(category===g.key?'':g.key);setLimit(25);}:undefined} disabled={!selectable} style={s.barRow}><View style={s.line}><Text style={[s.label,{flex:1}]}>{label(g.key)}{category===g.key?' ✓':''}</Text><Text style={s.label}>{rp(g.amount)}</Text></View><View style={s.track}><View style={[s.fill,{width:`${pct}%`}]}/></View><Text style={s.muted}>{g.count} transaksi · {pct}%</Text></Pressable>})}
  return <View style={s.wrap}>
- <View style={s.head}><Text style={s.eyebrow}>LAPORAN KEUANGAN</Text><Text accessibilityRole="header" style={s.title}>Pengeluaran</Text><Text style={s.muted}>Total biaya dan rincian transaksi outlet aktif.</Text><View style={s.outletTag}><Text style={s.outletText}>Outlet aktif: {outlet?.name??"Belum dipilih"}</Text></View>{demo&&<Text style={s.demo}>MODE DEMO · angka ilustrasi, bukan transaksi asli</Text>}</View>
- <View style={s.card}><Text style={s.label}>Periode</Text><View style={s.periodTabs} accessibilityRole="tablist">
+ {!embedded&&<View style={s.head}><Text style={s.eyebrow}>LAPORAN KEUANGAN</Text><Text accessibilityRole="header" style={s.title}>Pengeluaran</Text><Text style={s.muted}>Total biaya dan rincian transaksi outlet aktif.</Text><View style={s.outletTag}><Text style={s.outletText}>Outlet aktif: {outlet?.name??"Belum dipilih"}</Text></View>{demo&&<Text style={s.demo}>MODE DEMO · angka ilustrasi, bukan transaksi asli</Text>}</View>}
+<View style={s.card}><Text style={s.label}>Periode</Text><View style={s.periodTabs} accessibilityRole="tablist">
  {([{key:'month',label:'Bulan ini'},{key:'yesterday',label:'Kemarin'},{key:'today',label:'Hari ini'},{key:'range',label:'Rentang'}] as const).map(item=>{
  const chosen=mode===item.key;
  return <Pressable key={item.key} accessibilityRole="tab" accessibilityLabel={item.key==='range'?'Rentang tanggal':item.label} accessibilityState={{selected:chosen}} aria-selected={chosen} onPress={()=>{setMode(item.key);if(item.key==='month')setMonth(thisMonth)}} style={[s.periodTab,chosen&&s.periodTabActive]}><Text numberOfLines={1} adjustsFontSizeToFit style={[s.periodTabText,chosen&&s.periodTabTextActive]}>{item.label}</Text></Pressable>;
