@@ -1,8 +1,9 @@
 import type {PosTransaction} from './liveReports.ts';
 import {formatReportDate,shiftReportDate} from './expenseReport.ts';
 export type PeriodMode='month'|'lastweek'|'week'|'today'|'yesterday'|'range';
+export const POS_PERIOD_OPTIONS:ReadonlyArray<{value:PeriodMode;label:string}>=[{value:'today',label:'Hari ini'},{value:'yesterday',label:'Kemarin'},{value:'week',label:'Minggu ini'},{value:'lastweek',label:'Minggu lalu'},{value:'month',label:'Bulan ini'},{value:'range',label:'Rentang tanggal'}];
 export type PeriodSelection={mode:PeriodMode;start?:string;end?:string};
-export type PosPeriod={outletId:string;start:string;end:string;checkedAt:string;offset:number;financial:{turnover:number;received:number;outstanding:number;cash:number;qris:number;pettySpent:number;payments:number};counts:{orders:number;kg:number;pcs:number;meters:number};transactions:PosTransaction[]};
+export type PosPeriod={outletId:string;start:string;end:string;checkedAt:string;offset:number;financial:{turnover:number;received:number;outstanding:number;cash:number;qris:number;pettySpent:number;payments:number};counts:{orders:number;kg:number;pcs:number;meters:number};transactions:PosTransaction[];financeTransactions?:PosTransaction[];financeTransactionCount?:number};
 export function resolvePosPeriod(today:string,selection:PeriodSelection){
  const monday=shiftReportDate(today,-((new Date(today+'T12:00:00Z').getUTCDay()+6)%7));
  let start=today.slice(0,7)+'-01',end=today;
