@@ -12,7 +12,7 @@ export type Item={serviceId:string;name:string;unit:'kg'|'pcs'|'m';actual:number
 export type OrderStatus='RECEIVED'|'IN_PROGRESS'|'READY'|'HANDED_OVER'|'CANCELLED';
 export type PaymentStatus='UNPAID'|'PENDING'|'PAID'|'EXPIRED'|'FAILED';
 export type Evidence={uri:string;capturedAt:string;expiresAt:string;verified:boolean};
-export type Notice={event:'receipt'|'ready'|'completion';state:'queued'|'skipped'|'preview';at:string};
+export type Notice={event:'receipt'|'ready'|'completion'|'followup';state:'queued'|'skipped'|'preview'|'opened';at:string};
 export const deliveryOptions=[{id:'none',label:'Tanpa ongkir',fee:0},{id:'pickup',label:'Jemput',fee:5000},{id:'delivery',label:'Antar',fee:5000},{id:'roundtrip',label:'Antar Jemput',fee:10000}] as const;
 export type DeliveryMode=typeof deliveryOptions[number]['id'];
 export function deliveryOption(mode:DeliveryMode='none'){const option=deliveryOptions.find(x=>x.id===mode);if(!option)throw Error('Pilihan ongkir tidak valid.');return option}
@@ -21,7 +21,8 @@ export const productionLabels:Record<ProductionStage,string>={WASHING:'Dicuci',D
 const allStages:ProductionStage[]=['WASHING','DRYER','IRON_QUEUE','PACKING','READY'];
 export type StageEvent={stage:ProductionStage;at:string};
 export type ReceiptIdentity={phone?:string;address?:string;terms?:string};
-export type Order={receiptIdentity?:ReceiptIdentity;id:string;outletId:string;number:string;customer:string;phone:string;consent:boolean;items:Item[];total:number;createdAt:string;dueAt:string;status:OrderStatus;payment:PaymentStatus;method:'cash'|'qris'|null;paidAt?:string;evidence?:Evidence;notices:Notice[];notes:string;shiftId?:string;readyAt?:string;handedAt?:string;deliveryMode?:DeliveryMode;shippingFee?:number;deliveryRadiusConfirmed?:boolean;paymentDeferred?:boolean;stage?:ProductionStage;stageHistory?:StageEvent[]};
+export type MessageSettings={readyIntro?:string;thankYou?:string;reviewUrl?:string;promoEnabled?:boolean;promoText?:string;ownerPhone?:string};
+export type Order={receiptIdentity?:ReceiptIdentity;messageSettings?:MessageSettings;marketingConsent?:boolean;id:string;outletId:string;number:string;customer:string;phone:string;consent:boolean;items:Item[];total:number;createdAt:string;dueAt:string;status:OrderStatus;payment:PaymentStatus;method:'cash'|'qris'|null;paidAt?:string;evidence?:Evidence;notices:Notice[];notes:string;shiftId?:string;readyAt?:string;handedAt?:string;deliveryMode?:DeliveryMode;shippingFee?:number;deliveryRadiusConfirmed?:boolean;paymentDeferred?:boolean;stage?:ProductionStage;stageHistory?:StageEvent[]};
 export type Expense={id:string;outletId:string;category:Category;amount:number;vendor?:string;note:string;createdAt:string;date:string;evidence:Evidence;status:'SUBMITTED'|'APPROVED'|'NEEDS_REVISION';quantity?:number;unit?:string};
 export type Fund={id:string;outletId:string;amount:number;source:'external'|'drawer';at:string;shiftId?:string};
 export type Shift={id:string;outletId:string;openedAt:string;opening:number;closedAt?:string;counted?:number;expected?:number;variance?:number;reason?:string};
@@ -143,7 +144,19 @@ export function receiptText(o:Order,outlet:Outlet,identity:ReceiptIdentity=o.rec
  const summary=[`*Total: ${rupiah(o.total)}*`,`Pembayaran: ${payment}`,...(completion&&o.handedAt?['Status order: SELESAI',`Serah terima: ${fmtDate(o.handedAt)} WIB`]:[])].join('\n');
  return [header,info,'*ORDER*\n'+items.join('\n'),summary,identity.terms?.trim()?'*KETENTUAN*\n'+identity.terms.trim():'','Terima kasih 😊\n#besoksudahwangi'].filter(Boolean).join('\n\n');
 }
-export function readyText(o:Order,outlet:Outlet){const ready=o.deliveryMode==='delivery'||o.deliveryMode==='roundtrip'?'siap diantar':'siap diambil';return `Halo ${o.customer}, laundry ${o.number} sudah selesai dan ${ready} dari Jadiwangi ${outlet.name}. ${o.payment==='PAID'?'Sudah lunas.':`Sisa tagihan ${rupiah(o.total)}.`} Terima kasih! #besoksudahwangi`}
+export function readyText(o:Order,outlet:Outlet,settings:MessageSettings=o.messageSettings??{}){
+ const ready=o.deliveryMode==='delivery'||o.deliveryMode==='roundtrip'?'siap diantar':'siap diambil';
+ return [`Halo Kak ${o.customer} 👋`,`Cucian Kakak dengan nomor nota *${o.number}* sudah selesai dan ${ready} di Jadiwangi Laundry ${outlet.name}.`,`Total: ${rupiah(o.total)}\nStatus pembayaran: ${o.payment==='PAID'?'LUNAS':'BELUM LUNAS'}`,settings.readyIntro?.trim()||'Terima kasih sudah mempercayakan cucian Kakak kepada kami. 💜','#besoksudahwangi'].join('\n\n');
+}
+export function followupText(o:Order,outlet:Outlet,settings:MessageSettings=o.messageSettings??{}){
+ if(o.status!=='HANDED_OVER'||o.payment!=='PAID')throw Error('Order belum selesai dan lunas.');
+ const review=settings.reviewUrl?.trim();
+ const reviewBlock=review&&/^https:\/\/(?:maps\.app\.goo\.gl|g\.page|(?:www\.)?google\.(?:com|co\.id))\//i.test(review)?`Bagikan pengalaman jujur Kakak di Google Maps:\n⭐ ${review}`:'';
+ const promo=o.marketingConsent===true&&settings.promoEnabled===true&&settings.promoText?.trim()?`🎁 *PROMO KHUSUS PELANGGAN*\n${settings.promoText.trim()}`:'';
+ let owner='';try{owner=phoneNumber(settings.ownerPhone??'')}catch{}
+ const feedback=owner?`Punya saran atau kendala terkait hasil laundry? Hubungi langsung *Owner Jadiwangi Laundry* melalui WhatsApp:\nhttps://wa.me/${owner}\n\nMasukan Kakak akan dibaca langsung oleh pemilik.`:'';
+ return [`Terima kasih sudah laundry di Jadiwangi, Kak ${o.customer}! 💜`,settings.thankYou?.trim()||'Semoga puas dengan hasil laundry kami.',reviewBlock,promo,feedback,'Sampai jumpa di order berikutnya!\n#besoksudahwangi'].filter(Boolean).join('\n\n');
+}
 export function completionReceiptText(o:Order,outlet:Outlet){if(o.status!=='HANDED_OVER'||o.payment!=='PAID'||!o.handedAt)throw Error('Order belum selesai.');return receiptText(o,outlet,o.receiptIdentity,true)}
 export function purgePreview(book:Book,at:string){const uris:string[]=[];const expire=(e?:Evidence)=>{if(e?.uri&&e.expiresAt<=at){uris.push(e.uri);return {...e,uri:''}}return e};return {book:{...book,orders:book.orders.map(o=>({...o,evidence:expire(o.evidence)})),expenses:book.expenses.map(e=>({...e,evidence:expire(e.evidence)!}))},uris}}
 
