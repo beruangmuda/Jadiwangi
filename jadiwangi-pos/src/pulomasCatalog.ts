@@ -817,5 +817,29 @@ export const pulomasCatalog: CatalogRow[] = [
     "min": null,
     "kind": "addon",
     "note": "Owner konfirmasi 25 Desember 2026: Add on Dettol +Rp2.000 per pcs untuk seluruh Premium Care kecuali Karpet & Gorden (termasuk Vitrase Gorden); tidak tersedia untuk kategori tersebut."
+  },
+  {
+    "code": "softener-kg",
+    "group": "Kiloan",
+    "item": "Softener",
+    "unit": "kg",
+    "price": 1000,
+    "minutes": null,
+    "speed": "addon",
+    "min": 5,
+    "kind": "addon",
+    "note": "Owner konfirmasi: Softener Rp1.000/kg mengikuti minimum order kiloan 5 kg."
+  },
+  {
+    "code": "softener-premium",
+    "group": "Premium Care",
+    "item": "Softener",
+    "unit": "pcs",
+    "price": 1000,
+    "minutes": null,
+    "speed": "addon",
+    "min": 1,
+    "kind": "addon",
+    "note": "Owner konfirmasi: Softener Premium Care +Rp1.000 per barang, kecuali Karpet & Gorden (termasuk Vitrase Gorden)."
   }
 ];

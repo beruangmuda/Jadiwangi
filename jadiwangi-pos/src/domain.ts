@@ -7,7 +7,8 @@ export type Service={id:string;name:string;item:string;group:string;unit:'kg'|'p
 export const services:Service[]=pulomasCatalog.filter(x=>x.kind==='service').map(x=>({id:x.code,name:(['Bed Cover','Selimut'].includes(x.group)?x.group+' ':'')+x.item+(x.speed==='express'?' · Express 6 Jam':x.speed==='regular'?' · Regular':''),item:x.item,group:x.group,unit:x.unit,price:x.price,min:x.min??0,minutes:x.minutes!,speed:x.speed as Service['speed']}));
 export const servicesForOutlet=(outletId:string)=>outletId===outlets[0].id?services:[];
 export const dettolFor=(service:Service)=>service.group==='Karpet & Gorden'?undefined:service.unit==='kg'?pulomasCatalog.find(x=>x.code==='dettol-kg'):pulomasCatalog.find(x=>x.code==='dettol-premium');
-export type Item={serviceId:string;name:string;unit:'kg'|'pcs'|'m';actual:number;billable:number;price:number;subtotal:number;minutes:number;speed?:Service['speed'];dettol?:boolean;addonPrice?:number};
+export const softenerFor=(service:Service)=>service.group==='Karpet & Gorden'?undefined:service.unit==='kg'?pulomasCatalog.find(x=>x.code==='softener-kg'):pulomasCatalog.find(x=>x.code==='softener-premium');
+export type Item={serviceId:string;name:string;unit:'kg'|'pcs'|'m';actual:number;billable:number;price:number;subtotal:number;minutes:number;speed?:Service['speed'];dettol?:boolean;addonPrice?:number;softener?:boolean;softenerPrice?:number};
 export type OrderStatus='RECEIVED'|'IN_PROGRESS'|'READY'|'HANDED_OVER'|'CANCELLED';
 export type PaymentStatus='UNPAID'|'PENDING'|'PAID'|'EXPIRED'|'FAILED';
 export type Evidence={uri:string;capturedAt:string;expiresAt:string;verified:boolean};
@@ -23,18 +24,19 @@ export const localDay=(s:string|Date=new Date())=>new Intl.DateTimeFormat('en-CA
 export const fmtDate=(s:string)=>new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(s));
 export function expiry(at:string){const d=new Date(at),day=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+2);const last=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();d.setUTCDate(Math.min(day,last));return d.toISOString()}
 export function phoneNumber(input:string){let s=input.replace(/[^0-9]/g,'');if(s.startsWith('0'))s='62'+s.slice(1);if(!s)return '';if(!/^628\d{7,12}$/.test(s))throw Error('Nomor WhatsApp tidak valid.');return s}
-export function priceItem(service:Service,quantity:number,dettol=false):Item {
+export function priceItem(service:Service,quantity:number,dettol=false,softener=false):Item {
  if(!Number.isFinite(quantity)||quantity<=0||quantity>10000||service.unit==='pcs'&&!Number.isInteger(quantity))throw Error('Jumlah tidak valid.');
  const actual=Math.round(quantity*1000)/1000;if(actual<=0)throw Error('Jumlah minimal 0,001.');
- const billable=Math.max(actual,service.min);const addon=dettol?dettolFor(service):undefined;
+ const billable=Math.max(actual,service.min);const addon=dettol?dettolFor(service):undefined, soft=softener?softenerFor(service):undefined;
  if(dettol&&!addon)throw Error('Dettol tidak tersedia untuk layanan ini.');
- return {serviceId:service.id,name:service.name,unit:service.unit,actual,billable,price:service.price,subtotal:Math.round((service.price+(addon?.price??0))*billable),minutes:service.minutes,speed:service.speed,dettol:!!addon,addonPrice:addon?.price};
+ if(softener&&!soft)throw Error('Softener tidak tersedia untuk layanan ini.');
+ return {serviceId:service.id,name:service.name,unit:service.unit,actual,billable,price:service.price,subtotal:Math.round((service.price+(addon?.price??0)+(soft?.price??0))*billable),minutes:service.minutes,speed:service.speed,dettol:!!addon,addonPrice:addon?.price,softener:!!soft,softenerPrice:soft?.price};
 }
-export function addCatalogItem(items:Item[],service:Service,quantity:number,dettol=false):Item[]{
- priceItem(service,quantity,dettol);
+export function addCatalogItem(items:Item[],service:Service,quantity:number,dettol=false,softener=false):Item[]{
+ priceItem(service,quantity,dettol,softener);
  const existing=items.find(x=>x.serviceId===service.id);
- if(existing&&!!existing.dettol!==dettol)throw Error('Hapus rincian layanan yang sama sebelum mengubah pilihan Dettol.');
- const item=priceItem(service,quantity+(existing?.actual??0),dettol);
+ if(existing&&(!!existing.dettol!==dettol||!!existing.softener!==softener))throw Error('Hapus rincian layanan yang sama sebelum mengubah pilihan tambahan.');
+ const item=priceItem(service,quantity+(existing?.actual??0),dettol,softener);
  return [...items.filter(x=>x.serviceId!==service.id),item];
 }
 export function totalOf(items:Item[]){return items.reduce((s,i)=>s+i.subtotal,0)}
@@ -46,7 +48,7 @@ export const fundBalance=(book:Book,outletId:string)=>book.funds.filter(f=>f.out
 export function addExpense(book:Book,e:Expense,now:string):Book{if(book.expenses.some(x=>x.id===e.id))return book;if(!categories.includes(e.category)||!Number.isSafeInteger(e.amount)||e.amount<=0||!e.vendor.trim()||!e.note.trim()||!e.evidence.verified||!e.evidence.uri||e.evidence.expiresAt<=now)throw Error('Lengkapi nominal, kategori, penjual, keperluan dan foto bukti.');if(e.amount>fundBalance(book,e.outletId))throw Error('Saldo petty cash tidak cukup.');return {...book,expenses:[e,...book.expenses]}}
 export function cashExpected(book:Book,shift:Shift){return shift.opening+book.orders.filter(o=>o.shiftId===shift.id&&o.payment==='PAID'&&o.method==='cash').reduce((sum,o)=>sum+o.total,0)-book.funds.filter(f=>f.shiftId===shift.id&&f.source==='drawer').reduce((sum,f)=>sum+f.amount,0)}
 export function closeShift(book:Book,shift:Shift,counted:number,reason:string,at:string):Book{const exp=cashExpected(book,shift),variance=counted-exp;if(shift.closedAt||!Number.isSafeInteger(counted)||counted<0||variance!==0&&!reason.trim())throw Error('Hitung uang fisik dan isi alasan jika terdapat selisih.');return {...book,shifts:book.shifts.map(s=>s.id===shift.id?{...s,closedAt:at,counted,expected:exp,variance,reason}:s)}}
-export function receiptText(o:Order,outlet:Outlet){return `Halo ${o.customer}, laundry kamu sudah kami terima di Jadiwangi ${outlet.name}.\nNota ${o.number}\n${o.items.map(i=>`${i.name}${i.dettol?' + Dettol':''} • ${i.billable} ${i.unit} • ${rupiah(i.subtotal)}`).join('\n')}\nTotal ${rupiah(o.total)}\nStatus: ${o.payment==='PAID'?'LUNAS':'BELUM LUNAS'}\nJadwal selesai: ${fmtDate(o.dueAt)} WIB\n#besoksudahwangi`}
+export function receiptText(o:Order,outlet:Outlet){return `Halo ${o.customer}, laundry kamu sudah kami terima di Jadiwangi ${outlet.name}.\nNota ${o.number}\n${o.items.map(i=>`${i.name}${i.dettol?' + Dettol':''}${i.softener?' + Softener':''} • ${i.billable} ${i.unit} • ${rupiah(i.subtotal)}`).join('\n')}\nTotal ${rupiah(o.total)}\nStatus: ${o.payment==='PAID'?'LUNAS':'BELUM LUNAS'}\nJadwal selesai: ${fmtDate(o.dueAt)} WIB\n#besoksudahwangi`}
 export function readyText(o:Order,outlet:Outlet){return `Halo ${o.customer}, laundry ${o.number} sudah selesai dan siap diambil di Jadiwangi ${outlet.name}. ${o.payment==='PAID'?'Sudah lunas.':`Sisa tagihan ${rupiah(o.total)}.`} Terima kasih! #besoksudahwangi`}
 export function purgePreview(book:Book,at:string){const uris:string[]=[];const expire=(e?:Evidence)=>{if(e?.uri&&e.expiresAt<=at){uris.push(e.uri);return {...e,uri:''}}return e};return {book:{...book,orders:book.orders.map(o=>({...o,evidence:expire(o.evidence)})),expenses:book.expenses.map(e=>({...e,evidence:expire(e.evidence)!}))},uris}}
 

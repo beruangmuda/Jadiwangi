@@ -17,7 +17,9 @@
         "backgroundColor": "#E9C5F0"
       },
       "permissions": [
-        "android.permission.RECORD_AUDIO"
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_CONTACTS",
+        "android.permission.WRITE_CONTACTS"
       ]
     },
     "ios": {
@@ -35,6 +37,12 @@
         {
           "photosPermission": false,
           "cameraPermission": "Jadiwangi POS menggunakan kamera untuk foto bukti order dan belanja."
+        }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Jadiwangi POS menyimpan kontak pelanggan baru untuk komunikasi order."
         }
       ]
     ],
