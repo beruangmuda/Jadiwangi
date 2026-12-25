@@ -816,6 +816,6 @@ export const pulomasCatalog: CatalogRow[] = [
     "speed": "addon",
     "min": null,
     "kind": "addon",
-    "note": "Owner konfirmasi 25 Desember 2026: Add on Dettol +Rp2.000 berlaku seluruh Premium Care. Untuk layanan tarif per meter, basis pengenaan per meter atau per barang belum dikonfirmasi."
+    "note": "Owner konfirmasi 25 Desember 2026: Add on Dettol +Rp2.000 per pcs untuk seluruh Premium Care kecuali Karpet & Gorden (termasuk Vitrase Gorden); tidak tersedia untuk kategori tersebut."
   }
 ];

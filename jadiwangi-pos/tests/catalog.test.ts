@@ -24,6 +24,6 @@ test('meter decimal, pieces integer, express and minimum billable weight',()=>{
  assert.equal(isExpressOrder(nextOrder(emptyBook,outlets[0],'Test','',false,[priceItem(find('bed-queen-exp'),1)],'','id','2026-12-25T04:00:00Z')),true);
 });
 
-test('Dettol applies to every premium category; unresolved meter pricing cannot be charged',()=>{
- for(const service of services){const addon=dettolFor(service);assert.equal(addon?.price,service.unit==='kg'?1000:2000);if(service.unit==='m')assert.throws(()=>priceItem(service,2,true));else if(service.unit==='pcs')assert.equal(priceItem(service,2,true).subtotal,2*(service.price+2000));}
+test('Dettol applies to premium services except carpet and curtains',()=>{
+ for(const service of services){const addon=dettolFor(service);if(service.group==='Karpet & Gorden'){assert.equal(addon,undefined);assert.throws(()=>priceItem(service,2,true));}else{assert.equal(addon?.price,service.unit==='kg'?1000:2000);if(service.unit==='pcs')assert.equal(priceItem(service,2,true).subtotal,2*(service.price+2000));}}
 });

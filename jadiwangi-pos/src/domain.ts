@@ -6,7 +6,7 @@ export const outlets:Outlet[]=[{id:'pulomas-demo',name:'Pulomas',code:'PLM'},{id
 export type Service={id:string;name:string;item:string;group:string;unit:'kg'|'pcs'|'m';price:number;min:number;minutes:number;speed:'regular'|'express'|'standard'};
 export const services:Service[]=pulomasCatalog.filter(x=>x.kind==='service').map(x=>({id:x.code,name:(['Bed Cover','Selimut'].includes(x.group)?x.group+' ':'')+x.item+(x.speed==='express'?' · Express 6 Jam':x.speed==='regular'?' · Regular':''),item:x.item,group:x.group,unit:x.unit,price:x.price,min:x.min??0,minutes:x.minutes!,speed:x.speed as Service['speed']}));
 export const servicesForOutlet=(outletId:string)=>outletId===outlets[0].id?services:[];
-export const dettolFor=(service:Service)=>service.unit==='kg'?pulomasCatalog.find(x=>x.code==='dettol-kg'):pulomasCatalog.find(x=>x.code==='dettol-premium');
+export const dettolFor=(service:Service)=>service.group==='Karpet & Gorden'?undefined:service.unit==='kg'?pulomasCatalog.find(x=>x.code==='dettol-kg'):pulomasCatalog.find(x=>x.code==='dettol-premium');
 export type Item={serviceId:string;name:string;unit:'kg'|'pcs'|'m';actual:number;billable:number;price:number;subtotal:number;minutes:number;speed?:Service['speed'];dettol?:boolean;addonPrice?:number};
 export type OrderStatus='RECEIVED'|'IN_PROGRESS'|'READY'|'HANDED_OVER'|'CANCELLED';
 export type PaymentStatus='UNPAID'|'PENDING'|'PAID'|'EXPIRED'|'FAILED';
@@ -28,7 +28,6 @@ export function priceItem(service:Service,quantity:number,dettol=false):Item {
  const actual=Math.round(quantity*1000)/1000;if(actual<=0)throw Error('Jumlah minimal 0,001.');
  const billable=Math.max(actual,service.min);const addon=dettol?dettolFor(service):undefined;
  if(dettol&&!addon)throw Error('Dettol tidak tersedia untuk layanan ini.');
- if(dettol&&service.unit==='m')throw Error('Basis tarif Dettol karpet/gorden perlu konfirmasi Owner.');
  return {serviceId:service.id,name:service.name,unit:service.unit,actual,billable,price:service.price,subtotal:Math.round((service.price+(addon?.price??0))*billable),minutes:service.minutes,speed:service.speed,dettol:!!addon,addonPrice:addon?.price};
 }
 export function addCatalogItem(items:Item[],service:Service,quantity:number,dettol=false):Item[]{
