@@ -75,7 +75,7 @@ insert into public.jwpos_petty_movements(owner_id,outlet_id,fund_id,type,directi
 elsif p_action='draft_expense' then
 select * into strict fund from public.jwpos_petty_funds where owner_id=p_owner and outlet_id=p_outlet and active for update;
 amount:=(p_data->>'amount')::bigint;
-insert into public.jwpos_petty_expenses(id,owner_id,outlet_id,fund_id,category,amount,vendor,description,business_date,status,submitted_by,request_id,quantity,quantity_unit) values(gen_random_uuid(),p_owner,p_outlet,fund.id,p_data->>'category',amount,p_data->>'vendor',p_data->>'description',day,'DRAFT',p_actor,p_request,nullif(p_data->>'quantity','')::numeric,nullif(p_data->>'unit','')) returning * into e;result:=to_jsonb(e);
+insert into public.jwpos_petty_expenses(id,owner_id,outlet_id,fund_id,category,amount,vendor,description,business_date,status,submitted_by,request_id,quantity,quantity_unit) values(gen_random_uuid(),p_owner,p_outlet,fund.id,coalesce(nullif(trim(p_data->>'category'),''),'Petty Cash'),amount,nullif(trim(p_data->>'vendor'),''),p_data->>'description',day,'DRAFT',p_actor,p_request,nullif(p_data->>'quantity','')::numeric,nullif(p_data->>'unit','')) returning * into e;result:=to_jsonb(e);
 elsif p_action='submit_expense' then
 select * into strict e from public.jwpos_petty_expenses where id=(p_data->>'expense_id')::uuid and owner_id=p_owner and outlet_id=p_outlet and status='DRAFT' and (submitted_by=p_actor or is_owner) for update;
 if not exists(select 1 from public.jwpos_expense_evidence where expense_id=e.id and verified and deleted_at is null and expires_at>now()) then raise exception 'PHOTO_REQUIRED';end if;
