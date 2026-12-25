@@ -1,3 +1,4 @@
+import {LocalizedNumberInput} from './LocalizedNumberInput';
 import {expenseCategories,unresolvedExpenseLabel} from './expenseCategories';
 import {useEffect,useState} from 'react';
 import {ActivityIndicator,Pressable,StyleSheet,Switch,Text,TextInput,View} from 'react-native';
@@ -115,7 +116,7 @@ export function BusinessOverview({cogsOnly=false,initialDetails=false,row,book,o
 
 
  {save&&(editing?<View style={s.box}><Text style={s.heading}>Input bulanan</Text>
- {([['revenue','Omzet manual (Rp)','Kosong = pemasukan tercatat'],['rent','Sewa ruko per tahun (Rp)','Contoh 36.000.000']] as const).map(([key,label,placeholder])=><View key={key} style={{gap:5}}><Text style={s.label}>{label}</Text><TextInput accessibilityLabel={label} style={s.input} inputMode="decimal" keyboardType="decimal-pad" editable={!saving} placeholder={placeholder} placeholderTextColor={c.muted} value={form[key]} onChangeText={v=>setForm(x=>({...x,[key]:v}))}/></View>)}
+ {([['revenue','Omzet manual (Rp)','Kosong = pemasukan tercatat'],['rent','Sewa ruko per tahun (Rp)','Contoh 36.000.000']] as const).map(([key,label,placeholder])=><View key={key} style={{gap:5}}><Text style={s.label}>{label}</Text><LocalizedNumberInput accessibilityLabel={label} style={s.input} editable={!saving} placeholder={placeholder} placeholderTextColor={c.muted} value={form[key]} onChangeText={v=>setForm(x=>({...x,[key]:v}))}/></View>)}
  <View style={s.line}><Text style={s.label}>Data gaji bulan ini lengkap</Text><Switch accessibilityLabel="Data gaji bulan ini lengkap" value={form.complete} disabled={saving} onValueChange={v=>setForm(x=>({...x,complete:v}))}/></View>
  {!!message&&<Text accessibilityRole="alert" style={{color:c.danger}}>{message}</Text>}
  <View style={{flexDirection:'row',gap:10}}><Pressable accessibilityRole="button" disabled={saving} style={s.btn} onPress={()=>setEditing(false)}><Text style={s.btnText}>Batal</Text></Pressable><Pressable accessibilityRole="button" disabled={saving} style={s.btn} onPress={()=>void submit()}><Text style={s.btnText}>{saving?'Menyimpan…':'Simpan data bulan'}</Text></Pressable></View>

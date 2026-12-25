@@ -1,3 +1,4 @@
+import {LocalizedNumberInput} from './LocalizedNumberInput';
 import { useState } from 'react';
 import { View, Text, TextInput, Switch, Pressable, StyleSheet } from 'react-native';
 import { components, newProfile, normalizeProfile, type Profile } from './profiles';
@@ -51,7 +52,7 @@ export function Employees({profiles, selected, select, save, settings=false}: {p
       {components.map(([key,label])=><View key={key} style={s.toggle}><Text style={s.label}>{label}</Text>
         <Switch accessibilityLabel={label} disabled={busy} value={draft.enabled.includes(key)} onValueChange={v=>setDraft({...draft,enabled:v?[...draft.enabled,key]:draft.enabled.filter(k=>k!==key)})}/></View>)}
       {rates.filter(([key])=>draft.enabled.includes(key)).map(([,label,key])=><View key={key}><Text style={s.label}>{label} (Rp)</Text>
-        <TextInput accessibilityLabel={label} style={s.input} keyboardType="numeric" editable={!busy} value={numbers[key]} onChangeText={v=>setNumbers({...numbers,[key]:v})}/></View>)}
+        <LocalizedNumberInput accessibilityLabel={label} style={s.input} editable={!busy} value={numbers[key]} onChangeText={v=>setNumbers({...numbers,[key]:v})}/></View>)}
       {!!error && <Text accessibilityRole="alert" style={{color:'#ff9bac'}}>{error}</Text>}
       <View style={s.row}><Button disabled={busy} label={busy?'Menyimpan…':'Simpan profil'} onPress={()=>void submit()}/><Button disabled={busy} label="Batal" onPress={()=>setDraft(null)}/></View></>}
   </View>;

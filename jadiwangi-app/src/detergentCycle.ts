@@ -5,8 +5,8 @@ export function hasDetergent(text:string){return detergent.test(text);}
 export function parseJerrycans(text:string):number|null{
  const marker=text.match(/\[Jumlah jerigen: (\d+)\]/i);
  if(marker){const n=Number(marker[1]);return Number.isSafeInteger(n)&&n>0&&n<=10000?n:null;}
- const matches=[...text.toLowerCase().matchAll(/\b(\d+|satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh)\s*(?:jirigen|jerigen|jerrycan|jerry\s+can)\b/g)];
- const values=matches.map(m=>smallNumbers[m[1]]??Number(m[1])).filter(n=>Number.isSafeInteger(n)&&n>0&&n<=10000);
+ const matches=[...text.toLowerCase().matchAll(/(?<![\d.,])\b([1-9]\d{0,2}(?:\.\d{3})+|\d+|satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh)(?![\d.,])\s*(?:jirigen|jerigen|jerrycan|jerry\s+can)\b/g)];
+ const values=matches.map(m=>smallNumbers[m[1]]??Number(m[1].replace(/\./g,''))).filter(n=>Number.isSafeInteger(n)&&n>0&&n<=10000);
  return values.length===1?values[0]:null;
 }
 export function isDetergentPurchase(row:Pick<LedgerEntry,'kind'|'category'|'note'>){
@@ -40,7 +40,7 @@ export function parseJerrycanAnswer(text:string):number|null{
  const qty=parseJerrycans(text);
  if(qty!==null)return qty;
  const clean=text.trim().toLowerCase().replace(/[.!?]$/,'');
- const n=smallNumbers[clean]??(/^[1-9]\d{0,4}$/.test(clean)?Number(clean):NaN);
+ const n=smallNumbers[clean]??(/^(?:[1-9]\d{0,4}|[1-9]\d{0,2}(?:\.\d{3})+)$/.test(clean)?Number(clean.replace(/\./g,'')):NaN);
  return Number.isSafeInteger(n)&&n>0&&n<=10000?n:null;
 }
 export function withJerrycanNote(note:string,qty:number|null){return note.replace(/\s*\[Jumlah jerigen: [^\]]*\]/gi,'').trim().slice(0,450)+' [Jumlah jerigen: '+(qty===null?'belum diketahui':qty)+']';}

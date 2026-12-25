@@ -1,3 +1,4 @@
+import {LocalizedNumberInput} from './LocalizedNumberInput';
 import {useEffect,useRef,useState} from 'react';
 import {Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
 import {parseStockQuantity,stockStatus,type DetergentStock} from './detergentStock';
@@ -32,7 +33,7 @@ export function DetergentStockPanel({outletId,stock,latestPurchaseFingerprint,sa
     {!last?<Text style={s.muted}>Hitung sisa detergen yang benar-benar ada di outlet, termasuk jerigen sebagian.</Text>:!status.confirmed?<Text style={s.muted}>Ada perubahan pembelian sejak hitungan terakhir. Hitung kembali stok fisik sebelum mengambil keputusan.</Text>:status.reorder?<Text style={s.muted}>Stok terakhir ≤1 jerigen. Siapkan pembelian berikutnya.</Text>:<Text style={s.muted}>Stok terakhir di atas 1 jerigen. Hitung ulang saat diperlukan; stok dapat berkurang setelah pengecekan.</Text>}
    </View>
    {save&&!demo&&(editing?<View style={s.form}>
-     <Text style={s.label}>Sisa stok fisik (jerigen)</Text><TextInput accessibilityLabel="Sisa stok fisik detergen" style={s.input} keyboardType="decimal-pad" inputMode="decimal" editable={!saving} value={quantity} onChangeText={setQuantity} placeholder="Contoh 1,5" placeholderTextColor={c.muted} maxLength={18}/>
+     <Text style={s.label}>Sisa stok fisik (jerigen)</Text><LocalizedNumberInput decimal accessibilityLabel="Sisa stok fisik detergen" style={s.input} editable={!saving} value={quantity} onChangeText={setQuantity} placeholder="Contoh 1,5" placeholderTextColor={c.muted} maxLength={18}/>
      <Text style={s.muted}>Masukkan jumlah yang benar-benar dihitung sekarang, bukan perkiraan dari pembelian.</Text>
      {!!error&&<Text accessibilityRole="alert" style={{color:c.danger}}>{error}</Text>}
      <View style={s.actions}><Pressable accessibilityRole="button" accessibilityState={{disabled:saving}} disabled={saving} onPress={()=>void submit()} style={[s.button,s.primary,saving&&s.disabled]}><Text style={s.primaryText}>{saving?'Menyimpan…':'Simpan stok fisik'}</Text></Pressable><Pressable accessibilityRole="button" disabled={saving} onPress={()=>{setEditing(false);setError('')}} style={[s.button,saving&&s.disabled]}><Text style={s.buttonText}>Batal</Text></Pressable></View>
