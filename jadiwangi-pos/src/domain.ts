@@ -24,8 +24,8 @@ export type Order={id:string;outletId:string;number:string;customer:string;phone
 export type Expense={id:string;outletId:string;category:Category;amount:number;vendor?:string;note:string;createdAt:string;date:string;evidence:Evidence;status:'SUBMITTED'|'APPROVED'|'NEEDS_REVISION';quantity?:number;unit?:string};
 export type Fund={id:string;outletId:string;amount:number;source:'external'|'drawer';at:string;shiftId?:string};
 export type Shift={id:string;outletId:string;openedAt:string;opening:number;closedAt?:string;counted?:number;expected?:number;variance?:number;reason?:string};
-export type Book={orders:Order[];expenses:Expense[];funds:Fund[];shifts:Shift[]};
-export const emptyBook:Book={orders:[],expenses:[],funds:[],shifts:[]};
+export type Book={orders:Order[];expenses:Expense[];funds:Fund[];shifts:Shift[];closings?:DailyClosing[]};
+export const emptyBook:Book={orders:[],expenses:[],funds:[],shifts:[],closings:[]};
 export const rupiah=(n:number)=>'Rp'+Math.round(n).toLocaleString('id-ID');
 export const localDay=(s:string|Date=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(s));
 export const fmtDate=(s:string)=>new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(s));
@@ -97,7 +97,7 @@ export function recordReceiptPreview(order:Order,event:'receipt'|'completion',at
  if(order.notices.some(n=>n.event===event&&n.state==='preview'))return order;
  return {...order,notices:[...order.notices.filter(n=>n.event!==event),{event,state:order.phone&&order.consent?'preview':'skipped',at}]};
 }
-export function cashPayment(order:Order,received:number,shift:Shift|undefined,at:string):Order {if(order.payment==='PAID'||order.payment==='PENDING')throw Error('Pembayaran sudah lunas atau QRIS masih pending.');if(order.status==='CANCELLED'||order.status==='HANDED_OVER')throw Error('Order tidak aktif.');if(!shift||shift.closedAt||shift.outletId!==order.outletId)throw Error('Buka shift kasir terlebih dahulu.');if(!Number.isSafeInteger(received)||received<order.total)throw Error('Uang diterima kurang dari tagihan.');return {...order,payment:'PAID',method:'cash',paidAt:at,shiftId:shift.id}}
+export function cashPayment(order:Order,received:number,shift:Shift|undefined,at:string):Order {if(order.payment==='PAID'||order.payment==='PENDING')throw Error('Pembayaran sudah lunas atau QRIS masih pending.');if(order.status==='CANCELLED'||order.status==='HANDED_OVER')throw Error('Order tidak aktif.');if(shift&&(shift.closedAt||shift.outletId!==order.outletId))throw Error('Shift tidak valid.');if(!Number.isSafeInteger(received)||received<order.total)throw Error('Uang diterima kurang dari tagihan.');return {...order,payment:'PAID',method:'cash',paidAt:at,shiftId:shift?.id}}
 export type PettyEntry={kind:'fund';id:string;at:string;amount:number;fund:Fund}|{kind:'expense';id:string;at:string;amount:number;expense:Expense};
 export function pettySummary(book:Book,outletId:string){
  const funds=[...new Map(book.funds.filter(f=>f.outletId===outletId).map(f=>[f.id,f])).values()];
@@ -148,4 +148,28 @@ export function selectOrders(book:Book,outletId:string,filter:OrderFilter,at:str
 export function dashboardOrders(book:Book,outletId:string,at:string){
  const todayOrders=selectOrders(book,outletId,'TODAY',at),paid=selectOrders(book,outletId,'INCOME_TODAY',at);
  return {income:paid.reduce((a,o)=>a+o.total,0),turnover:todayOrders.reduce((a,o)=>a+o.total,0),today:todayOrders.length,processing:selectOrders(book,outletId,'PROCESSING',at).length,ready:selectOrders(book,outletId,'READY',at).length,overdue:selectOrders(book,outletId,'OVERDUE',at).length};
+}
+
+// Daily closing uses the outlet's Indonesian business day and actual laundry quantities.
+// Financial amounts are retained only for the eventual Owner report, never rendered on the employee dashboard.
+export type DailyTotals={transactions:number;kg:number;pcs:number;meters:number;pettyBalance:number;income:number;turnover:number;cash:number;qris:number;pettySpent:number};
+export type DailyClosing={outletId:string;day:string;closedAt:string;revision:number;totals:DailyTotals};
+export function dailyTotals(book:Book,outletId:string,at:string):DailyTotals{
+ const day=localDay(at),orders=selectOrders(book,outletId,'TODAY',at),paid=selectOrders(book,outletId,'INCOME_TODAY',at);
+ const items=orders.flatMap(o=>o.items),qty=(unit:Item['unit'])=>Math.round(items.filter(i=>i.unit===unit).reduce((n,i)=>n+i.actual,0)*1000)/1000;
+ const petty=pettySummary(book,outletId),cash=paid.filter(o=>o.method==='cash').reduce((n,o)=>n+o.total,0),qris=paid.filter(o=>o.method==='qris').reduce((n,o)=>n+o.total,0);
+ return {transactions:orders.length,kg:qty('kg'),pcs:qty('pcs'),meters:qty('m'),pettyBalance:petty.balance,income:cash+qris,turnover:orders.reduce((n,o)=>n+o.total,0),cash,qris,pettySpent:petty.entries.filter(e=>e.kind==='expense'&&localDay(e.at)===day).reduce((n,e)=>n+e.amount,0)};
+}
+export function closingState(book:Book,outletId:string,at:string){
+ const day=localDay(at),totals=dailyTotals(book,outletId,at),saved=(book.closings??[]).find(s=>s.outletId===outletId&&s.day===day);
+ const unchanged=!!saved&&Object.keys(totals).every(k=>totals[k as keyof DailyTotals]===saved.totals[k as keyof DailyTotals]);
+ return {day,totals,saved,unchanged};
+}
+// Local test storage only; no network acknowledgement is implied.
+export function closeDayPreview(book:Book,outletId:string,at:string):Book{
+ if(!outlets.some(o=>o.id===outletId))throw Error('Outlet tidak valid.');
+ const {day,totals,saved,unchanged}=closingState(book,outletId,at);
+ if(unchanged)return book;
+ const closing:DailyClosing={outletId,day,totals,closedAt:at,revision:(saved?.revision??0)+1};
+ return {...book,closings:[closing,...(book.closings??[]).filter(s=>s.outletId!==outletId||s.day!==day)]};
 }
