@@ -1,1 +1,25 @@
-{"cli":{"version":">= 16.0.0","appVersionSource":"local"},"build":{"preview":{"distribution":"internal","android":{"buildType":"apk"}},"production":{"android":{"buildType":"app-bundle"}}}}
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "production": {
+      "android": {
+        "buildType": "app-bundle"
+      }
+    },
+    "connected": {
+      "extends": "preview",
+      "env": {
+        "EXPO_PUBLIC_POS_MODE": "live"
+      }
+    }
+  }
+}

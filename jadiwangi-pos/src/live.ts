@@ -1,0 +1,39 @@
+import 'react-native-url-polyfill/auto';
+import {createClient,type SupabaseClient} from '@supabase/supabase-js';
+import {AppState,Platform} from 'react-native';
+import * as SecureStore from 'expo-secure-store';
+import {File} from 'expo-file-system';
+import type {Book,Order,Outlet,Service,Evidence,ReceiptIdentity,MessageSettings} from './domain';
+export type LiveOutlet=Outlet&{role:'owner'|'super_admin'|'pegawai'};
+export type LiveBook=Book&{role:LiveOutlet['role'];identity:ReceiptIdentity;messages:MessageSettings;catalog:Service[]};
+export const connectedMode=process.env.EXPO_PUBLIC_POS_MODE==='live';
+const url=process.env.EXPO_PUBLIC_SUPABASE_URL||'https://lfjlrjfkfyuylrcgzckc.supabase.co';
+const publicKey=process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY||'sb_publishable_ccGCbIrX5SkDFJeu3MNBkg_xWfQeIhz';
+const mem=new Map<string,string>();
+const storage={getItem:(key:string)=>Platform.OS==='web'?Promise.resolve(mem.get(key)??null):SecureStore.getItemAsync(key),setItem:async(key:string,value:string)=>{if(Platform.OS==='web')mem.set(key,value);else await SecureStore.setItemAsync(key,value,{keychainAccessible:SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY})},removeItem:async(key:string)=>{if(Platform.OS==='web')mem.delete(key);else await SecureStore.deleteItemAsync(key)}};
+let client:SupabaseClient|undefined;
+function db(){if(!client){if(!/^sb_publishable_[a-zA-Z0-9_-]+$/.test(publicKey))throw Error('Gunakan publishable key Supabase.');client=createClient(url,publicKey,{auth:{storage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:'jadiwangi.pos.auth.v1'}});if(Platform.OS!=='web')AppState.addEventListener('change',s=>{if(s==='active')client?.auth.startAutoRefresh();else client?.auth.stopAutoRefresh()});}return client}
+function fail(error:any){if(error)throw Error(error.message||'Koneksi Supabase gagal.')}
+export async function posSignIn(email:string,password:string){const {error}=await db().auth.signInWithPassword({email:email.trim(),password});fail(error);try{const list=await posOutlets();if(!list.length)throw Error('Belum ada akses outlet POS. Hubungi Owner.');return list}catch(e){await db().auth.signOut({scope:'local'});throw e}}
+export async function posRestore(){const {data,error}=await db().auth.getSession();fail(error);if(!data.session)return [];return posOutlets()}
+export async function posSignOut(){const {error}=await db().auth.signOut({scope:'local'});fail(error);}
+export async function posCommand<T=any>(outletId:string|null,action:string,data:object={}):Promise<T>{const r=await db().rpc('jwpos_sync',{p_outlet:outletId,p_action:action,p_data:data});fail(r.error);return r.data as T;}
+export async function posOutlets():Promise<LiveOutlet[]>{const rows=await posCommand<{id:string;name:string;role:LiveOutlet['role']}[]>(null,'outlets');return rows.map(o=>({...o,code:({pulomas:'JWPUL',kalimulya:'JWKAL',ujungberung:'JWUBE'} as Record<string,string>)[o.name.toLowerCase().replace(/\s/g,'')]??'JW'}))}
+const purged=new Map<string,string>();
+function purgeDaily(id:string){const d=new Date().toISOString().slice(0,10);if(purged.get(id)===d)return;purged.set(id,d);void db().functions.invoke("pos-shared-purge",{body:{outletId:id}}).then(r=>{if(r.error)purged.delete(id)}).catch(()=>purged.delete(id));}
+export async function posBook(id:string):Promise<LiveBook>{
+ const data=await posCommand<any>(id,'get');purgeDaily(id);
+ const catalog:Service[]=data.catalog.filter((x:any)=>x.kind==='service').map((x:any)=>({id:x.code,name:(['Bed Cover','Selimut'].includes(x.category)?x.category+' ':'')+x.item_name+(x.speed==='express'?' · Express 6 Jam':x.speed==='regular'?' · Regular':''),item:x.item_name,group:x.category,unit:x.unit,price:Number(x.unit_price),min:Number(x.minimum_quantity??0),minutes:x.turnaround_minutes,speed:x.speed}));
+ const expenses=await Promise.all(data.expenses.map(async (e:any)=>{const path=e.evidence?.storagePath;if(path){const signed=await db().storage.from('jwpos-shared-evidence').createSignedUrl(path,600);return {...e,evidence:{...e.evidence,uri:signed.data?.signedUrl??''}};}return e}));
+ return {...data,catalog,expenses,orders:data.orders.map((o:Order)=>({...o,messageSettings:data.messages??{}}))};
+}
+export async function posUploadExpense(id:string,outletId:string,amount:number,note:string,evidence:Evidence){
+ const bytes=Platform.OS==='web'?await (await fetch(evidence.uri)).arrayBuffer():await new File(evidence.uri).arrayBuffer();
+ if(bytes.byteLength<=0||bytes.byteLength>2097152)throw Error('Foto bukti harus kurang dari 2 MB.');
+ const path=outletId+'/'+id+'.jpg';const r=await db().storage.from('jwpos-shared-evidence').upload(path,bytes,{contentType:'image/jpeg',upsert:false});
+ if(r.error&&!/already exists|duplicate/i.test(r.error.message))fail(r.error);
+ const result=await posCommand(outletId,'expense',{id,amount,note});
+ // Remove only our app-owned temporary photo after the server acknowledges the expense.
+ if(Platform.OS!=='web'&&evidence.uri.includes('/pos-preview-evidence/')){try{new File(evidence.uri).delete()}catch{}}
+ return result;
+}
