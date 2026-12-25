@@ -1,3 +1,4 @@
+import {LocalizedNumberInput} from './LocalizedNumberInput';
 import {useState,useRef} from 'react';
 import {Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
 import type {CycleActual,DetergentCycle,MonthlyActual,ActualVolume} from './detergentCycle';
@@ -39,10 +40,10 @@ export function DetergentCycleEntry({cycle,outletName,lookup,actual,onSave,onCan
    <Text style={s.label}>{date(seg.start)} – sebelum {date(seg.end)}</Text>
    {seg.automatic&&seg.volume?<View><Text style={s.good}>Otomatis dari slip gaji lengkap</Text><Text style={s.muted}>Cuci {display.format(seg.volume.washingKg)} kg · Setrika {display.format(seg.volume.ironingKg)} kg · {display.format(seg.volume.pcs)} pcs</Text></View>:<>
    <Text style={s.muted}>Masukkan jumlah aktual untuk rentang tanggal ini:</Text>
-   {([['washingKg','Cuci kiloan aktual (kg)'],['ironingKg','Setrika aktual (kg)'],['pcs','Cuci satuan aktual (pcs)']] as const).map(([key,label])=>seg.auto[key]!==undefined?<View key={key}><Text style={s.good}>{label}: {display.format(seg.auto[key]!)}</Text><Text style={s.muted}>Otomatis dari slip gaji</Text></View>:<View key={key}><Text style={s.label}>{label}</Text><TextInput accessibilityLabel={label+' '+seg.start} style={s.input} value={values[seg.key]?.[key]??''} inputMode="decimal" keyboardType="decimal-pad" editable={!busy} onChangeText={v=>setValues(old=>({...old,[seg.key]:{...old[seg.key],[key]:v}}))}/></View>)}</>}
+   {([['washingKg','Cuci kiloan aktual (kg)'],['ironingKg','Setrika aktual (kg)'],['pcs','Cuci satuan aktual (pcs)']] as const).map(([key,label])=>seg.auto[key]!==undefined?<View key={key}><Text style={s.good}>{label}: {display.format(seg.auto[key]!)}</Text><Text style={s.muted}>Otomatis dari slip gaji</Text></View>:<View key={key}><Text style={s.label}>{label}</Text><LocalizedNumberInput decimal={key!=='pcs'} accessibilityLabel={label+' '+seg.start} style={s.input} value={values[seg.key]?.[key]??''} editable={!busy} onChangeText={v=>setValues(old=>({...old,[seg.key]:{...old[seg.key],[key]:v}}))}/></View>)}</>}
  </View>)}
  <Text style={s.label}>Sisa jerigen fisik sebelum order berikutnya</Text>
- <TextInput accessibilityLabel="Sisa jerigen sebelum order" style={s.input} value={stock} onChangeText={setStock} inputMode="decimal" keyboardType="decimal-pad" editable={!busy} placeholder="Isi hasil cek fisik" placeholderTextColor={c.muted}/>
+ <LocalizedNumberInput decimal accessibilityLabel="Sisa jerigen sebelum order" style={s.input} value={stock} onChangeText={setStock} editable={!busy} placeholder="Isi hasil cek fisik" placeholderTextColor={c.muted}/>
  <Text style={s.muted}>Reorder point 1 jerigen. Jangan isi 1 jika jumlah nyata berbeda.</Text>
  {!!error&&<Text accessibilityRole="alert" style={{color:c.danger}}>{error}</Text>}
  <View style={s.actions}><Pressable accessibilityRole="button" disabled={busy} style={s.button} onPress={()=>void submit()}><Text style={s.btnText}>{busy?'Menyimpan…':'Simpan siklus aktual'}</Text></Pressable><Pressable accessibilityRole="button" disabled={busy} style={s.button} onPress={onCancel}><Text style={s.btnText}>Isi nanti</Text></Pressable></View>

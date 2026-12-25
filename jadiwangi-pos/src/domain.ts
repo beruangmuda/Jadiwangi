@@ -29,7 +29,13 @@ export type Shift={id:string;outletId:string;openedAt:string;opening:number;clos
 export type Book={orders:Order[];expenses:Expense[];funds:Fund[];shifts:Shift[];closings?:DailyClosing[]};
 export const emptyBook:Book={orders:[],expenses:[],funds:[],shifts:[],closings:[]};
 export const rupiah=(n:number)=>'Rp'+Math.round(n).toLocaleString('id-ID');
-export const localDay=(s:string|Date=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(s));
+// WIB is UTC+07:00, with no daylight-saving change. ISO output is independent of the device's locale and time zone.
+const WIB_OFFSET_MS=7*60*60*1000, DAY_MS=24*60*60*1000;
+export const localDay=(s:string|Date=new Date())=>new Date(new Date(s).getTime()+WIB_OFFSET_MS).toISOString().slice(0,10);
+export function millisecondsUntilWibMidnight(s:string|Date=new Date()){
+ const shifted=new Date(s).getTime()+WIB_OFFSET_MS;
+ return DAY_MS-((shifted%DAY_MS+DAY_MS)%DAY_MS);
+}
 export const fmtDate=(s:string)=>new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(s));
 export function expiry(at:string){const d=new Date(at),day=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+2);const last=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();d.setUTCDate(Math.min(day,last));return d.toISOString()}
 export function phoneNumber(input:string){let s=input.replace(/[^0-9]/g,'');if(s.startsWith('0'))s='62'+s.slice(1);if(!s)return '';if(!/^628\d{7,12}$/.test(s))throw Error('Nomor WhatsApp tidak valid.');return s}
@@ -126,7 +132,7 @@ export function addFund(book:Book,f:Fund):Book{if(book.funds.some(x=>x.id===f.id
 export function addExpense(book:Book,e:Expense,now:string):Book{if(book.expenses.some(x=>x.id===e.id))return book;if(!categories.includes(e.category)||!Number.isSafeInteger(e.amount)||e.amount<=0||!e.note.trim()||!e.evidence?.verified||!e.evidence.uri||e.evidence.expiresAt<=now)throw Error('Lengkapi keperluan, nominal, dan foto bukti.');if(e.amount>fundBalance(book,e.outletId))throw Error('Saldo petty cash tidak cukup.');return {...book,expenses:[{...e,note:e.note.trim()},...book.expenses]}}
 export function cashExpected(book:Book,shift:Shift){return shift.opening+book.orders.filter(o=>o.shiftId===shift.id&&o.payment==='PAID'&&o.method==='cash').reduce((sum,o)=>sum+o.total,0)-book.funds.filter(f=>f.shiftId===shift.id&&f.source==='drawer').reduce((sum,f)=>sum+f.amount,0)}
 export function closeShift(book:Book,shift:Shift,counted:number,reason:string,at:string):Book{const exp=cashExpected(book,shift),variance=counted-exp;if(shift.closedAt||!Number.isSafeInteger(counted)||counted<0||variance!==0&&!reason.trim())throw Error('Hitung uang fisik dan isi alasan jika terdapat selisih.');return {...book,shifts:book.shifts.map(s=>s.id===shift.id?{...s,closedAt:at,counted,expected:exp,variance,reason}:s)}}
-export function receiptText(o:Order,outlet:Outlet,identity:ReceiptIdentity=o.receiptIdentity??{},completion=false){
+export function receiptText(o:Order,outlet:Outlet,identity:ReceiptIdentity=o.receiptIdentity??{},completion=false,includeThanks=true){
  const title=`*JADIWANGI LAUNDRY | ${outlet.name.toUpperCase()}*`;
  const header=[title,identity.phone?.trim()?'WA: '+identity.phone.trim():'',identity.address?.trim()??''].filter(Boolean).join('\n');
  const info=[`*${completion?'NOTA PENYELESAIAN':'NOTA'} ${o.number}*`,`Pelanggan: ${o.customer}`,`Masuk: ${fmtDate(o.createdAt)} WIB`,`Rencana selesai: ${fmtDate(o.dueAt)} WIB`].join('\n');
@@ -134,19 +140,19 @@ export function receiptText(o:Order,outlet:Outlet,identity:ReceiptIdentity=o.rec
   const dettol=Math.round((i.dettol?i.addonPrice??0:0)*i.billable);
   const softener=Math.round((i.softener?i.softenerPrice??0:0)*i.billable);
   return [
-   `${i.name} ${i.billable} ${i.unit}: ${rupiah(i.subtotal-dettol-softener)}`,
+   `${i.name} ${i.billable.toLocaleString('id-ID',{maximumFractionDigits:6})} ${i.unit}: ${rupiah(i.subtotal-dettol-softener)}`,
    ...(i.dettol?[`Dettol: ${rupiah(dettol)}`]:[]),
    ...(i.softener?[`Softener: ${rupiah(softener)}`]:[]),
   ];
  });
  if((o.shippingFee??0)>0)items.push('Ongkir '+deliveryOption(o.deliveryMode).label+' • '+rupiah(o.shippingFee!));
- const payment=o.payment==='PAID'?(o.method==='qris'?'QRIS • LUNAS':o.method==='cash'?'Tunai • LUNAS':'LUNAS'):'BELUM LUNAS';
- const summary=[`*Total: ${rupiah(o.total)}*`,`Pembayaran: ${payment}`,...(completion&&o.handedAt?['Status order: SELESAI',`Serah terima: ${fmtDate(o.handedAt)} WIB`]:[])].join('\n');
- return [header,info,'*ORDER*\n'+items.join('\n'),summary,identity.terms?.trim()?'*KETENTUAN*\n'+identity.terms.trim():'','Terima kasih 😊\n#besoksudahwangi'].filter(Boolean).join('\n\n');
+ const payment=o.payment==='PAID'?(o.method==='qris'?'QRIS • *LUNAS*':o.method==='cash'?'Tunai • *LUNAS*':'*LUNAS*'):'BELUM LUNAS';
+ const summary=[`*Total: ${rupiah(o.total)}*`,`Pembayaran: ${payment}`,...(completion&&o.handedAt?['Status order: *Sudah Selesai*',`Serah terima: ${fmtDate(o.handedAt)} WIB`]:[])].join('\n');
+ return [header,info,'*ORDER*\n'+items.join('\n'),summary,identity.terms?.trim()?'*KETENTUAN*\n'+identity.terms.trim():'',includeThanks?'Terima kasih 😊\n#besoksudahwangi':''].filter(Boolean).join('\n\n');
 }
 export function readyText(o:Order,outlet:Outlet,settings:MessageSettings=o.messageSettings??{}){
- const ready=o.deliveryMode==='delivery'||o.deliveryMode==='roundtrip'?'siap diantar':'siap diambil';
- return [`Halo Kak ${o.customer} 👋`,`Cucian Kakak dengan nomor nota *${o.number}* sudah selesai dan ${ready} di Jadiwangi Laundry ${outlet.name}.`,`Total: ${rupiah(o.total)}\nStatus pembayaran: ${o.payment==='PAID'?'LUNAS':'BELUM LUNAS'}`,settings.readyIntro?.trim()||'Terima kasih sudah mempercayakan cucian Kakak kepada kami. 💜','#besoksudahwangi'].join('\n\n');
+ const ready=o.deliveryMode==='delivery'||o.deliveryMode==='roundtrip'?'*Siap Diantar*':'*Siap Diambil*';
+ return [`Halo Kak ${o.customer} 👋`,`Cucian Kakak dengan nomor nota *${o.number}* *Sudah Selesai* dan ${ready} di Jadiwangi Laundry ${outlet.name}.`,`Total: ${rupiah(o.total)}\nStatus pembayaran: ${o.payment==='PAID'?'*LUNAS*':'BELUM LUNAS'}`,settings.readyIntro?.trim()||'Terima kasih sudah mempercayakan cucian Kakak kepada kami. 💜','#besoksudahwangi'].join('\n\n');
 }
 export function followupText(o:Order,outlet:Outlet,settings:MessageSettings=o.messageSettings??{}){
  if(o.status!=='HANDED_OVER'||o.payment!=='PAID')throw Error('Order belum selesai dan lunas.');
@@ -157,7 +163,7 @@ export function followupText(o:Order,outlet:Outlet,settings:MessageSettings=o.me
  const feedback=owner?`Punya saran atau kendala terkait hasil laundry? Hubungi langsung *Owner Jadiwangi Laundry* melalui WhatsApp:\nhttps://wa.me/${owner}\n\nMasukan Kakak akan dibaca langsung oleh pemilik.`:'';
  return [`Terima kasih sudah laundry di Jadiwangi, Kak ${o.customer}! 💜`,settings.thankYou?.trim()||'Semoga puas dengan hasil laundry kami.',reviewBlock,promo,feedback,'Sampai jumpa di order berikutnya!\n#besoksudahwangi'].filter(Boolean).join('\n\n');
 }
-export function completionReceiptText(o:Order,outlet:Outlet){if(o.status!=='HANDED_OVER'||o.payment!=='PAID'||!o.handedAt)throw Error('Order belum selesai.');return receiptText(o,outlet,o.receiptIdentity,true)}
+export function completionReceiptText(o:Order,outlet:Outlet,includeThanks=true){if(o.status!=='HANDED_OVER'||o.payment!=='PAID'||!o.handedAt)throw Error('Order belum selesai.');return receiptText(o,outlet,o.receiptIdentity,true,includeThanks)}
 export function purgePreview(book:Book,at:string){const uris:string[]=[];const expire=(e?:Evidence)=>{if(e?.uri&&e.expiresAt<=at){uris.push(e.uri);return {...e,uri:''}}return e};return {book:{...book,orders:book.orders.map(o=>({...o,evidence:expire(o.evidence)})),expenses:book.expenses.map(e=>({...e,evidence:expire(e.evidence)!}))},uris}}
 
 // Dashboard and queue use the same selectors, so every tile's count equals its drill-down.
@@ -220,6 +226,15 @@ export function closeDayPreview(book:Book,outletId:string,at:string):Book{
 // The local customer directory is derived only from orders in the active outlet.
 // A name alone is not an identity: matching customers are disambiguated by normalized WhatsApp.
 export type RegisteredCustomer={name:string;phone:string;lastOrderAt:string};
+// This checkout opens a manual WA composer for order-specific notifications; it never sends automatically.
+// Keep the latest explicitly recorded permission for a matching phone and outlet (including cancelled orders).
+// A new number enables manual transaction handoff, never marketing. Do not infer permission from name.
+export function customerMessagePermissions(previous:Order[],outletId:string,input:string){
+ const phone=phoneNumber(input);if(!phone)return {consent:false,marketingConsent:false};
+ const latest=[...previous].filter(o=>{if(o.outletId!==outletId)return false;try{return phoneNumber(o.phone)===phone}catch{return false}}).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||b.id.localeCompare(a.id))[0];
+ const consent=latest?latest.consent===true:true;
+ return {consent,marketingConsent:consent&&latest?.marketingConsent===true};
+}
 export function registeredCustomers(previous:Order[],outletId:string):RegisteredCustomer[]{
  const byPhone=new Map<string,RegisteredCustomer>();
  for(const o of [...previous].filter(o=>o.outletId===outletId&&o.status!=='CANCELLED').sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||a.id.localeCompare(b.id))){

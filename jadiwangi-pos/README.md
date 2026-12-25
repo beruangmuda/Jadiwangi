@@ -1,8 +1,8 @@
 # Jadiwangi POS — Connected v0.3.1
 
-**Dokumentasi terkini (25 Desember 2026): [PRD v2.2](docs/PRD.md)**. Profil EAS connected menghasilkan APK internal live; preview tetap terisolasi. QRIS live belum aktif. Lihat [integrasi bersama](docs/shared-integration.md).
+**Dokumentasi terkini (25 Desember 2026): [PRD v2.3](docs/PRD.md)**. Profil EAS connected menghasilkan APK internal live; preview tetap terisolasi. QRIS live belum aktif. Lihat [integrasi bersama](docs/shared-integration.md).
 
-Catatan versi di bawah adalah histori pengembangan, bukan konfigurasi runtime terkini. PRD v2.2 mengesampingkan instruksi lama yang bertentangan.
+Catatan versi di bawah adalah histori pengembangan, bukan konfigurasi runtime terkini. PRD v2.3 mengesampingkan instruksi lama yang bertentangan.
 
 # Jadiwangi POS Android — v0.1.0
 

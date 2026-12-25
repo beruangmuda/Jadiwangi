@@ -26,14 +26,29 @@ test('web click-to-chat URL, native failures and consent/state guard',async()=>{
  assert.throws(()=>prepareWhatsApp(order,outlet,'completion'));
  const ready:Order={...order,status:'READY',deliveryMode:'roundtrip'};
  const msg=prepareWhatsApp(ready,outlet,'ready').text;
- assert.ok(msg.includes('siap diantar'));assert.ok(msg.includes('BELUM LUNAS'));
+ assert.ok(msg.includes('*Siap Diantar*'));assert.ok(msg.includes('BELUM LUNAS'));
 });
 test('completion and follow-up: owner feedback, honest review and separate marketing opt-in',()=>{
  const done:Order={...order,status:'HANDED_OVER',payment:'PAID',handedAt:at,method:'cash'};
- assert.ok(prepareWhatsApp(done,outlet,'completion').text.includes('Tunai • LUNAS'));
+ assert.ok(prepareWhatsApp(done,outlet,'completion').text.includes('Tunai • *LUNAS*'));
  const no=prepareWhatsApp(done,outlet,'followup',settings).text;
  assert.ok(no.includes('http'));assert.ok(no.includes('Owner Jadiwangi Laundry'));assert.ok(!no.includes('Diskon 5%'));
  const yes=prepareWhatsApp({...done,marketingConsent:true},outlet,'followup',settings).text;
  assert.ok(yes.includes('Diskon 5%'));assert.ok(yes.includes('pengalaman jujur'));
  assert.ok(!prepareWhatsApp({...done,marketingConsent:true},outlet,'followup',{...settings,promoEnabled:false}).text.includes('Diskon 5%'));
+});
+
+test('one combined completion message, bold paid state, consent-gated promo, ready remains unpaid',async()=>{
+ const ready:Order={...order,status:'READY',payment:'UNPAID'};
+ assert.match(prepareWhatsApp(ready,outlet,'ready').text,/\*Sudah Selesai\*.*\*Siap Diambil\*/);
+ assert.ok(!prepareWhatsApp(ready,outlet,'ready').text.includes('*LUNAS*'));
+ const paid:Order={...ready,payment:'PAID',method:'cash'};
+ const projected:Order={...paid,status:'HANDED_OVER',handedAt:at};
+ const links:string[]=[];
+ const msg=await openWhatsApp({...projected,marketingConsent:true},outlet,'completion','android',async u=>{links.push(u)},settings);
+ assert.equal(links.length,1);assert.ok(msg.text.includes('*LUNAS*'));assert.ok(msg.text.includes('*NOTA PENYELESAIAN'));assert.ok(msg.text.includes('Terima kasih sudah laundry'));assert.ok(msg.text.includes('Diskon 5%'));
+ assert.ok(!prepareWhatsApp(projected,outlet,'completion',settings).text.includes('Diskon 5%'));
+ assert.equal(ready.status,'READY');assert.equal(paid.status,'READY');
+ await assert.rejects(openWhatsApp(projected,outlet,'completion','android',async()=>{throw Error('No app')},settings));
+ assert.equal(paid.status,'READY');
 });

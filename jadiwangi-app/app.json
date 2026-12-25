@@ -24,7 +24,8 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/launcher-foreground.png",
         "backgroundColor": "#FFFFFF"
-      }
+      },
+      "softwareKeyboardLayoutMode": "resize"
     },
     "web": {
       "bundler": "metro",

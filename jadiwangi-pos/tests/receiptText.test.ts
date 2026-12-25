@@ -10,6 +10,6 @@ test('plain WhatsApp receipt renders configured outlet data, order details and t
  assert.equal(typeof text,'string');
  assert.ok(!text.includes('data:image'));
  const completion=completionReceiptText({...order,status:'HANDED_OVER',payment:'PAID',method:'qris',handedAt:'2026-12-27T03:00:00Z'},outlets[0]);
- assert.ok(completion.includes(o.number));assert.ok(completion.includes('QRIS • LUNAS'));assert.ok(completion.includes(snapshot.terms));
+ assert.ok(completion.includes(o.number));assert.ok(completion.includes('QRIS • *LUNAS*'));assert.ok(completion.includes(snapshot.terms));
  assert.ok(!receiptText(o,outlets[0]).includes('Alamat outlet contoh'));
 });

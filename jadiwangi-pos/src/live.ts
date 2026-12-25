@@ -3,6 +3,7 @@ import {createClient,type SupabaseClient} from '@supabase/supabase-js';
 import {AppState,Platform} from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import {File} from 'expo-file-system';
+import {validateJpeg} from './evidence';
 import type {Book,Order,Outlet,Service,Evidence,ReceiptIdentity,MessageSettings} from './domain';
 export type LiveOutlet=Outlet&{role:'owner'|'super_admin'|'pegawai'};
 export type LiveBook=Book&{role:LiveOutlet['role'];identity:ReceiptIdentity;messages:MessageSettings;catalog:Service[]};
@@ -19,6 +20,7 @@ export async function posSignIn(username:string,password:string){
  if(!email||!password)throw Error('Username atau password tidak valid.');
  const {error}=await db().auth.signInWithPassword({email,password});if(error)throw Error('Username atau password salah, atau koneksi gagal.');try{const list=await posOutlets();if(!list.length)throw Error('Belum ada akses outlet POS. Hubungi Owner.');return list}catch(e){await db().auth.signOut({scope:'local'});throw e}}
 export async function posRestore(){const {data,error}=await db().auth.getSession();fail(error);if(!data.session)return [];return posOutlets()}
+export async function posSessionUserId(){const {data,error}=await db().auth.getSession();fail(error);return data.session?.user.id??null;}
 export async function posSignOut(){const {error}=await db().auth.signOut({scope:'local'});fail(error);}
 export async function posCommand<T=any>(outletId:string|null,action:string,data:object={}):Promise<T>{const r=await db().rpc('jwpos_sync',{p_outlet:outletId,p_action:action,p_data:data});fail(r.error);return r.data as T;}
 export async function posOutlets():Promise<LiveOutlet[]>{const rows=await posCommand<{id:string;name:string;role:LiveOutlet['role']}[]>(null,'outlets');return rows.map(o=>({...o,code:({pulomas:'JWPUL',kalimulya:'JWKAL',ujungberung:'JWUBE'} as Record<string,string>)[o.name.toLowerCase().replace(/\s/g,'')]??'JW'}))}
@@ -31,8 +33,9 @@ export async function posBook(id:string):Promise<LiveBook>{
  return {...data,catalog,expenses,orders:data.orders.map((o:Order)=>({...o,messageSettings:data.messages??{}}))};
 }
 export async function posUploadExpense(id:string,outletId:string,amount:number,note:string,evidence:Evidence){
+ if(!evidence.verified||!evidence.uri)throw Error('Foto bukti wajib.');
  const bytes=Platform.OS==='web'?await (await fetch(evidence.uri)).arrayBuffer():await new File(evidence.uri).arrayBuffer();
- if(bytes.byteLength<=0||bytes.byteLength>2097152)throw Error('Foto bukti harus kurang dari 2 MB.');
+ validateJpeg(bytes);
  const path=outletId+'/'+id+'.jpg';const r=await db().storage.from('jwpos-shared-evidence').upload(path,bytes,{contentType:'image/jpeg',upsert:false});
  if(r.error&&!/already exists|duplicate/i.test(r.error.message))fail(r.error);
  const result=await posCommand(outletId,'expense',{id,amount,note});

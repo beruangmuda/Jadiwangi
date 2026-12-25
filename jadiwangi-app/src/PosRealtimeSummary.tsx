@@ -3,7 +3,7 @@ import {AppState,Pressable,StyleSheet,Text,View,useWindowDimensions} from 'react
 import {payrollColors as c,formatPayrollRupiah as rp} from './PayrollScreen';
 import {posOwnerToday,watchPosOwnerToday,type Connection,type PosToday} from './supabase';
 
-export function PosRealtimeSummary({connection,outletId,outletName}:{connection:Connection;outletId:string;outletName:string}){
+export function PosRealtimeSummary({connection,outletId,outletName,businessDay}:{connection:Connection;outletId:string;outletName:string;businessDay:string}){
  const {fontScale}=useWindowDimensions();
  const [cardWidth,setCardWidth]=useState(0);
  const [data,setData]=useState<PosToday|null>(null),[online,setOnline]=useState(false),[error,setError]=useState(false),[retry,setRetry]=useState(0);
@@ -19,8 +19,8 @@ export function PosRealtimeSummary({connection,outletId,outletName}:{connection:
   const timer=setInterval(()=>void refresh(),30000);
   const app=AppState.addEventListener('change',s=>{if(s==='active')void refresh()});
   return()=>{active=false;clearInterval(timer);app.remove();unwatch()};
- },[connection.endpoint,connection.token,outletId,retry]);
- const current=data?.outletId===outletId?data:null;
+ },[connection.endpoint,connection.token,outletId,retry,businessDay]);
+ const current=data?.outletId===outletId&&data.day===businessDay?data:null;
  const label=error?'Koneksi terganggu':online&&current?'LIVE':current?'Sinkron 30 dtk':'Memuat POS';
  const updated=current?new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(new Date(current.checkedAt)):'';
  const amounts=[current?rp(current.income):'—',current?rp(current.turnover):'—',current?rp(current.pettyBalance):'—'];

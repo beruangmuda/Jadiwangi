@@ -1,3 +1,4 @@
+import {LocalizedNumberInput} from './LocalizedNumberInput';
 import { inputsFor, normalizeProfile, type Profile } from './profiles';
 import type { PayrollRecord } from './data';
 import { useRef, useState, type ReactNode } from 'react';
@@ -110,13 +111,11 @@ function NumberField({ label, unit, value, error, disabled = false, onChange }: 
       <Text style={styles.fieldLabel}>{label}</Text>
       <View style={[styles.numericBox, error ? styles.invalidBox : null]}>
         {currency && <Text accessibilityElementsHidden style={styles.unit}>Rp</Text>}
-        <TextInput
+        <LocalizedNumberInput decimal={decimal}
           accessibilityLabel={label}
           accessibilityHint={currency ? 'Nominal dalam rupiah' : `Jumlah dalam ${unit}`}
           autoCorrect={false}
           editable={!disabled}
-          inputMode={decimal ? 'decimal' : 'numeric'}
-          keyboardType={decimal ? 'decimal-pad' : 'number-pad'}
           maxLength={128}
           onChangeText={onChange}
           selectTextOnFocus

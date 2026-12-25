@@ -1,3 +1,5 @@
+import {formatIntegerInput} from './numberInput';
+import {LocalizedNumberInput} from './LocalizedNumberInput';
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
 import {formatPayrollRupiah as rp,payrollColors as c} from './PayrollScreen';
@@ -28,10 +30,10 @@ function Editor({row,busy,onSave,onCancel}:{row:LedgerEntry;busy:boolean;onSave:
  return <View style={s.editor}><Text style={s.title}>Revisi transaksi</Text>
  <Text style={s.label}>Jenis transaksi</Text><View style={s.actions}>{(['income','expense'] as const).map(kind=><Pressable key={kind} accessibilityRole="button" accessibilityState={{selected:kind===form.kind}} disabled={busy} onPress={()=>{if(kind!==form.kind)setForm(v=>({...v,kind,category:kind==='expense'?'':ledgerCategories[kind][0],method:kind==='expense'?'other':'cash'}))}} style={[s.segment,kind===form.kind&&s.active]}><Text style={s.actionText}>{kind==='income'?'Pemasukan':'Pengeluaran'}</Text></Pressable>)}</View>
  <Text style={s.label}>Tanggal (DD-MM-YYYY)</Text><TextInput accessibilityLabel="Tanggal transaksi" style={s.input} value={date} onChangeText={v=>setDate(formatDateInput(v))} keyboardType="number-pad" editable={!busy}/>
- <Text style={s.label}>Nominal (Rp)</Text><TextInput accessibilityLabel="Nominal revisi" style={s.input} value={amount} onChangeText={setAmount} keyboardType="numeric" editable={!busy}/>
+ <Text style={s.label}>Nominal (Rp)</Text><LocalizedNumberInput accessibilityLabel="Nominal revisi" style={s.input} value={amount} onChangeText={setAmount} editable={!busy}/>
  <Text style={s.label}>Kategori</Text><FilterDropdown label="Kategori transaksi" value={form.category} options={options.map(v=>({value:v,label:v}))} expanded={open==='category'} onExpandedChange={v=>setOpen(v?'category':'')} onChange={category=>setForm(v=>({...v,category}))} disabled={busy}/>
  {form.kind==='income'&&<><Text style={s.label}>Metode pembayaran</Text><FilterDropdown label="Metode pembayaran" value={form.method} options={ledgerMethods.map(([value,label])=>({value,label}))} expanded={open==='method'} onExpandedChange={v=>setOpen(v?'method':'')} onChange={method=>setForm(v=>({...v,method}))} disabled={busy}/></>}
- {detergent&&<><Text style={s.label}>Jumlah jerigen detergen</Text><TextInput accessibilityLabel="Jumlah jerigen revisi" style={s.input} value={qty} onChangeText={setQty} placeholder="Jumlah atau tidak tahu" placeholderTextColor={c.muted} editable={!busy}/></>}
+ {detergent&&<><Text style={s.label}>Jumlah jerigen detergen</Text><TextInput accessibilityLabel="Jumlah jerigen revisi" style={s.input} value={qty} onChangeText={v=>setQty(/^[0-9.]*$/.test(v)?formatIntegerInput(v,qty):v)} placeholder="Jumlah atau tidak tahu" placeholderTextColor={c.muted} editable={!busy}/></>}
  <Text style={s.label}>Catatan</Text><TextInput accessibilityLabel="Catatan revisi" style={s.input} value={form.note} onChangeText={note=>setForm(v=>({...v,note}))} maxLength={500} editable={!busy} multiline/>
  {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}<View style={s.actions}><Action label="Simpan revisi" primary onPress={save} disabled={busy}/><Action label="Batal" onPress={onCancel} disabled={busy}/></View></View>
 }

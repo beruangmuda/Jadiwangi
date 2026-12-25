@@ -1,3 +1,4 @@
+import {LocalizedNumberInput} from './LocalizedNumberInput';
 import { useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -284,7 +285,7 @@ function MonthEditor({ row, onSave, onCancel }: {
       <Text style={styles.label}>Omzet bulan ini</Text>
       <View style={styles.revenueInput}>
         <Text style={styles.caption}>Rp</Text>
-        <TextInput accessibilityLabel="Omzet bulan ini" inputMode="numeric" keyboardType="number-pad"
+        <LocalizedNumberInput accessibilityLabel="Omzet bulan ini"
           maxLength={128} editable={!saving} value={revenue} style={styles.inputText}
           onChangeText={(value) => { setRevenue(value); setMessage(''); }} />
       </View>
