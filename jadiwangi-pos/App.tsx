@@ -11,6 +11,7 @@ import {Icon,type IconName} from './src/icon';
 import {categories,outlets,servicesForOutlet,dettolFor,softenerFor,phoneNumber,customerMessagePermissions,emptyBook,priceItem,nextOrder,advanceOrder,cashPayment,activeShift,findRegisteredCustomers,registeredCustomers,type RegisteredCustomer,fundBalance,pettySummary,addFund,addExpense,closingState,closeDayPreview,expiry,fmtDate,localDay,millisecondsUntilWibMidnight,rupiah,receiptText,purgePreview,totalOf,selectOrders,dashboardOrders,isExpressOrder,isOverdueOrder,overdueMinutes,isLoyalCustomer,deliveryOptions,deliveryOption,advanceProduction,productionLabels,productionRoute,currentProductionStage,nextProductionStage,stageLabel,deferPayment,selectQrisPreview,confirmQrisPreview,completionReceiptText,type DeliveryMode,type OrderFilter,type Book,type Order,type Item,type Evidence,type Expense,type Category,type Shift,type Service} from './src/domain';
 import {ensureCustomerContact} from './src/phoneContacts';
 import {validateJpeg} from './src/evidence';
+import {evidenceCompressionSteps,evidenceResize,MAX_COMPRESSED_EVIDENCE_BYTES} from './src/evidenceCompression';
 import {openWhatsApp,prepareWhatsApp,recordWhatsAppOpened,type WhatsAppEvent} from './src/whatsapp';
 import {connectedMode,posRestore,posSignIn,posSignOut,posSessionUserId,posBook,posCommand,posUploadExpense,type LiveOutlet} from './src/live';
 const logo=require('./assets/logo.png');const appMetadata:{version:string;android:{versionCode:number};ios:{buildNumber:string}}=require('./app.json').expo;const appVersionLabel='Jadiwangi POS · v'+appMetadata.version+' (build '+(Platform.OS==='ios'?appMetadata.ios.buildNumber:appMetadata.android.versionCode)+')';const KEY='jwpos-preview-book-v1';const tabs=['Beranda','Order','Petty Cash','Closing'] as const;type Tab=typeof tabs[number];const now=()=>new Date().toISOString();const uid=()=>Crypto.randomUUID();const num=(s:string)=>s.trim()?parseLocalizedNumber(s):0;const money=(s:string)=>{const n=num(s);return Number.isSafeInteger(n)?n:NaN};
@@ -46,7 +47,7 @@ function Metric({label,value,hint}:{label:string;value:string;hint?:string}){ret
 // Android may deliver a camera result through ImagePicker's pending-result API when returning
 // from its external camera Activity. Accept one result per attempt, independent of resume ordering.
 function Photo({value,onChange,onBusyChange,onPreviewReady,beforeCapture,recover}:{value?:Evidence;onChange:(e:Evidence)=>void;onBusyChange:(busy:boolean)=>void;onPreviewReady:(ready:boolean)=>void;beforeCapture:()=>Promise<void>;recover?:boolean}){
- const [busy,setBusy]=useState(false),[previewError,setPreviewError]=useState(''),[loadedUri,setLoadedUri]=useState('');
+ const [busy,setBusy]=useState(false),[previewError,setPreviewError]=useState(''),[loadedUri,setLoadedUri]=useState(''),[sizeKb,setSizeKb]=useState<number|null>(null);
  const mounted=useRef(true),attempt=useRef(0),inFlight=useRef(false),launched=useRef(false),claimed=useRef(false);
  const busyChange=useRef(onBusyChange),valueChange=useRef(onChange),previewReady=useRef(onPreviewReady);busyChange.current=onBusyChange;valueChange.current=onChange;previewReady.current=onPreviewReady;
  async function finish(id:number){if(id!==attempt.current)return;launched.current=false;if(mounted.current)await clearCameraDraft();if(id!==attempt.current)return;inFlight.current=false;if(mounted.current){setBusy(false);busyChange.current(false);}}
@@ -57,17 +58,26 @@ function Photo({value,onChange,onBusyChange,onPreviewReady,beforeCapture,recover
    if('code' in result)throw Error(result.message||'Kamera tidak mengembalikan foto.');
    if(result.canceled)return;
    const a=result.assets?.[0];if(!a?.uri)throw Error('Kamera tidak mengembalikan foto.');
-   const compressed=await ImageManipulator.manipulateAsync(a.uri,[{resize:{width:Math.min(a.width||1000,1200)}}],{compress:.62,format:ImageManipulator.SaveFormat.JPEG});
+   let compressed:ImageManipulator.ImageResult|undefined;
+   let compressedSize=0;
+   for(const step of evidenceCompressionSteps){
+    const resize=evidenceResize(a.width,a.height,step.maxEdge);
+    const candidate=await ImageManipulator.manipulateAsync(a.uri,resize?[{resize}]:[],{compress:step.quality,format:ImageManipulator.SaveFormat.JPEG});
+    const bytes=Platform.OS==='web'?await(await fetch(candidate.uri)).arrayBuffer():await new File(candidate.uri).arrayBuffer();
+    if(bytes.byteLength<=MAX_COMPRESSED_EVIDENCE_BYTES){validateJpeg(bytes);compressed=candidate;compressedSize=bytes.byteLength;break;}
+    if(Platform.OS!=='web'&&candidate.uri!==a.uri){try{new File(candidate.uri).delete()}catch{}}
+   }
+   if(!compressed)throw Error('Foto masih terlalu besar. Ambil ulang dengan struk terlihat jelas dan pencahayaan cukup.');
    let uri=compressed.uri;
    if(Platform.OS!=='web'){
     const dir=new Directory(Paths.document,'pos-preview-evidence');dir.create({idempotent:true,intermediates:true});
-    const f=new File(dir,uid()+'.jpg');new File(uri).copy(f);uri=f.uri;
+    const f=new File(dir,uid()+'.jpg');new File(uri).copy(f);if(uri!==a.uri){try{new File(uri).delete()}catch{}}uri=f.uri;
    }
    // Do not mark placeholder or empty/unreadable files as evidence. Use a unique local URI
    // for React Native Image and upload the same checked bytes when saving.
    validateJpeg(Platform.OS==='web'?await(await fetch(uri)).arrayBuffer():await new File(uri).arrayBuffer());
    if(!mounted.current||id!==attempt.current)return;
-   const capturedAt=now();setPreviewError('');setLoadedUri('');previewReady.current(false);valueChange.current({uri,capturedAt,expiresAt:expiry(capturedAt),verified:true});
+   const capturedAt=now();setPreviewError('');setLoadedUri('');setSizeKb(Math.ceil(compressedSize/1024));previewReady.current(false);valueChange.current({uri,capturedAt,expiresAt:expiry(capturedAt),verified:true});
   }catch(e){if(mounted.current)Alert.alert('Foto belum tersedia',e instanceof Error?e.message:String(e));}
   finally{await finish(id);}
  }
@@ -124,9 +134,9 @@ function Photo({value,onChange,onBusyChange,onPreviewReady,beforeCapture,recover
    if(!claimed.current){claimed.current=true;if(mounted.current)Alert.alert('Foto belum tersedia',e instanceof Error?e.message:String(e));await finish(id);}
   }
  }
- return <View style={s.photo}>{value?.uri?<Image key={value.uri} source={{uri:value.uri}} resizeMode="contain" style={{height:180,width:'100%',borderRadius:12,backgroundColor:c.white}} onError={()=>{setPreviewError('Pratinjau gagal dimuat. Silakan ambil ulang.');previewReady.current(false)}} onLoad={()=>{setLoadedUri(value.uri);setPreviewError('');previewReady.current(true)}}/>:<Text style={s.muted}>Foto bukti wajib • JPG terkompresi</Text>}
+ return <View style={s.photo}>{value?.uri?<Image key={value.uri} source={{uri:value.uri}} resizeMode="contain" style={{height:132,width:'100%',borderRadius:12,backgroundColor:c.white}} onError={()=>{setPreviewError('Pratinjau gagal dimuat. Silakan ambil ulang.');previewReady.current(false)}} onLoad={()=>{setLoadedUri(value.uri);setPreviewError('');previewReady.current(true)}}/>:<Text style={s.muted}>Foto bukti wajib • JPG terkompresi</Text>}
   <Button label={busy?'Memproses foto…':value?.uri?'Ambil ulang foto':Platform.OS==='web'?'Pilih foto uji':'Ambil foto'} onPress={capture} disabled={busy} kind="outline"/>
-  {previewError?<Text style={{color:c.red}}>{previewError}</Text>:value?.uri?<Text style={s.small}>{loadedUri===value.uri?'Foto bukti siap disimpan.':'Memuat pratinjau foto…'}</Text>:null}</View>;
+  {previewError?<Text style={{color:c.red}}>{previewError}</Text>:value?.uri?<Text style={s.small}>{loadedUri===value.uri?'Foto bukti siap disimpan.'+(sizeKb===null?'':' · '+sizeKb+' KB'):'Memuat pratinjau foto…'}</Text>:null}</View>;
 }
 function Dialog({title,children,onClose}:{title:string;children:React.ReactNode;onClose:()=>void}){return <Modal visible transparent animationType="slide" onRequestClose={onClose}><View style={s.overlay}><View style={s.sheet}><View style={s.sectionHead}><Text style={s.h2}>{title}</Text><Pressable accessibilityRole="button" accessibilityLabel="Tutup" onPress={onClose}><Text style={{fontSize:26,color:c.muted}}>×</Text></Pressable></View><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:12,paddingBottom:18}}>{children}</ScrollView></View></View></Modal>}
 const filters:readonly {id:OrderFilter;label:string}[]=[{id:'ACTIVE',label:'Aktif'},{id:'RECEIVED',label:'Baru'},{id:'IN_PROGRESS',label:'Proses'},{id:'READY',label:'Siap'},{id:'HANDED_OVER',label:'Selesai'}];

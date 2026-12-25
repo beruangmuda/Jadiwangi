@@ -4,6 +4,7 @@ import {AppState,Platform} from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import {File} from 'expo-file-system';
 import {validateJpeg} from './evidence';
+import {MAX_COMPRESSED_EVIDENCE_BYTES} from './evidenceCompression';
 import type {Book,Order,Outlet,Service,Evidence,ReceiptIdentity,MessageSettings} from './domain';
 export type LiveOutlet=Outlet&{role:'owner'|'super_admin'|'pegawai'};
 export type LiveBook=Book&{role:LiveOutlet['role'];identity:ReceiptIdentity;messages:MessageSettings;catalog:Service[]};
@@ -35,7 +36,7 @@ export async function posBook(id:string):Promise<LiveBook>{
 export async function posUploadExpense(id:string,outletId:string,amount:number,note:string,evidence:Evidence){
  if(!evidence.verified||!evidence.uri)throw Error('Foto bukti wajib.');
  const bytes=Platform.OS==='web'?await (await fetch(evidence.uri)).arrayBuffer():await new File(evidence.uri).arrayBuffer();
- validateJpeg(bytes);
+ validateJpeg(bytes);if(bytes.byteLength>MAX_COMPRESSED_EVIDENCE_BYTES)throw Error('Foto bukti terlalu besar. Ambil ulang foto agar dikompres menjadi maksimal 400 KB.');
  const path=outletId+'/'+id+'.jpg';const r=await db().storage.from('jwpos-shared-evidence').upload(path,bytes,{contentType:'image/jpeg',upsert:false});
  if(r.error&&!/already exists|duplicate/i.test(r.error.message))fail(r.error);
  const result=await posCommand(outletId,'expense',{id,amount,note});
