@@ -202,3 +202,26 @@ export async function posOwnerReport(c:Connection,outlet:string,year:number,mont
  const db=ensure(c);const r=await db.rpc('jwpos_owner_report',{p_outlet:outlet,p_year:year,p_month:month+'-01',p_offset:offset});fail(r.error);
  const v=r.data as import('./liveReports').PosReport;if(!v||v.outletId!==outlet||v.year!==year||v.month!==month)throw Error('Laporan POS belum valid.');return v;
 }
+
+export async function posOwnerPeriod(c:Connection,outlet:string,start:string,end:string,offset=0):Promise<import('./posPeriod').PosPeriod>{
+ const db=ensure(c);const r=await db.rpc('jwpos_owner_period',{p_outlet:outlet,p_start:start,p_end:end,p_offset:offset});fail(r.error);
+ const v=r.data as import('./posPeriod').PosPeriod;
+ if(!v||v.outletId!==outlet||v.start!==start||v.end!==end||v.offset!==offset||!Array.isArray(v.transactions)||!v.financial||!v.counts||Object.values(v.financial).some(n=>!Number.isFinite(n))||Object.values(v.counts).some(n=>!Number.isFinite(n)))throw Error('Laporan periode POS belum valid.');
+ return v;
+}
+
+export type PosStaffAccount={userId:string;username:string|null;legacy:boolean;role:'pegawai'|'super_admin';active:boolean};
+export async function posOwnerAccounts(c:Connection,outlet:string):Promise<PosStaffAccount[]>{
+ const {db}=await auth(c);const res=await db.rpc('jwpos_staff_accounts',{p_outlet:outlet,p_action:'list',p_data:{}});fail(res.error);return res.data as PosStaffAccount[];
+}
+export async function posOwnerCreateAccount(c:Connection,outlet:string,username:string,password:string,role:'pegawai'|'super_admin',requestId:string):Promise<void>{
+ const {db}=await auth(c);const res=await db.functions.invoke('jwpos-staff-account',{body:{outletId:outlet,username,password,role,requestId}});
+ if(res.error){
+  let code='';try{code=(await res.error.context?.json())?.error??''}catch{}
+  throw Error(code==='USERNAME_UNAVAILABLE'?'Username sudah digunakan. Pilih username lain.':code==='FORBIDDEN'?'Hak akses untuk membuat akun tidak tersedia.':code==='INVALID_ACCOUNT'?'Username atau password tidak valid.':'Belum dapat memastikan akun tersimpan. Coba lagi tanpa mengganti username atau password.');
+ }
+ if(res.data?.ok!==true)throw Error('Belum dapat memastikan akun tersimpan. Coba lagi.');
+}
+export async function posOwnerSetAccountActive(c:Connection,outlet:string,userId:string,active:boolean):Promise<void>{
+ const {db}=await auth(c);const res=await db.rpc('jwpos_staff_accounts',{p_outlet:outlet,p_action:'active',p_data:{userId,active}});fail(res.error);
+}

@@ -14,7 +14,10 @@ const storage={getItem:(key:string)=>Platform.OS==='web'?Promise.resolve(mem.get
 let client:SupabaseClient|undefined;
 function db(){if(!client){if(!/^sb_publishable_[a-zA-Z0-9_-]+$/.test(publicKey))throw Error('Gunakan publishable key Supabase.');client=createClient(url,publicKey,{auth:{storage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:'jadiwangi.pos.auth.v1'}});if(Platform.OS!=='web')AppState.addEventListener('change',s=>{if(s==='active')client?.auth.startAutoRefresh();else client?.auth.stopAutoRefresh()});}return client}
 function fail(error:any){if(error)throw Error(error.message||'Koneksi Supabase gagal.')}
-export async function posSignIn(email:string,password:string){const {error}=await db().auth.signInWithPassword({email:email.trim(),password});fail(error);try{const list=await posOutlets();if(!list.length)throw Error('Belum ada akses outlet POS. Hubungi Owner.');return list}catch(e){await db().auth.signOut({scope:'local'});throw e}}
+export async function posSignIn(username:string,password:string){
+ const login=username.trim().toLowerCase();const email=login.includes('@')?login:/^[a-z0-9][a-z0-9_-]{2,31}$/.test(login)?login+'@pos.jadiwangi.invalid':'';
+ if(!email||!password)throw Error('Username atau password tidak valid.');
+ const {error}=await db().auth.signInWithPassword({email,password});if(error)throw Error('Username atau password salah, atau koneksi gagal.');try{const list=await posOutlets();if(!list.length)throw Error('Belum ada akses outlet POS. Hubungi Owner.');return list}catch(e){await db().auth.signOut({scope:'local'});throw e}}
 export async function posRestore(){const {data,error}=await db().auth.getSession();fail(error);if(!data.session)return [];return posOutlets()}
 export async function posSignOut(){const {error}=await db().auth.signOut({scope:'local'});fail(error);}
 export async function posCommand<T=any>(outletId:string|null,action:string,data:object={}):Promise<T>{const r=await db().rpc('jwpos_sync',{p_outlet:outletId,p_action:action,p_data:data});fail(r.error);return r.data as T;}

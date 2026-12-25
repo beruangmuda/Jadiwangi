@@ -9,3 +9,6 @@ verify_jwt = false
 verify_jwt = false
 [functions.pos-purge-evidence]
 verify_jwt = false
+
+[functions.jwpos-staff-account]
+verify_jwt = false # Auth token explicitly verified by getUser before provision.
