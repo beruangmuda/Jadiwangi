@@ -21,7 +21,9 @@ if p_action='create_order' then
 if not is_owner and memberrole not in ('cashier','supervisor') then raise exception 'FORBIDDEN';end if;
 if length(trim(coalesce(p_data->>'customer',''))) not between 1 and 100 or jsonb_typeof(p_data->'items')<>'array' or jsonb_array_length(p_data->'items') not between 1 and 30 then raise exception 'INVALID_ORDER';end if;
 phone:=nullif(p_data->>'phone','');consent:=coalesce((p_data->>'consent')::boolean,false);if consent and phone is null then raise exception 'PHONE_REQUIRED';end if;
-select s.code into strict code from public.jwpos_outlet_settings s where owner_id=p_owner and outlet_id=p_outlet and is_active;
+-- Use the configured outlet code; translate the three legacy codes for new invoices only.
+select case s.code when 'PLM' then 'JWPUL' when 'KLM' then 'JWKAL' when 'UBR' then 'JWUBE' else s.code end
+ into strict code from public.jwpos_outlet_settings s where s.owner_id=p_owner and s.outlet_id=p_outlet and s.is_active;
 if phone is not null then select * into customer from public.jwpos_customers where owner_id=p_owner and outlet_id=p_outlet and normalized_phone=phone;end if;
 if customer.id is null then insert into public.jwpos_customers(owner_id,outlet_id,name,normalized_phone,created_by) values(p_owner,p_outlet,trim(p_data->>'customer'),phone,p_actor) returning * into customer;end if;
 if phone is not null then insert into public.jwpos_wa_consents(owner_id,outlet_id,customer_id,normalized_phone,status,recorded_by) values(p_owner,p_outlet,customer.id,phone,case when consent then 'granted' else 'revoked' end,p_actor);end if;
@@ -31,7 +33,7 @@ select * into strict svc from public.jwpos_services where id=p.service_id and ow
 qty:=(item->>'quantity')::numeric;if qty is null or qty<=0 or qty>10000 or qty<>round(qty,3) or (svc.unit<>'kg' and qty<>trunc(qty)) then raise exception 'INVALID_QUANTITY';end if;
 bill:=greatest(qty,p.min_billable_quantity);line:=round(bill*p.unit_price);total:=total+line;mins:=greatest(mins,p.turnaround_minutes);items:=items||jsonb_build_array(jsonb_build_object('price_id',p.id,'name',svc.name,'unit',svc.unit,'quantity',qty,'billable',bill,'price',p.unit_price,'total',line));end loop;
 insert into public.jwpos_order_counters(owner_id,outlet_id,business_date,last_seq) values(p_owner,p_outlet,day,1) on conflict(owner_id,outlet_id,business_date) do update set last_seq=public.jwpos_order_counters.last_seq+1 returning last_seq into ctr;
-insert into public.jwpos_orders(owner_id,outlet_id,customer_id,order_no,client_request_id,due_at,subtotal,total,business_date,created_by,notes) values(p_owner,p_outlet,customer.id,code||'-'||to_char(day,'YYYYMMDD')||'-'||lpad(ctr::text,3,'0'),p_request,now()+make_interval(mins=>mins),total,total,day,p_actor,coalesce(p_data->>'notes','')) returning * into o;
+insert into public.jwpos_orders(owner_id,outlet_id,customer_id,order_no,client_request_id,due_at,subtotal,total,business_date,created_by,notes) values(p_owner,p_outlet,customer.id,code||'/'||to_char(day,'YYYYMMDD')||'/'||lpad(ctr::text,greatest(3,length(ctr::text)),'0'),p_request,now()+make_interval(mins=>mins),total,total,day,p_actor,coalesce(p_data->>'notes','')) returning * into o;
 for item in select value from jsonb_array_elements(items) loop insert into public.jwpos_order_items(owner_id,outlet_id,order_id,price_id,service_name_snapshot,unit_snapshot,actual_qty,billable_qty,unit_price,line_total) values(p_owner,p_outlet,o.id,(item->>'price_id')::uuid,item->>'name',item->>'unit',(item->>'quantity')::numeric,(item->>'billable')::numeric,(item->>'price')::bigint,(item->>'total')::bigint);end loop;
 insert into public.jwpos_receipts(owner_id,outlet_id,order_id,snapshot,issued_by) values(p_owner,p_outlet,o.id,jsonb_build_object('order_no',o.order_no,'customer',customer.name,'items',items,'total',total,'payment_state',o.payment_state,'due_at',o.due_at),p_actor);
 perform jwpos_private.enqueue_wa(o.id,'receipt');result:=to_jsonb(o);

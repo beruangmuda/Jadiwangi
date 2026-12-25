@@ -2,7 +2,7 @@ import {pulomasCatalog} from './pulomasCatalog.ts';
 export const categories=['Detergen','Pewangi','Plastik & Hanger','Dettol','Kertas Print','Air PAM','Listrik PLN','Wifi','Petty Cash','Kasbon'] as const;
 export type Category=typeof categories[number];
 export type Outlet={id:string;name:string;code:string};
-export const outlets:Outlet[]=[{id:'pulomas-demo',name:'Pulomas',code:'PLM'},{id:'kalimulya-demo',name:'Kalimulya',code:'KLM'},{id:'ujungberung-demo',name:'Ujungberung',code:'UBR'}];
+export const outlets:Outlet[]=[{id:'pulomas-demo',name:'Pulomas',code:'JWPUL'},{id:'kalimulya-demo',name:'Kalimulya',code:'JWKAL'},{id:'ujungberung-demo',name:'Ujungberung',code:'JWUBE'}];
 export type Service={id:string;name:string;item:string;group:string;unit:'kg'|'pcs'|'m';price:number;min:number;minutes:number;speed:'regular'|'express'|'standard'};
 export const services:Service[]=pulomasCatalog.filter(x=>x.kind==='service').map(x=>({id:x.code,name:(['Bed Cover','Selimut'].includes(x.group)?x.group+' ':'')+x.item+(x.speed==='express'?' · Express 6 Jam':x.speed==='regular'?' · Regular':''),item:x.item,group:x.group,unit:x.unit,price:x.price,min:x.min??0,minutes:x.minutes!,speed:x.speed as Service['speed']}));
 export const servicesForOutlet=(outletId:string)=>outletId===outlets[0].id?services:[];
@@ -48,7 +48,19 @@ export function addCatalogItem(items:Item[],service:Service,quantity:number,dett
 }
 export function totalOf(items:Item[]){return items.reduce((s,i)=>s+i.subtotal,0)}
 export function activeShift(b:Book,outletId:string){return b.shifts.find(s=>s.outletId===outletId&&!s.closedAt)}
-export function nextOrder(b:Book,outlet:Outlet,customer:string,phone:string,consent:boolean,items:Item[],notes:string,id:string,at:string,deliveryMode:DeliveryMode='none'):Order {const option=deliveryOption(deliveryMode);if(!customer.trim())throw Error('Masukkan nama pelanggan.');if(!items.length)throw Error('Tambahkan layanan.');if(consent&&!phone)throw Error('Nomor WhatsApp diperlukan untuk notifikasi.');const normal=phoneNumber(phone),day=localDay(at),no=b.orders.filter(o=>o.outletId===outlet.id&&localDay(o.createdAt)===day).length+1;return {id,outletId:outlet.id,number:`${outlet.code}-${day.replace(/-/g,'')}-${String(no).padStart(3,'0')}`,customer:customer.trim(),phone:normal,consent,items,total:totalOf(items)+option.fee,deliveryMode:option.id,shippingFee:option.fee,deliveryRadiusConfirmed:option.id!=='none',createdAt:at,dueAt:new Date(new Date(at).getTime()+Math.max(...items.map(i=>i.minutes))*60000).toISOString(),status:'RECEIVED',payment:'UNPAID',method:null,notices:[],notes}}
+export function nextReceiptNumber(b:Book,outlet:Outlet,at:string):string {
+ const day=localDay(at),compact=day.replace(/-/g,'');
+ const sameDay=b.orders.filter(o=>o.outletId===outlet.id&&localDay(o.createdAt)===day);
+ // Keep the previous day's numbers and preserve all old (hyphenated) receipts.
+ // Count and max protect against skipped/cancelled numbers in the stored preview.
+ const maxSeq=sameDay.reduce((max,o)=>{
+  const match=o.number.match(/(?:\/|-)(\d+)$/);
+  const seq=match?Number(match[1]):0;
+  return Number.isSafeInteger(seq)?Math.max(max,seq):max;
+ },sameDay.length);
+ return `${outlet.code}/${compact}/${String(maxSeq+1).padStart(3,'0')}`;
+}
+export function nextOrder(b:Book,outlet:Outlet,customer:string,phone:string,consent:boolean,items:Item[],notes:string,id:string,at:string,deliveryMode:DeliveryMode='none'):Order {const option=deliveryOption(deliveryMode);if(!customer.trim())throw Error('Masukkan nama pelanggan.');if(!items.length)throw Error('Tambahkan layanan.');if(consent&&!phone)throw Error('Nomor WhatsApp diperlukan untuk notifikasi.');const normal=phoneNumber(phone);return {id,outletId:outlet.id,number:nextReceiptNumber(b,outlet,at),customer:customer.trim(),phone:normal,consent,items,total:totalOf(items)+option.fee,deliveryMode:option.id,shippingFee:option.fee,deliveryRadiusConfirmed:option.id!=='none',createdAt:at,dueAt:new Date(new Date(at).getTime()+Math.max(...items.map(i=>i.minutes))*60000).toISOString(),status:'RECEIVED',payment:'UNPAID',method:null,notices:[],notes}}
 // The broad order status remains stable for queue and report filters; stage shows operational progress.
 export function productionRoute(order:Pick<Order,'items'>):ProductionStage[]{
  const isIronOnly=(i:Item)=>i.serviceId.startsWith('setrika-')||i.serviceId==='setrika';
