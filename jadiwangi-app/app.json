@@ -10,7 +10,8 @@
     "ios": {
       "bundleIdentifier": "app.jadiwangi.payroll",
       "buildNumber": "27",
-      "supportsTablet": true
+      "supportsTablet": true,
+      "icon": "./assets/launcher-ios.png"
     },
     "android": {
       "package": "app.jadiwangi.payroll",
