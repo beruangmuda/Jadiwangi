@@ -197,3 +197,8 @@ export function watchPosOwnerToday(c:Connection,outlet:string,onChange:()=>void,
  .subscribe(status=>{onStatus(status==='SUBSCRIBED');if(status==='SUBSCRIBED')onChange()});
  return ()=>{void db.removeChannel(channel)};
 }
+
+export async function posOwnerReport(c:Connection,outlet:string,year:number,month:string,offset=0):Promise<import('./liveReports').PosReport>{
+ const db=ensure(c);const r=await db.rpc('jwpos_owner_report',{p_outlet:outlet,p_year:year,p_month:month+'-01',p_offset:offset});fail(r.error);
+ const v=r.data as import('./liveReports').PosReport;if(!v||v.outletId!==outlet||v.year!==year||v.month!==month)throw Error('Laporan POS belum valid.');return v;
+}
