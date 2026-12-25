@@ -7,14 +7,14 @@
     "orientation": "default",
     "userInterfaceStyle": "light",
     "backgroundColor": "#FBF7FC",
-    "icon": "./assets/logo.png",
+    "icon": "./assets/launcher-icon.png",
     "android": {
       "package": "app.jadiwangi.pos",
       "versionCode": 2,
       "allowBackup": false,
       "adaptiveIcon": {
-        "foregroundImage": "./assets/logo.png",
-        "backgroundColor": "#E9C5F0"
+        "foregroundImage": "./assets/launcher-foreground.png",
+        "backgroundColor": "#EBC9F6"
       },
       "permissions": [
         "android.permission.RECORD_AUDIO",
