@@ -24,3 +24,6 @@ Additive integration/jwpos_staff_password_reset_v7.sql and updated jwpos-staff-a
 
 ### v9 — Nota laporan keuangan Owner
 RPC period tetap kompatibel dengan versi sebelumnya. Tambahan financeTransactions dan financeTransactionCount berisi union order dibuat atau dilunasi pada periode tanggal WIB, satu nota per order, paging 25. Rincian menyertakan kuantitas aktual/tagihan, harga unit dan add-on dari snapshot, bukan tarif terbaru. Agregat dan daftar tanggal order lama tidak berubah; auth Owner saja. Diuji pada PGlite (pelunasan order hari sebelumnya, boundary tengah malam, tidak ganda, paging, dan outlet/role). Supabase migration jadiwangi_finance_notes_v9 telah aktif.
+
+### v10 — Filter pembayaran Owner
+RPC jwpos_owner_payment_period menerima metode cash/qris; Owner/outlet scoped, hanya pembayaran lunas berdasarkan tanggal pelunasan inklusif WIB, paging 25 nota dan agregat dihitung sebelum paging. Semua tetap memakai RPC v9 tanpa perubahan; QRIS pending tidak dihitung. Tidak mengaktifkan Midtrans atau mengubah transaksi.
