@@ -45,10 +45,10 @@ export async function posOutlets():Promise<LiveOutlet[]>{const rows=await posCom
 const purged=new Map<string,string>();
 function purgeDaily(id:string){const d=new Date().toISOString().slice(0,10);if(purged.get(id)===d)return;purged.set(id,d);void db().functions.invoke("pos-shared-purge",{body:{outletId:id}}).then(r=>{if(r.error)purged.delete(id)}).catch(()=>purged.delete(id));}
 export async function posBook(id:string):Promise<LiveBook>{
- const data=await posCommand<any>(id,'get');purgeDaily(id);void posStaticQrisCard(id).catch(()=>{});
+ const data=await posCommand<any>(id,'get_with_drafts');purgeDaily(id);void posStaticQrisCard(id).catch(()=>{});
  const catalog:Service[]=data.catalog.filter((x:any)=>x.kind==='service').map((x:any)=>({id:x.code,name:(['Bed Cover','Selimut'].includes(x.category)?x.category+' ':'')+x.item_name+(x.speed==='express'?' · Express 6 Jam':x.speed==='regular'?' · Regular':''),item:x.item_name,group:x.category,unit:x.unit,price:Number(x.unit_price),min:Number(x.minimum_quantity??0),minutes:x.turnaround_minutes,speed:x.speed}));
  const expenses=await Promise.all(data.expenses.map(async (e:any)=>{const path=e.evidence?.storagePath;if(path){const signed=await db().storage.from('jwpos-shared-evidence').createSignedUrl(path,600);return {...e,evidence:{...e.evidence,uri:signed.data?.signedUrl??''}};}return e}));
- return {...data,catalog,expenses,orders:data.orders.map((o:Order)=>({...o,messageSettings:data.messages??{}}))};
+ return {...data,catalog,expenses,checkoutDrafts:(data.checkoutDrafts??[]).map((o:Order)=>({...o,messageSettings:data.messages??{}})),orders:data.orders.map((o:Order)=>({...o,messageSettings:data.messages??{}}))};
 }
 export async function posUploadExpense(id:string,outletId:string,amount:number,note:string,evidence:Evidence){
  if(!evidence.verified||!evidence.uri)throw Error('Foto bukti wajib.');
@@ -69,7 +69,7 @@ export async function posConfirmStaticQris(order:Order,requestId:string,amount:n
  const path=order.outletId+'/qris/'+requestId+'.jpg';
  const upload=await db().storage.from('jwpos-shared-evidence').upload(path,bytes,{contentType:'image/jpeg',upsert:false});
  if(upload.error&&!/already exists|duplicate/i.test(upload.error.message))fail(upload.error);
- const result=await posCommand<Order>(order.outletId,'qris_static',{id:order.id,rowVersion:order.rowVersion,requestId,amount,reference:normalizeQrisReference(reference),checked});
+ const result=await posCommand<Order>(order.outletId,order.isDraft?'checkout_finalize':'qris_static',{id:order.id,rowVersion:order.rowVersion,mode:'qris_static',requestId,amount,reference:normalizeQrisReference(reference),checked});
  if(result?.id!==order.id||result.payment!=='PAID'||result.method!=='qris'||result.paymentSource!=='qris_static')throw Error('Pembayaran belum dikonfirmasi. Muat ulang nota.');
  if(Platform.OS!=='web'&&evidence.uri.includes('/pos-preview-evidence/'))try{new File(evidence.uri).delete()}catch{}
  return result;

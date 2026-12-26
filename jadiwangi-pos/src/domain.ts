@@ -22,11 +22,11 @@ const allStages:ProductionStage[]=['WASHING','DRYER','IRON_QUEUE','PACKING','REA
 export type StageEvent={stage:ProductionStage;at:string};
 export type ReceiptIdentity={phone?:string;address?:string;terms?:string};
 export type MessageSettings={readyIntro?:string;thankYou?:string;reviewUrl?:string;promoEnabled?:boolean;promoText?:string;ownerPhone?:string};
-export type Order={rowVersion?:number;paymentSource?:'qris_static'|'midtrans';cashReceived?:number;receiptIdentity?:ReceiptIdentity;messageSettings?:MessageSettings;marketingConsent?:boolean;id:string;outletId:string;number:string;customer:string;phone:string;consent:boolean;items:Item[];total:number;createdAt:string;dueAt:string;status:OrderStatus;payment:PaymentStatus;method:'cash'|'qris'|null;paidAt?:string;evidence?:Evidence;notices:Notice[];notes:string;shiftId?:string;readyAt?:string;handedAt?:string;deliveryMode?:DeliveryMode;shippingFee?:number;deliveryRadiusConfirmed?:boolean;paymentDeferred?:boolean;stage?:ProductionStage;stageHistory?:StageEvent[]};
+export type Order={isDraft?:boolean;rowVersion?:number;paymentSource?:'qris_static'|'midtrans';cashReceived?:number;receiptIdentity?:ReceiptIdentity;messageSettings?:MessageSettings;marketingConsent?:boolean;id:string;outletId:string;number:string;customer:string;phone:string;consent:boolean;items:Item[];total:number;createdAt:string;dueAt:string;status:OrderStatus;payment:PaymentStatus;method:'cash'|'qris'|null;paidAt?:string;evidence?:Evidence;notices:Notice[];notes:string;shiftId?:string;readyAt?:string;handedAt?:string;deliveryMode?:DeliveryMode;shippingFee?:number;deliveryRadiusConfirmed?:boolean;paymentDeferred?:boolean;stage?:ProductionStage;stageHistory?:StageEvent[]};
 export type Expense={id:string;outletId:string;category:Category;amount:number;vendor?:string;note:string;createdAt:string;date:string;evidence:Evidence;status:'SUBMITTED'|'APPROVED'|'NEEDS_REVISION';quantity?:number;unit?:string};
 export type Fund={id:string;outletId:string;amount:number;source:'external'|'drawer';at:string;shiftId?:string};
 export type Shift={id:string;outletId:string;openedAt:string;opening:number;closedAt?:string;counted?:number;expected?:number;variance?:number;reason?:string};
-export type Book={orders:Order[];expenses:Expense[];funds:Fund[];shifts:Shift[];closings?:DailyClosing[]};
+export type Book={orders:Order[];checkoutDrafts?:Order[];expenses:Expense[];funds:Fund[];shifts:Shift[];closings?:DailyClosing[]};
 export const emptyBook:Book={orders:[],expenses:[],funds:[],shifts:[],closings:[]};
 export const rupiah=(n:number)=>'Rp'+Math.round(n).toLocaleString('id-ID');
 // WIB is UTC+07:00, with no daylight-saving change. ISO output is independent of the device's locale and time zone.
@@ -82,6 +82,7 @@ export function currentProductionStage(order:Order):ProductionStage|undefined{
  return undefined;
 }
 export function nextProductionStage(order:Order):ProductionStage|undefined{
+ if(order.isDraft)return undefined;
  if(order.status==='RECEIVED')return productionRoute(order)[0];
  if(order.status!=='IN_PROGRESS')return undefined;
  const route=productionRoute(order);return route[route.indexOf(currentProductionStage(order)!)+1];

@@ -36,3 +36,6 @@ RPC payment period menerima all untuk gabungan pembayaran lunas Cash/QRIS pada t
 
 ### v13 — Kartu QRIS Static per outlet
 Tabel privat static_qris_display menyimpan JPEG asli yang diunggah Owner terpisah dari migrasi/repo; RPC jwpos_static_qris_display membatasi akses pada akun terdaftar di outlet yang sama. POS cache di memori per outlet, hapus pada logout/login, tampilkan gambar utuh resizeMode contain dengan nominal terpisah. Pulomas disiapkan sesuai gambar BNI dari Owner. Tidak ada QR di repo atau kode pembayaran dinamis; kartu fisik sebagai fallback.
+
+### v14 — Draft checkout sebelum pembayaran
+Checkout prepare memakai validasi pricing existing di rollback subtransaction, menyimpan quote privat terpisah; tanpa order, nomor, audit create atau pulse. Daftar draft berscope pegawai/Owner. Checkout finalize memasukkan order dan pembayaran/deferred dalam satu transaksi atomik, menetapkan nomor dan waktu WIB baru, gagal = tetap draft. QRIS Static tetap memerlukan foto dan verifikasi manual; Cash sesuai nominal; Bayar saat pengambilan UNPAID. Pesanan lama tetap mengikuti alur pelunasan sebelumnya.
