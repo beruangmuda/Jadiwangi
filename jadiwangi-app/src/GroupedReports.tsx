@@ -14,10 +14,13 @@ import {annualRecorded,yoyPercent,type PosReport} from './liveReports';
 import {PosPeriodReport} from './PosPeriodReport';
 import {ClosingReport} from './ClosingReport';
 import type {PeriodSelection} from './posPeriod';
+import {ProductionPayrollPull} from './ProductionPayrollPull';
+import {FilterDropdown} from './FilterDropdown';
+import type {ProductionWorker} from './supabase';
 type Group='expenses'|'salary'|'cogs'|'finance'|'transactions'|'products'|'customers'|'closing';
 const groups:{id:Group;name:string;hint:string;icon:string}[]=[
  {id:'expenses',name:'Pengeluaran',hint:'Kategori & transaksi',icon:'01'},
- {id:'salary',name:'Gaji Pegawai',hint:'Gaji bersih & tren',icon:'02'},
+ {id:'salary',name:'Laporan Pegawai',hint:'Produktivitas, gaji & tren',icon:'02'},
  {id:'cogs',name:'COGS',hint:'Biaya produksi per kg',icon:'03'},
  {id:'finance',name:'Laporan Keuangan',hint:'Omzet, pemasukan & piutang POS',icon:'04'},
  {id:'transactions',name:'Laporan Transaksi',hint:'Jumlah transaksi, volume & nota POS',icon:'05'},
@@ -40,14 +43,16 @@ function MonthSelector({month,onChange}:{month:string;onChange:(month:string)=>v
  const now=jakartaMonth();
  return <View style={[s.row,{backgroundColor:c.input,borderRadius:11,padding:6}]}><Btn label="‹" onPress={()=>onChange(moveMonth(month,-1))}/><Text style={[s.value,{flex:1,textAlign:'center'}]}>{fmt(month)}</Text><Btn label="›" disabled={month>=now} onPress={()=>onChange(moveMonth(month,1))}/></View>
 }
-type Props={connection?:Connection;outlet?:Outlet;year:number;onYearChange:(n:number)=>void;book:Book;refreshKey:string;saveMonth?:(r:MonthRecord)=>Promise<void>;demo:boolean};
+type Props={connection?:Connection;outlet?:Outlet;year:number;onYearChange:(n:number)=>void;book:Book;refreshKey:string;saveMonth?:(r:MonthRecord)=>Promise<void>;demo:boolean;onPullPayroll?:(employee:string,month:string,worker:ProductionWorker)=>void};
 type Bundle={scope:string;pos:PosReport;book:Book;rows:LedgerEntry[]};
-export function GroupedReports({connection,outlet,year,onYearChange,book,refreshKey,saveMonth,demo}:Props){
+export function GroupedReports({connection,outlet,year,onYearChange,book,refreshKey,saveMonth,demo,onPullPayroll}:Props){
+ const [employee,setEmployee]=useState(''),[employeeOpen,setEmployeeOpen]=useState(false);
  const [financeSelection,setFinanceSelection]=useState<PeriodSelection>({mode:'today'}),[transactionSelection,setTransactionSelection]=useState<PeriodSelection>({mode:'month'});
  const todayMonth=jakartaMonth(),currentYear=Number(todayMonth.slice(0,4)),[open,setOpen]=useState<Group|null>(null),[chosenMonth,setChosenMonth]=useState(todayMonth),[result,setResult]=useState<Bundle|null>(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[online,setOnline]=useState(false),[retry,setRetry]=useState(0);
  const month=chosenMonth.startsWith(String(year)+'-')?chosenMonth:year===currentYear?todayMonth:year+'-12';
  const scope=outlet?.id+'|'+year+'|'+month;
  const valid=result?.scope===scope?result:null,pos=valid?.pos,actualBook=valid?.book??book;
+ const profiles=book.profiles??[],selected=profiles.find(p=>p.name===employee)??profiles[0];
  const rows=valid?.rows??(demo?book.ledger??[]:[]);
  const monthlyRows=summarizeYear(actualBook,year);
  const annual=valid?annualRecorded(year,monthlyRows,actualBook,rows,todayMonth,pos!):null;
@@ -98,7 +103,7 @@ export function GroupedReports({connection,outlet,year,onYearChange,book,refresh
  {groups.map(g=><View key={g.id} style={s.group}><Pressable accessibilityRole="button" accessibilityState={{expanded:open===g.id}} accessibilityLabel={g.name} style={s.groupHead} onPress={()=>setOpen(open===g.id?null:g.id)}><View style={s.icon}><Text style={{color:pink,fontWeight:'800',fontSize:12}}>{g.icon}</Text></View><View style={{flex:1,gap:3}}><Text style={s.groupTitle}>{g.name}</Text><Text style={s.hint}>{g.hint}</Text></View><Text style={{color:pink,fontSize:21,fontWeight:'700'}}>{open===g.id?'⌃':'⌄'}</Text></Pressable>
  {open===g.id&&<View style={s.expanded}>
  {g.id==='expenses'&&<><Text style={s.hint}>Catatan manual. Pemakaian petty cash POS ada di Laporan Keuangan; alokasi tidak dihitung ulang.</Text><ExpenseReportScreen embedded externalRefreshKey={pos?.checkedAt} demo={demo} outlet={outlet} demoRows={(book.ledger??[]).map(r=>({...r,outlet_id:outlet?.id??''}))} load={connection&&!demo?expenseLoad:undefined}/></>}
- {g.id==='salary'&&<><EmployeeSalaryTrend book={actualBook} year={year}/>{period()}<Row label="Gaji bersih bulan ini" value={rupiah(monthRow.payrollNet)}/>{saveMonth&&<Btn label={monthRow.payrollComplete?'Batalkan tanda gaji lengkap':'Tandai gaji bulan ini lengkap'} disabled={saving} onPress={()=>void changeMonthly(!monthRow.payrollComplete)}/>}</>}
+ {g.id==='salary'&&<>{period()}{connection&&outlet&&!demo&&<><FilterDropdown label="Pilih pegawai" value={selected?.name} options={profiles.map(p=>({value:p.name,label:p.name}))} expanded={employeeOpen} onExpandedChange={setEmployeeOpen} onChange={setEmployee} placeholder="Pilih pegawai"/><ProductionPayrollPull key={month+'|'+(selected?.name??'')} connection={connection} outletId={outlet.id} month={month} employee={selected?.name} onApply={selected&&onPullPayroll?w=>onPullPayroll(selected.name,month,w):undefined}/></>}<EmployeeSalaryTrend book={actualBook} year={year}/><Row label="Gaji bersih bulan ini" value={rupiah(monthRow.payrollNet)}/>{saveMonth&&<Btn label={monthRow.payrollComplete?'Batalkan tanda gaji lengkap':'Tandai gaji bulan ini lengkap'} disabled={saving} onPress={()=>void changeMonthly(!monthRow.payrollComplete)}/>}</>}
  {g.id==='cogs'&&<>{period()}{hasData||demo?<BusinessOverview cogsOnly row={cogsRow} book={actualBook} outletId={outlet?.id} demo={demo} refreshKey={refreshKey+(pos?.checkedAt??'')} load={loadYearLedger}/>:noPos('Menunggu data pengeluaran dan gaji.')}</>}
  {g.id==='finance'&&<><PosPeriodReport kind="finance" selection={financeSelection} onSelection={setFinanceSelection} connection={connection} outlet={outlet} demo={demo} refreshKey={refreshKey}/>{saveMonth&&<><View style={s.sep}/><Text style={s.hint}>Pengaturan target sewa tahunan</Text>{period()}<Text style={s.hint}>Target sewa ruko per tahun (Rp)</Text><LocalizedNumberInput accessibilityLabel="Target sewa ruko per tahun" value={rent} onChangeText={setRent} style={s.input}/><Btn label="Simpan target sewa" disabled={saving||!rent.trim()||!Number.isSafeInteger(parseLocalizedNumber(rent))} onPress={()=>void changeMonthly(monthRow.payrollComplete,parseLocalizedNumber(rent))}/></>}</>}
  {g.id==='transactions'&&<PosPeriodReport kind="transactions" selection={transactionSelection} onSelection={setTransactionSelection} connection={connection} outlet={outlet} demo={demo} refreshKey={refreshKey}/>}
