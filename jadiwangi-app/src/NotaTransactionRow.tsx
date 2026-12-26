@@ -9,7 +9,7 @@ const accent='#F6ACD2';
 const qty=(n:number)=>new Intl.NumberFormat('id-ID',{maximumFractionDigits:3}).format(n);
 const wib=(s:string)=>new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Jakarta'}).format(new Date(s));
 function Row({label,value,detail=false}:{label:string;value:string;detail?:boolean}){return <View style={s.row}><Text style={[s.muted,detail&&s.detailMuted,{flex:1}]}>{label}</Text><Text style={[s.value,detail&&s.detailValue,{textAlign:'right',flexShrink:1}]}>{value}</Text></View>}
-export function NotaTransactionRow({o,expanded,onToggle,connection,outletId,finance=false,staticOnly=false}:{o:PosTransaction;expanded:boolean;onToggle:()=>void;connection?:Connection;outletId?:string;finance?:boolean;staticOnly?:boolean}){
+export function NotaTransactionRow({o,expanded,onToggle,connection,outletId,finance=false,staticOnly=false,paymentTimingLabel}:{o:PosTransaction;expanded:boolean;onToggle:()=>void;connection?:Connection;outletId?:string;finance?:boolean;staticOnly?:boolean;paymentTimingLabel?:string|null}){
  return <View style={[s.block,s.noteEntry]}>
  <Pressable accessibilityRole="button" accessibilityLabel={'Buka nota '+o.number+' '+rp(o.total)} accessibilityState={{expanded:expanded}} onPress={()=>onToggle()}>
  <View style={s.row}><View style={{flex:1,minWidth:0,gap:3}}><Text style={[s.value,s.detailValue]}>{o.customer}</Text><Text style={[s.muted,s.detailMuted]}>{o.number}</Text><Text style={[s.muted,s.detailMuted]}>{wib(o.createdAt)} · {o.status==='HANDED_OVER'?'Selesai':'Aktif'}</Text>
@@ -23,7 +23,8 @@ export function NotaTransactionRow({o,expanded,onToggle,connection,outletId,fina
  <View style={{height:1,backgroundColor:d.border}}/><Row detail label="Total nota" value={rp(o.total)}/>
  {o.handedAt&&<Row detail label="Diserahkan" value={wib(o.handedAt)}/>}
  {o.paidAt&&<Row detail label="Dibayar" value={wib(o.paidAt)+(o.method?' · '+(o.method==='cash'?'Cash':o.method.toUpperCase()):'')}/>}
- {o.payment==='PAID'&&o.method==='qris'&&(!staticOnly||o.paymentSource==='qris_static')&&connection&&outletId&&<QrisPaymentEvidence connection={connection} outletId={outletId} orderId={o.id}/>}
+ {o.payment==='PAID'&&paymentTimingLabel&&<View style={s.row}><Text style={[s.muted,s.detailMuted,{flex:1}]}>Waktu pembayaran</Text><Text style={[s.value,{color:c.positive,textAlign:'right',flexShrink:1}]}>{paymentTimingLabel}</Text></View>}
+ {o.payment==='PAID'&&o.method==='qris'&&(!staticOnly||o.paymentSource==='qris_static')&&connection&&outletId&&<QrisPaymentEvidence connection={connection} outletId={outletId} orderId={o.id} expected={o.paymentSource==='qris_static'}/>}
  </View>}
  </View>;
 }
