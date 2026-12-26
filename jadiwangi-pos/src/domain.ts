@@ -186,7 +186,7 @@ export function completionReceiptText(o:Order,outlet:Outlet,includeThanks=true){
 export function purgePreview(book:Book,at:string){const uris:string[]=[];const expire=(e?:Evidence)=>{if(e?.uri&&e.expiresAt<=at){uris.push(e.uri);return {...e,uri:''}}return e};return {book:{...book,orders:book.orders.map(o=>({...o,evidence:expire(o.evidence)})),expenses:book.expenses.map(e=>({...e,evidence:expire(e.evidence)!}))},uris}}
 
 // Dashboard and queue use the same selectors, so every tile's count equals its drill-down.
-export type OrderFilter='ACTIVE'|'TODAY'|'INCOME_TODAY'|'PROCESSING'|'OVERDUE'|'RECEIVED'|'IN_PROGRESS'|'READY'|'HANDED_OVER';
+export type OrderFilter='ACTIVE'|'TODAY'|'TODAY_ACTIVE'|'INCOME_TODAY'|'PROCESSING'|'OVERDUE'|'RECEIVED'|'IN_PROGRESS'|'READY'|'HANDED_OVER';
 export const LOYAL_CUSTOMER_SPEND=10_000_000;
 export const isAwaitingProduction=(o:Order)=>o.status==='RECEIVED'||o.status==='IN_PROGRESS';
 export const isActiveOrder=(o:Order)=>isAwaitingProduction(o)||o.status==='READY';
@@ -202,20 +202,20 @@ export const isLoyalCustomer=(book:Book,phone:string)=>paidCustomerSpend(book,ph
 export function selectOrders(book:Book,outletId:string,filter:OrderFilter,at:string,search=''):Order[]{
  const day=localDay(at),needle=search.trim().toLowerCase(),digits=needle.replace(/\D/g,'');
  const matching=[...new Map(book.orders.map(o=>[o.id,o])).values()].filter(o=>o.outletId===outletId&&(
-   filter==='ACTIVE'?isActiveOrder(o):filter==='TODAY'?o.status!=='CANCELLED'&&localDay(o.createdAt)===day:
+   filter==='ACTIVE'?isActiveOrder(o):filter==='TODAY_ACTIVE'?isActiveOrder(o)&&localDay(o.createdAt)===day:filter==='TODAY'?o.status!=='CANCELLED'&&localDay(o.createdAt)===day:
    filter==='INCOME_TODAY'?o.status!=='CANCELLED'&&o.payment==='PAID'&&Boolean(o.paidAt&&localDay(o.paidAt)===day):
    filter==='PROCESSING'?isAwaitingProduction(o):filter==='OVERDUE'?isOverdueOrder(o,at):o.status===filter
  )&&(!needle||`${o.customer} ${o.number} ${o.phone}`.toLowerCase().includes(needle)||(digits.length>=3&&o.phone.includes(digits.replace(/^0/,'62')))));
  return matching.sort((a,b)=>{
   if(filter==='INCOME_TODAY')return (b.paidAt??'').localeCompare(a.paidAt??'')||a.id.localeCompare(b.id);
   if(filter==='HANDED_OVER')return (b.handedAt??b.createdAt).localeCompare(a.handedAt??a.createdAt)||a.id.localeCompare(b.id);
-  // Express tasks always lead the operational queue; earliest due first within each group, including late tasks.
-  return Number(isExpressOrder(b))-Number(isExpressOrder(a))||Date.parse(a.dueAt)-Date.parse(b.dueAt)||a.createdAt.localeCompare(b.createdAt)||a.id.localeCompare(b.id);
+  // Express tasks always lead; newest created order first within both groups. Due time is only a deterministic tiebreaker.
+  return Number(isExpressOrder(b))-Number(isExpressOrder(a))||Date.parse(b.createdAt)-Date.parse(a.createdAt)||Date.parse(a.dueAt)-Date.parse(b.dueAt)||a.id.localeCompare(b.id);
  });
 }
 export function dashboardOrders(book:Book,outletId:string,at:string){
  const todayOrders=selectOrders(book,outletId,'TODAY',at),paid=selectOrders(book,outletId,'INCOME_TODAY',at);
- return {income:paid.reduce((a,o)=>a+o.total,0),turnover:todayOrders.reduce((a,o)=>a+o.total,0),today:todayOrders.length,processing:selectOrders(book,outletId,'PROCESSING',at).length,ready:selectOrders(book,outletId,'READY',at).length,overdue:selectOrders(book,outletId,'OVERDUE',at).length};
+ return {income:paid.reduce((a,o)=>a+o.total,0),turnover:todayOrders.reduce((a,o)=>a+o.total,0),today:todayOrders.length,todayActive:selectOrders(book,outletId,'TODAY_ACTIVE',at).length,processing:selectOrders(book,outletId,'PROCESSING',at).length,ready:selectOrders(book,outletId,'READY',at).length,overdue:selectOrders(book,outletId,'OVERDUE',at).length};
 }
 
 // Daily closing uses the outlet's Indonesian business day and actual laundry quantities.

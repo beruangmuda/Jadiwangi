@@ -1,5 +1,5 @@
 # PRD Jadiwangi POS — Kasir & Operasional Outlet
-**Revisi dokumen 2.13 | 26 Desember 2026 | Kandidat v0.3.5 build 9 untuk uji perangkat**
+**Revisi dokumen 2.14 | 26 Desember 2026 | Kandidat v0.3.5 build 9 untuk uji perangkat**
 Status: kandidat APK internal terhubung ke Supabase; fitur yang dinonaktifkan dan keterbatasan UAT di bawah wajib diperhatikan. Menggantikan rancangan v1.2 (foto order wajib, shift, WhatsApp otomatis dan skema staging lama).
 
 Versi aplikasi ditampilkan kecil di halaman login, Beranda dan pemilih outlet; bersumber dari konfigurasi build. Password login dapat ditampilkan sementara melalui Lihat/Sembunyi, kembali tersembunyi saat login atau aplikasi di latar belakang.
@@ -14,8 +14,8 @@ POS memudahkan pegawai menerima order, mengatur antrean, melunasi nota, menyerah
 - Customer tidak memiliki login POS; menerima nota/pemberitahuan WA melalui perangkat outlet sesuai consent. Scope diverifikasi server, bukan sekadar menu disembunyikan.
 
 ## 3. Beranda dan daftar order
-Empat kartu klik: Jumlah Order Hari Ini, Sedang Diproses, Siap Diambil/Antar, Order Terlambat. Masing-masing membuka daftar yang sesuai. Pemasukan/omzet dihapus dari pegawai, petty cash di menu sendiri. Navigasi bawah: Beranda, Order, tombol utama + Buat Order tengah, Petty Cash, Closing Hari Ini (tombol Log Out / Ganti Pegawai, bukan penghapusan histori).
-Semua antrean terlihat dan dapat digulir, tidak ada "lihat order lainnya" tersembunyi. Express selalu di atas, badge jelas; urut deadline/antrean. Kartu berisi pelanggan, nomor nota, layanan/status/deadline, harga dan label Lunas/Belum Lunas langsung di bawah nominal. Ikon mahkota setelah nama loyal customer jika spend pembayaran sah kumulatif > Rp10 juta (bukan nilai order belum dibayar).
+Empat kartu klik: Order Aktif Hari Ini (order dibuat hari ini yang masih aktif), Sedang Diproses, Siap Diambil/Antar, Order Terlambat. Masing-masing membuka daftar yang sesuai tanpa order selesai/batal; angka kartu sesuai hasil filter. Order selesai tetap ada di filter Selesai dan semua transaksi sah tetap masuk Closing/laporan. Pemasukan/omzet dihapus dari pegawai, petty cash di menu sendiri. Navigasi bawah: Beranda, Order, tombol utama + Buat Order tengah, Petty Cash, Closing Hari Ini (tombol Log Out / Ganti Pegawai, bukan penghapusan histori).
+Semua antrean terlihat dan dapat digulir, tidak ada "lihat order lainnya" tersembunyi. Express selalu di atas, badge jelas; dalam tiap kelompok order terbaru berdasarkan waktu dibuat tampil di atas, bukan urutan tanggal jatuh tempo. Kartu berisi pelanggan, nomor nota, layanan/status/deadline, harga dan label Lunas/Belum Lunas langsung di bawah nominal. Ikon mahkota setelah nama loyal customer jika spend pembayaran sah kumulatif > Rp10 juta (bukan nilai order belum dibayar).
 
 ## 4. Buat order
 1. Langkah pelanggan: cari nama/nomor WA dinormalisasi. Pelanggan lama pilih hasil lookup (nomor terisi, nama sama dibedakan), pelanggan baru isi nama + WA; setelah simpan berhasil, tambahkan kontak HP bila izin kontak tersedia dan belum duplikat. Tidak ada checklist izin WA di kasir. Pesan transaksi dibuka manual menggunakan nomor yang diberikan pelanggan; penghentian izin sebelumnya tetap dihormati. Marketing hanya jika opt-in sebelumnya yang sah tercatat pada nomor/outlet tersebut; pelanggan baru default tidak menyetujui promo.
