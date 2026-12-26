@@ -1,8 +1,8 @@
-# Jadiwangi App — Owner v1.6.1
+# Jadiwangi App — Owner v1.6.2
 
-**Dokumentasi terkini (25 Desember 2026): [PRD v2.3](docs/PRD.md)**. Profil EAS preview menghasilkan APK internal Owner.
+**Dokumentasi terkini (26 Desember 2026): [PRD v2.6](docs/PRD.md)**. Profil EAS preview menghasilkan APK internal Owner.
 
-Catatan versi di bawah adalah histori pengembangan, bukan konfigurasi runtime terkini. PRD v2.3 mengesampingkan instruksi lama yang bertentangan.
+Catatan versi di bawah adalah histori pengembangan, bukan konfigurasi runtime terkini. PRD v2.6 mengesampingkan instruksi lama yang bertentangan.
 
 # Jadiwangi Laundry 1.2.0 — Codex upgrade (Owner pilot)
 
