@@ -242,3 +242,15 @@ export async function posOwnerResetPassword(c:Connection,outlet:string,userId:st
  }
  if(res.data?.ok!==true)throw Error('Reset belum dapat dikonfirmasi. Coba lagi.');
 }
+
+export type ProductionWorker={actorId:string;label:string;employeeKey:string|null;active:boolean;washingKg:number;ironingKg:number;washingPieces:number;jobs:number};
+export type ProductionMonth={outletId:string;month:string;workers:ProductionWorker[];unassigned:{washingKg:number;ironingKg:number;washingPieces:number;jobs:number}};
+export async function posOwnerProduction(c:Connection,outlet:string,month:string):Promise<ProductionMonth>{
+ const db=ensure(c);const r=await db.rpc('jwpos_owner_production',{p_outlet:outlet,p_month:month+'-01'});fail(r.error);
+ const v=r.data as ProductionMonth;
+ if(!v||v.outletId!==outlet||v.month!==month||!Array.isArray(v.workers)||!v.unassigned||Object.values(v.unassigned).some(n=>typeof n!=='number'||!Number.isFinite(n)||n<0)||v.workers.some(w=>!w.actorId||typeof w.label!=='string'||[w.washingKg,w.ironingKg,w.washingPieces,w.jobs].some(n=>typeof n!=='number'||!Number.isFinite(n)||n<0)))throw Error('Data pekerjaan POS belum valid.');
+ return v;
+}
+export async function posOwnerLinkWorker(c:Connection,outlet:string,employee:string,actorId:string){
+ const db=ensure(c);const r=await db.rpc('jwpos_link_payroll_worker',{p_outlet:outlet,p_employee_key:employeeKey(employee),p_actor:actorId});fail(r.error);if(r.data?.ok!==true)throw Error('Hubungan akun belum tersimpan.');
+}

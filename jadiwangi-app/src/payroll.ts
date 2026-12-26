@@ -183,3 +183,10 @@ export function calculatePayroll(
     errors,
   };
 }
+
+/** Replace only enabled piece-rate fields with measured POS output; leave all
+ * other salary amounts and deductions untouched. Saving the slip remains explicit. */
+export function applyProductionToPayroll(input:PayrollInput,enabled:readonly (keyof PayrollInput)[],work:{washingKg:number;ironingKg:number;washingPieces:number}):PayrollInput{
+ if(![work.washingKg,work.ironingKg,work.washingPieces].every(v=>Number.isFinite(v)&&v>=0)||!Number.isInteger(work.washingPieces))throw Error('Data pekerjaan POS tidak valid.');
+ return {...input,...(enabled.includes('washingKg')?{washingKg:work.washingKg}:{}),...(enabled.includes('ironingKg')?{ironingKg:work.ironingKg}:{}),...(enabled.includes('washingPieces')?{washingPieces:work.washingPieces}:{})};
+}
