@@ -245,6 +245,13 @@ export async function posOwnerResetPassword(c:Connection,outlet:string,userId:st
 
 export type ProductionWorker={actorId:string;label:string;employeeKey:string|null;active:boolean;washingKg:number;ironingKg:number;washingPieces:number;jobs:number};
 export type ProductionMonth={outletId:string;month:string;workers:ProductionWorker[];unassigned:{washingKg:number;ironingKg:number;washingPieces:number;jobs:number}};
+export type ProductionRange=Omit<ProductionMonth,'month'>&{start:string;end:string};
+export async function posOwnerProductionRange(c:Connection,outlet:string,start:string,end:string):Promise<ProductionRange>{
+ const db=ensure(c);const r=await db.rpc('jwpos_owner_production_range',{p_outlet:outlet,p_start:start,p_end:end});fail(r.error);
+ const v=r.data as ProductionRange;
+ if(!v||v.outletId!==outlet||v.start!==start||v.end!==end||!Array.isArray(v.workers)||!v.unassigned||Object.values(v.unassigned).some(n=>typeof n!=='number'||!Number.isFinite(n)||n<0)||v.workers.some(w=>!w.actorId||typeof w.label!=='string'||[w.washingKg,w.ironingKg,w.washingPieces,w.jobs].some(n=>typeof n!=='number'||!Number.isFinite(n)||n<0)))throw Error('Data pekerjaan POS belum valid.');
+ return v;
+}
 export async function posOwnerProduction(c:Connection,outlet:string,month:string):Promise<ProductionMonth>{
  const db=ensure(c);const r=await db.rpc('jwpos_owner_production',{p_outlet:outlet,p_month:month+'-01'});fail(r.error);
  const v=r.data as ProductionMonth;
