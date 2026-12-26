@@ -22,7 +22,7 @@ const allStages:ProductionStage[]=['WASHING','DRYER','IRON_QUEUE','PACKING','REA
 export type StageEvent={stage:ProductionStage;at:string};
 export type ReceiptIdentity={phone?:string;address?:string;terms?:string};
 export type MessageSettings={readyIntro?:string;thankYou?:string;reviewUrl?:string;promoEnabled?:boolean;promoText?:string;ownerPhone?:string};
-export type Order={rowVersion?:number;cashReceived?:number;receiptIdentity?:ReceiptIdentity;messageSettings?:MessageSettings;marketingConsent?:boolean;id:string;outletId:string;number:string;customer:string;phone:string;consent:boolean;items:Item[];total:number;createdAt:string;dueAt:string;status:OrderStatus;payment:PaymentStatus;method:'cash'|'qris'|null;paidAt?:string;evidence?:Evidence;notices:Notice[];notes:string;shiftId?:string;readyAt?:string;handedAt?:string;deliveryMode?:DeliveryMode;shippingFee?:number;deliveryRadiusConfirmed?:boolean;paymentDeferred?:boolean;stage?:ProductionStage;stageHistory?:StageEvent[]};
+export type Order={rowVersion?:number;paymentSource?:'qris_static'|'midtrans';cashReceived?:number;receiptIdentity?:ReceiptIdentity;messageSettings?:MessageSettings;marketingConsent?:boolean;id:string;outletId:string;number:string;customer:string;phone:string;consent:boolean;items:Item[];total:number;createdAt:string;dueAt:string;status:OrderStatus;payment:PaymentStatus;method:'cash'|'qris'|null;paidAt?:string;evidence?:Evidence;notices:Notice[];notes:string;shiftId?:string;readyAt?:string;handedAt?:string;deliveryMode?:DeliveryMode;shippingFee?:number;deliveryRadiusConfirmed?:boolean;paymentDeferred?:boolean;stage?:ProductionStage;stageHistory?:StageEvent[]};
 export type Expense={id:string;outletId:string;category:Category;amount:number;vendor?:string;note:string;createdAt:string;date:string;evidence:Evidence;status:'SUBMITTED'|'APPROVED'|'NEEDS_REVISION';quantity?:number;unit?:string};
 export type Fund={id:string;outletId:string;amount:number;source:'external'|'drawer';at:string;shiftId?:string};
 export type Shift={id:string;outletId:string;openedAt:string;opening:number;closedAt?:string;counted?:number;expected?:number;variance?:number;reason?:string};
@@ -110,6 +110,14 @@ export function selectQrisPreview(order:Order):Order{
 export function confirmQrisPreview(order:Order,at:string):Order{
  if(order.payment!=='PENDING'||order.method!=='qris')throw Error('QRIS belum dimulai.');
  return {...order,payment:'PAID',paidAt:at};
+}
+export function normalizeQrisReference(value:string){return value.trim().replace(/\s+/g,'').toUpperCase()}
+export function staticQrisDetailsValid(order:Order,amount:number,reference:string,checked:boolean,evidence?:Evidence){
+ return ['UNPAID','FAILED','EXPIRED'].includes(order.payment)&&!['CANCELLED','HANDED_OVER'].includes(order.status)&&Number.isSafeInteger(amount)&&amount===order.total&&amount>0&&/^[A-Z0-9./_-]{4,80}$/.test(normalizeQrisReference(reference))&&checked&&!!evidence?.verified&&!!evidence.uri;
+}
+export function confirmStaticQrisPreview(order:Order,amount:number,reference:string,checked:boolean,evidence:Evidence,at:string):Order{
+ if(!staticQrisDetailsValid(order,amount,reference,checked,evidence))throw Error('Periksa nominal, referensi dan bukti QRIS terlebih dahulu.');
+ return {...order,payment:'PAID',method:'qris',paymentSource:'qris_static',paidAt:at};
 }
 export function recordReceiptPreview(order:Order,event:'receipt'|'completion',at:string):Order{
  if(event==='receipt'&&(order.status==='CANCELLED'||(order.payment!=='PAID'&&(!order.paymentDeferred||order.payment==='PENDING'))))throw Error('Pilih pembayaran terlebih dahulu.');

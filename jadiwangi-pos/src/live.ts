@@ -5,7 +5,7 @@ import * as SecureStore from 'expo-secure-store';
 import {File} from 'expo-file-system';
 import {validateJpeg} from './evidence';
 import {MAX_COMPRESSED_EVIDENCE_BYTES} from './evidenceCompression';
-import type {Book,Order,Outlet,Service,Evidence,ReceiptIdentity,MessageSettings} from './domain';
+import {normalizeQrisReference,staticQrisDetailsValid,type Book,type Order,type Outlet,type Service,type Evidence,type ReceiptIdentity,type MessageSettings} from './domain';
 export type LiveOutlet=Outlet&{role:'owner'|'super_admin'|'pegawai'};
 export type LiveBook=Book&{role:LiveOutlet['role'];identity:ReceiptIdentity;messages:MessageSettings;catalog:Service[]};
 export const connectedMode=process.env.EXPO_PUBLIC_POS_MODE==='live';
@@ -42,5 +42,18 @@ export async function posUploadExpense(id:string,outletId:string,amount:number,n
  const result=await posCommand(outletId,'expense',{id,amount,note});
  // Remove only our app-owned temporary photo after the server acknowledges the expense.
  if(Platform.OS!=='web'&&evidence.uri.includes('/pos-preview-evidence/')){try{new File(evidence.uri).delete()}catch{}}
+ return result;
+}
+
+export async function posConfirmStaticQris(order:Order,requestId:string,amount:number,reference:string,checked:boolean,evidence:Evidence){
+ if(!staticQrisDetailsValid(order,amount,reference,checked,evidence))throw Error('Periksa nominal, referensi dan bukti QRIS terlebih dahulu.');
+ const bytes=Platform.OS==='web'?await (await fetch(evidence.uri)).arrayBuffer():await new File(evidence.uri).arrayBuffer();
+ validateJpeg(bytes);if(bytes.byteLength>MAX_COMPRESSED_EVIDENCE_BYTES)throw Error('Foto bukti terlalu besar. Ambil ulang hingga maksimal 400 KB.');
+ const path=order.outletId+'/qris/'+requestId+'.jpg';
+ const upload=await db().storage.from('jwpos-shared-evidence').upload(path,bytes,{contentType:'image/jpeg',upsert:false});
+ if(upload.error&&!/already exists|duplicate/i.test(upload.error.message))fail(upload.error);
+ const result=await posCommand<Order>(order.outletId,'qris_static',{id:order.id,rowVersion:order.rowVersion,requestId,amount,reference:normalizeQrisReference(reference),checked});
+ if(result?.id!==order.id||result.payment!=='PAID'||result.method!=='qris'||result.paymentSource!=='qris_static')throw Error('Pembayaran belum dikonfirmasi. Muat ulang nota.');
+ if(Platform.OS!=='web'&&evidence.uri.includes('/pos-preview-evidence/'))try{new File(evidence.uri).delete()}catch{}
  return result;
 }

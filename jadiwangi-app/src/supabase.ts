@@ -178,6 +178,14 @@ export async function posOwnerEvidence(c:Connection,path:string):Promise<string>
  const {db}=await auth(c);const res=await db.storage.from('jwpos-shared-evidence').createSignedUrl(path,300);fail(res.error);if(!res.data?.signedUrl)throw Error('Foto tidak tersedia.');return res.data.signedUrl;
 }
 
+export type QrisProof={orderId:string;reference:string;amount:number;confirmedAt:string;expiresAt:string;storagePath:string|null};
+export async function posOwnerQrisProof(c:Connection,outlet:string,orderId:string):Promise<QrisProof|null>{
+ const db=ensure(c);const r=await db.rpc('jwpos_owner_qris_proof',{p_outlet:outlet,p_order:orderId});fail(r.error);
+ const v=r.data as QrisProof|null;if(v===null)return null;
+ if(!v||v.orderId!==orderId||typeof v.reference!=='string'||!Number.isSafeInteger(v.amount)||v.amount<=0||!Number.isFinite(Date.parse(v.confirmedAt))||!Number.isFinite(Date.parse(v.expiresAt))||(v.storagePath!==null&&(typeof v.storagePath!=='string'||!v.storagePath.startsWith(outlet+'/qris/'))))throw Error('Bukti QRIS belum valid.');
+ return v;
+}
+
 export async function posOwnerAdmin(c:Connection,outlet:string,action:string,data:object):Promise<void>{const {db}=await auth(c);const res=await db.rpc('jwpos_admin',{p_outlet:outlet,p_action:action,p_data:data});fail(res.error);}
 const posPurgeDay=new Map<string,string>();
 export async function posOwnerPurge(c:Connection,outlet:string){const d=jakartaDate();if(posPurgeDay.get(outlet)===d)return;posPurgeDay.set(outlet,d);try{const {db}=await auth(c);const r=await db.functions.invoke('pos-shared-purge',{body:{outletId:outlet}});if(r.error)posPurgeDay.delete(outlet);}catch{posPurgeDay.delete(outlet);}}
@@ -203,10 +211,10 @@ export async function posOwnerReport(c:Connection,outlet:string,year:number,mont
  const v=r.data as import('./liveReports').PosReport;if(!v||v.outletId!==outlet||v.year!==year||v.month!==month)throw Error('Laporan POS belum valid.');return v;
 }
 
-export async function posOwnerPeriod(c:Connection,outlet:string,start:string,end:string,offset=0,method:import('./posPeriod').PaymentFilter='all'):Promise<import('./posPeriod').PosPeriod>{
- const db=ensure(c);const args={p_outlet:outlet,p_start:start,p_end:end,p_offset:offset};const r=method==='all'?await db.rpc('jwpos_owner_period',args):await db.rpc('jwpos_owner_payment_period',{...args,p_method:method});fail(r.error);
+export async function posOwnerPeriod(c:Connection,outlet:string,start:string,end:string,offset=0,method:import('./posPeriod').PaymentFilter='all',paymentsOnly=false):Promise<import('./posPeriod').PosPeriod>{
+ const db=ensure(c);const args={p_outlet:outlet,p_start:start,p_end:end,p_offset:offset};const r=method==='all'&&!paymentsOnly?await db.rpc('jwpos_owner_period',args):await db.rpc('jwpos_owner_payment_period',{...args,p_method:method});fail(r.error);
  const v=r.data as import('./posPeriod').PosPeriod;
- if(!v||v.outletId!==outlet||v.start!==start||v.end!==end||v.offset!==offset||(method!=='all'&&v.paymentMethod!==method)||!Array.isArray(v.transactions)||!v.financial||!v.counts||Object.values(v.financial).some(n=>!Number.isFinite(n))||Object.values(v.counts).some(n=>!Number.isFinite(n))||(v.financeTransactions!==undefined&&(!Array.isArray(v.financeTransactions)||!Number.isSafeInteger(v.financeTransactionCount)||(v.financeTransactionCount??-1)<0)))throw Error('Laporan periode POS belum valid.');
+ if(!v||v.outletId!==outlet||v.start!==start||v.end!==end||v.offset!==offset||((method!=='all'||paymentsOnly)&&v.paymentMethod!==method)||!Array.isArray(v.transactions)||!v.financial||!v.counts||Object.values(v.financial).some(n=>!Number.isFinite(n))||Object.values(v.counts).some(n=>!Number.isFinite(n))||(v.financeTransactions!==undefined&&(!Array.isArray(v.financeTransactions)||!Number.isSafeInteger(v.financeTransactionCount)||(v.financeTransactionCount??-1)<0)))throw Error('Laporan periode POS belum valid.');
  return v;
 }
 

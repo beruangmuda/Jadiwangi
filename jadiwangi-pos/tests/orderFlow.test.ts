@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {emptyBook,outlets,services,priceItem,nextOrder,deliveryOption,productionRoute,advanceProduction,advanceOrder,stageLabel,expiry,deferPayment,selectQrisPreview,confirmQrisPreview,cashPayment,recordReceiptPreview,receiptText,completionReceiptText,readyText,dashboardOrders,cashExpected} from '../src/domain.ts';
+import {emptyBook,outlets,services,priceItem,nextOrder,deliveryOption,productionRoute,advanceProduction,advanceOrder,stageLabel,expiry,deferPayment,selectQrisPreview,confirmQrisPreview,confirmStaticQrisPreview,staticQrisDetailsValid,cashPayment,recordReceiptPreview,receiptText,completionReceiptText,readyText,dashboardOrders,cashExpected} from '../src/domain.ts';
 const at='2026-12-25T09:00:00.000Z',outlet=outlets[0],find=(id:string)=>services.find(s=>s.id===id)!;
 const create=(ids=['cks-reg'],delivery:'none'|'pickup'|'delivery'|'roundtrip'='none')=>nextOrder(emptyBook,outlet,'Pelanggan','081234567890',true,ids.map(id=>priceItem(find(id),5)),'','o',at,delivery);
 const proof={uri:'proof.jpg',capturedAt:at,expiresAt:expiry(at),verified:true};
@@ -30,4 +30,10 @@ test('shipping included in final payment and cash/dashboard totals, no duplicate
  const order=create(['cks-reg'],'roundtrip'),shift={id:'shift',outletId:outlet.id,openedAt:at,opening:10000};
  assert.throws(()=>cashPayment(order,52500,shift,at));const paid=cashPayment(order,62500,shift,at);
  const b={...emptyBook,orders:[paid],shifts:[shift]};assert.equal(dashboardOrders(b,outlet.id,at).income,62500);assert.equal(cashExpected(b,shift),72500);assert.throws(()=>cashPayment(paid,62500,shift,at));assert.throws(()=>selectQrisPreview(paid));
+});
+
+test('static QRIS requires exact amount, reference, photo and explicit merchant check',()=>{
+ const order=create();assert.equal(staticQrisDetailsValid(order,order.total,'REF1000',true,proof),true);
+ for(const [amount,reference,checked,evidence] of [[1,'REF1000',true,proof],[order.total,'',true,proof],[order.total,'REF1000',false,proof],[order.total,'REF1000',true,undefined]] as const)assert.equal(staticQrisDetailsValid(order,amount,reference,checked,evidence),false);
+ const paid=confirmStaticQrisPreview(order,order.total,'REF1000',true,proof,at);assert.equal(paid.payment,'PAID');assert.equal(paid.method,'qris');assert.equal(paid.paymentSource,'qris_static');assert.equal(staticQrisDetailsValid(paid,order.total,'REF1000',true,proof),false);
 });

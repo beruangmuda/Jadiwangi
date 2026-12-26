@@ -3,6 +3,7 @@ import {ActivityIndicator,AppState,Pressable,StyleSheet,Text,View,useWindowDimen
 import {payrollColors as c,formatPayrollRupiah as rp} from './PayrollScreen';
 import {ReportCalendar,ReportDateField} from './ReportCalendar';
 import {FilterDropdown} from './FilterDropdown';
+import {QrisPaymentEvidence} from './QrisPaymentEvidence';
 import {jakartaDate,type Outlet} from './finance';
 import {posOwnerPeriod,watchPosOwnerToday,type Connection} from './supabase';
 import {resolvePosPeriod,POS_PERIOD_OPTIONS,POS_PAYMENT_OPTIONS,type PaymentFilter,type PeriodSelection,type PeriodMode,type PosPeriod} from './posPeriod';
@@ -12,11 +13,12 @@ const wib=(s:string)=>new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'shor
 function Button({label,onPress,disabled=false}:{label:string;onPress:()=>void;disabled?:boolean}){return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.button,disabled&&{opacity:.4}]}><Text style={s.btn}>{label}</Text></Pressable>}
 function Row({label,value}:{label:string;value:string}){return <View style={s.row}><Text style={[s.muted,{flex:1}]}>{label}</Text><Text style={[s.value,{textAlign:'right',flexShrink:1}]}>{value}</Text></View>}
 function Metric({label,value,highlight=false,full=false}:{label:string;value:string;highlight?:boolean;full?:boolean}){return <View style={[s.metric,highlight&&s.highlight,full&&{flexGrow:0,flexBasis:"auto"}]}><Text style={s.muted}>{label}</Text><Text style={[s.big,highlight&&{color:accent}]}>{value}</Text></View>}
-type Props={kind:'finance'|'transactions';selection:PeriodSelection;onSelection:(p:PeriodSelection)=>void;connection?:Connection;outlet?:Outlet;demo:boolean;refreshKey:string};
+type Props={kind:'finance'|'transactions'|'income';selection:PeriodSelection;onSelection:(p:PeriodSelection)=>void;connection?:Connection;outlet?:Outlet;demo:boolean;refreshKey:string};
 export function PosPeriodReport({kind,selection,onSelection,connection,outlet,demo,refreshKey}:Props){
  const [today,setToday]=useState(jakartaDate),period=resolvePosPeriod(today,selection),[expanded,setExpanded]=useState(false),[calendar,setCalendar]=useState<'start'|'end'|null>(null),[start,setStart]=useState(period.start),[end,setEnd]=useState(period.end),[offset,setOffset]=useState(0),[detail,setDetail]=useState<string|null>(null),[retry,setRetry]=useState(0),[error,setError]=useState(''),[loading,setLoading]=useState(false),[result,setResult]=useState<{scope:string;data:PosPeriod}|null>(null);
  const [payment,setPayment]=useState<PaymentFilter>('all'),[paymentExpanded,setPaymentExpanded]=useState(false);
- const method=kind==='finance'?payment:'all';
+ const isFinance=kind==='finance'||kind==='income',paymentsOnly=kind==='income';
+ const method=isFinance?payment:'all';
  const {width,fontScale}=useWindowDimensions();
  const scope=JSON.stringify([outlet?.id,period.start,period.end,offset,method]),data=result?.scope===scope?result.data:null;
  useEffect(()=>{setStart(period.start);setEnd(period.end);setOffset(0);setDetail(null)},[period.start,period.end,outlet?.id]);
@@ -26,32 +28,32 @@ export function PosPeriodReport({kind,selection,onSelection,connection,outlet,de
  useEffect(()=>{
   if(!connection||!outlet||demo)return;
   let live=true,busy=false,pending=false;setError('');
-  async function load(){if(!live)return;setToday(jakartaDate());if(busy){pending=true;return}busy=true;setLoading(true);try{const data=await posOwnerPeriod(connection!,outlet!.id,period.start,period.end,offset,method);if(live){setResult({scope,data});setError('')}}catch(e){if(live)setError(e instanceof Error?e.message:'Laporan gagal dimuat.')}finally{busy=false;if(live)setLoading(false);if(pending&&live){pending=false;void load()}}}
+  async function load(){if(!live)return;setToday(jakartaDate());if(busy){pending=true;return}busy=true;setLoading(true);try{const data=await posOwnerPeriod(connection!,outlet!.id,period.start,period.end,offset,method,paymentsOnly);if(live){setResult({scope,data});setError('')}}catch(e){if(live)setError(e instanceof Error?e.message:'Laporan gagal dimuat.')}finally{busy=false;if(live)setLoading(false);if(pending&&live){pending=false;void load()}}}
   void load();let unsub=()=>{};try{unsub=watchPosOwnerToday(connection,outlet.id,()=>void load(),()=>{})}catch{};const timer=setInterval(()=>void load(),30000),app=AppState.addEventListener('change',st=>{if(st==='active')void load()});return()=>{live=false;unsub();clearInterval(timer);app.remove()};
- },[connection?.endpoint,connection?.token,outlet?.id,period.start,period.end,offset,method,retry,refreshKey,demo]);
+ },[connection?.endpoint,connection?.token,outlet?.id,period.start,period.end,offset,method,paymentsOnly,retry,refreshKey,demo]);
  const f=data?.financial,n=data?.counts;
  const stacked=width<350||fontScale>1.25;
  // Finance includes notes created OR paid in the selected period, without duplicates.
- const list=kind==='finance'?(data?.financeTransactions??data?.transactions??[]):(data?.transactions??[]);
- const totalNotes=kind==='finance'?(data?.financeTransactionCount??n?.orders??0):(n?.orders??0);
+ const list=isFinance?(data?.financeTransactions??data?.transactions??[]):(data?.transactions??[]);
+ const totalNotes=isFinance?(data?.financeTransactionCount??n?.orders??0):(n?.orders??0);
  const hasFinanceUnion=Array.isArray(data?.financeTransactions);
  return <View style={{gap:10}}>
- <Text style={s.label}>Periode laporan</Text><FilterDropdown<PeriodMode> label="Sortir periode" value={selection.mode} options={POS_PERIOD_OPTIONS} expanded={expanded} onExpandedChange={setExpanded} onChange={choose}/>
+ {!paymentsOnly&&<><Text style={s.label}>Periode laporan</Text><FilterDropdown<PeriodMode> label="Sortir periode" value={selection.mode} options={POS_PERIOD_OPTIONS} expanded={expanded} onExpandedChange={setExpanded} onChange={choose}/>
  {selection.mode==='range'&&<View style={s.block}><View style={width>=780?s.grid:s.stack}><ReportDateField target="start" date={start} onPress={()=>setCalendar('start')}/><ReportDateField target="end" date={end} onPress={()=>setCalendar('end')}/></View><Button label="Terapkan periode" onPress={apply} disabled={start>end||end>today}/></View>}
- <ReportCalendar visible={calendar!==null&&selection.mode==='range'} target={calendar??'start'} start={start} end={end} today={today} onSelect={pick} onClose={()=>setCalendar(null)}/>
+ <ReportCalendar visible={calendar!==null&&selection.mode==='range'} target={calendar??'start'} start={start} end={end} today={today} onSelect={pick} onClose={()=>setCalendar(null)}/></>}
 
- {kind==='finance'&&<><Text style={s.label}>Pembayaran</Text><FilterDropdown<PaymentFilter> label="Sortir pembayaran" value={payment} options={POS_PAYMENT_OPTIONS} expanded={paymentExpanded} onExpandedChange={setPaymentExpanded} onChange={value=>{setPayment(value);setOffset(0);setDetail(null)}}/></>}
+ {isFinance&&<><Text style={s.label}>Pembayaran</Text><FilterDropdown<PaymentFilter> label="Sortir pembayaran" value={payment} options={POS_PAYMENT_OPTIONS} expanded={paymentExpanded} onExpandedChange={setPaymentExpanded} onChange={value=>{setPayment(value);setOffset(0);setDetail(null)}}/></>}
  <Text style={[s.muted,{color:accent,fontWeight:'700'}]}>{period.label} · WIB</Text>
  {!connection||!outlet||demo?<Text style={s.muted}>Pilih outlet terhubung untuk melihat transaksi POS asli.</Text>:!data&&!error?<><ActivityIndicator color={accent}/><Text style={s.muted}>Memuat data periode ini…</Text></>:null}
  {!!error&&<View style={{gap:6}}><Text accessibilityRole="alert" style={{color:c.danger,fontSize:12}}>{data?'Data terakhir · ':''}{error}</Text><Button label="Muat ulang" onPress={()=>setRetry(v=>v+1)}/></View>}
- {data&&f&&n&&(kind==='finance'?<><Metric label={method==='all'?'Pemasukan POS':method==='cash'?'Pemasukan Cash':'Pemasukan QRIS'} value={rp(f.received)} highlight full/>{method==='all'?<><View style={[s.grid,stacked&&s.stack]}><Metric label="Omzet POS" value={rp(f.turnover)} full={stacked}/><Metric label="Belum lunas" value={rp(f.outstanding)} full={stacked}/></View><Row label="Tunai" value={rp(f.cash)}/><Row label="QRIS" value={rp(f.qris)}/><Row label="Belanja petty cash POS" value={rp(f.pettySpent)}/></>:null}<Row label="Pembayaran" value={qty(f.payments)+' transaksi'}/><Text style={s.muted}>{method==='all'?'Pemasukan berdasarkan tanggal pelunasan; omzet dan belum lunas berdasarkan tanggal order. Hanya transaksi POS tercatat.':'Pembayaran lunas berdasarkan tanggal pelunasan.'}</Text></>:<><View style={[s.grid,stacked&&s.stack]}><Metric label="Jumlah transaksi" value={qty(n.orders)} highlight full={stacked}/><Metric label="Jumlah kiloan" value={qty(n.kg)+' kg'} full={stacked}/></View><View style={[s.grid,stacked&&s.stack]}><Metric label="Jumlah satuan" value={qty(n.pcs)+' pcs'} full={stacked}/><Metric label="Karpet/gorden" value={qty(n.meters)+' m'} full={stacked}/></View><Text style={s.muted}>Tanggal order · berat aktual · tidak termasuk batal.</Text></>)}
+ {data&&f&&n&&(isFinance?<><Metric label={method==='all'?(paymentsOnly?'Pemasukan POS Hari Ini':'Pemasukan POS'):method==='cash'?'Pemasukan Cash':'Pemasukan QRIS'} value={rp(f.received)} highlight full/>{method==='all'&&!paymentsOnly?<><View style={[s.grid,stacked&&s.stack]}><Metric label="Omzet POS" value={rp(f.turnover)} full={stacked}/><Metric label="Belum lunas" value={rp(f.outstanding)} full={stacked}/></View><Row label="Tunai" value={rp(f.cash)}/><Row label="QRIS" value={rp(f.qris)}/><Row label="Belanja petty cash POS" value={rp(f.pettySpent)}/></>:method==='all'&&paymentsOnly?<><Row label="Cash" value={rp(f.cash)}/><Row label="QRIS" value={rp(f.qris)}/></>:null}<Row label="Pembayaran" value={qty(f.payments)+' transaksi'}/><Text style={s.muted}>{method==='all'&&!paymentsOnly?'Pemasukan berdasarkan tanggal pelunasan; omzet dan belum lunas berdasarkan tanggal order. Hanya transaksi POS tercatat.':'Pembayaran lunas berdasarkan tanggal pelunasan.'}</Text></>:<><View style={[s.grid,stacked&&s.stack]}><Metric label="Jumlah transaksi" value={qty(n.orders)} highlight full={stacked}/><Metric label="Jumlah kiloan" value={qty(n.kg)+' kg'} full={stacked}/></View><View style={[s.grid,stacked&&s.stack]}><Metric label="Jumlah satuan" value={qty(n.pcs)+' pcs'} full={stacked}/><Metric label="Karpet/gorden" value={qty(n.meters)+' m'} full={stacked}/></View><Text style={s.muted}>Tanggal order · berat aktual · tidak termasuk batal.</Text></>)}
  {data&&<View style={{gap:8}}>
  <View style={s.row}><Text style={s.label}>Nota transaksi</Text><Text style={s.muted}>{qty(totalNotes)} nota</Text></View>
- {kind==='finance'&&<Text style={s.muted}>{method!=='all'?'Nota yang dibayar pada periode ini.':hasFinanceUnion?'Order dibuat atau pembayaran diterima pada periode ini.':'Nota berdasarkan tanggal order.'}</Text>}
+ {isFinance&&<Text style={s.muted}>{(method!=='all'||paymentsOnly)?'Nota yang dibayar pada periode ini.':hasFinanceUnion?'Order dibuat atau pembayaran diterima pada periode ini.':'Nota berdasarkan tanggal order.'}</Text>}
  {!list.length?<Text style={s.muted}>Belum ada transaksi POS pada periode ini.</Text>:list.map(o=><View key={o.id} style={s.block}>
  <Pressable accessibilityRole="button" accessibilityLabel={'Buka nota '+o.number+' '+rp(o.total)} accessibilityState={{expanded:detail===o.id}} onPress={()=>setDetail(detail===o.id?null:o.id)}>
  <View style={s.row}><View style={{flex:1,minWidth:0,gap:3}}><Text style={s.value}>{o.customer}</Text><Text style={s.muted}>{o.number}</Text><Text style={s.muted}>{wib(o.createdAt)} · {o.status==='HANDED_OVER'?'Selesai':'Aktif'}</Text>
- {kind==='finance'&&o.paidInPeriod&&!o.orderInPeriod&&<Text style={[s.muted,{color:accent}]}>Pelunasan {o.paidAt?wib(o.paidAt):''}</Text>}
+ {isFinance&&o.paidInPeriod&&!o.orderInPeriod&&<Text style={[s.muted,{color:accent}]}>Pelunasan {o.paidAt?wib(o.paidAt):''}</Text>}
  </View><View style={{alignItems:'flex-end',gap:3,flexShrink:1}}><Text style={[s.value,{fontSize:15}]}>{rp(o.total)}</Text><Text style={[s.muted,{color:o.payment==='PAID'?c.positive:c.danger}]}>{o.payment==='PAID'?'Lunas':'Belum lunas'} {detail===o.id?'⌃':'⌄'}</Text></View></View>
  </Pressable>
  {detail===o.id&&<View style={{gap:8}}><View style={{height:1,backgroundColor:c.border}}/>
@@ -60,6 +62,7 @@ export function PosPeriodReport({kind,selection,onSelection,connection,outlet,de
  {o.total-o.items.reduce((sum,i)=>sum+i.amount,0)>0&&<Row label="Ongkir" value={rp(o.total-o.items.reduce((sum,i)=>sum+i.amount,0))}/>}
  <View style={{height:1,backgroundColor:c.border}}/><Row label="Total nota" value={rp(o.total)}/>
  {o.paidAt&&<Row label="Dibayar" value={wib(o.paidAt)+(o.method?' · '+(o.method==='cash'?'Cash':o.method.toUpperCase()):'')}/>}
+ {o.payment==='PAID'&&o.method==='qris'&&connection&&outlet&&<QrisPaymentEvidence key={o.id} connection={connection} outletId={outlet.id} orderId={o.id}/>}
  </View>}
  </View>)}
  {(totalNotes>25||offset>0)&&<View style={s.row}><Button label="‹ Sebelumnya" disabled={loading||offset===0} onPress={()=>{setOffset(Math.max(0,offset-25));setDetail(null)}}/><Text style={s.muted}>{list.length?offset+1+'–'+Math.min(offset+list.length,totalNotes):'0 nota'}</Text><Button label="Berikutnya ›" disabled={loading||offset+list.length>=totalNotes} onPress={()=>{setOffset(offset+25);setDetail(null)}}/></View>}

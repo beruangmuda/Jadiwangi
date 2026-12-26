@@ -27,3 +27,9 @@ RPC period tetap kompatibel dengan versi sebelumnya. Tambahan financeTransaction
 
 ### v10 — Filter pembayaran Owner
 RPC jwpos_owner_payment_period menerima metode cash/qris; Owner/outlet scoped, hanya pembayaran lunas berdasarkan tanggal pelunasan inklusif WIB, paging 25 nota dan agregat dihitung sebelum paging. Semua tetap memakai RPC v9 tanpa perubahan; QRIS pending tidak dihitung. Tidak mengaktifkan Midtrans atau mengubah transaksi.
+
+### v11 — QRIS Static (konfirmasi manual)
+POS memeriksa transaksi merchant, memasukkan nominal persis dan referensi unik outlet, foto JPEG maksimal 400 KB, centang konfirmasi. Command jwpos_sync qris_static mengunci outlet/order, memvalidasi ownership file dan ukuran Storage, menolak stale/duplicate/ref/amount, menyimpan status PAID QRIS dengan paymentSource qris_static dan audit atomik. Owner-only RPC jwpos_owner_qris_proof menyediakan metadata dan signed URL via bucket privat; thumbnail lazy saat nota dibuka. Bukti tidak diteruskan WA dan kedaluwarsa dua bulan, existing purge membersihkan file. Gateway Midtrans Payment Link masih belum terintegrasi.
+
+### v12 — Detail Pemasukan Beranda
+RPC payment period menerima all untuk gabungan pembayaran lunas Cash/QRIS pada tanggal pelunasan saja, termasuk nota order lama, bukan union omzet. Kartu Pemasukan Beranda Owner dapat expand daftar nota, filter metode dan detail foto QRIS Static.
