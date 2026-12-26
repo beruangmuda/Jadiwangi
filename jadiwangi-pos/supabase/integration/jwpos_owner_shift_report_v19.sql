@@ -24,7 +24,12 @@ create trigger jwpos_shift_owner_pulse after insert or update on jwpos_shared.sh
 create function jwpos_shared.shift_note(p_id uuid,s jsonb) returns jsonb language sql immutable security invoker set search_path='' as $$
  select jsonb_build_object('id',p_id,'number',s->>'number','customer',s->>'customer','createdAt',s->>'createdAt',
  'paidAt',s->>'paidAt','handedAt',s->>'handedAt','status',s->>'status','payment',s->>'payment','total',(s->>'total')::bigint,
- 'method',s->>'method','paymentSource',s->>'paymentSource','items',(select coalesce(jsonb_agg(jsonb_build_object('label',i->>'name','actual',i->'actual','billable',i->'billable','unit',i->>'unit','amount',i->'subtotal','price',i->'price','speed',i->'speed','dettol',i->'dettol','addonPrice',i->'addonPrice','softener',i->'softener','softenerPrice',i->'softenerPrice')),'[]'::jsonb) from jsonb_array_elements(s->'items') i))
+ 'method',s->>'method','paymentSource',s->>'paymentSource',
+ 'paymentTiming',case when s->>'payment' is distinct from 'PAID' or s->>'paidAt' is null then null
+  when s->>'readyAt' is not null and (s->>'paidAt')::timestamptz >= (s->>'readyAt')::timestamptz then 'pickup'
+  when coalesce((s->>'paymentDeferred')::boolean,false) then 'before_pickup'
+  else 'upfront' end,
+ 'items',(select coalesce(jsonb_agg(jsonb_build_object('label',i->>'name','actual',i->'actual','billable',i->'billable','unit',i->>'unit','amount',i->'subtotal','price',i->'price','speed',i->'speed','dettol',i->'dettol','addonPrice',i->'addonPrice','softener',i->'softener','softenerPrice',i->'softenerPrice')),'[]'::jsonb) from jsonb_array_elements(s->'items') i))
 $$;
 revoke all on function jwpos_shared.shift_note(uuid,jsonb) from public,anon,authenticated;
 -- Capture verified transitions only. Draft quote subtransactions roll back
@@ -39,7 +44,7 @@ begin
  if sid is null then return new;end if;
  if tg_op='INSERT' then insert into jwpos_shared.shift_events values(sid,new.id,'created',stamp,'{}') on conflict do nothing;end if;
  if new.snapshot->>'payment'='PAID' and prev->>'payment' is distinct from 'PAID' then
-  insert into jwpos_shared.shift_events values(sid,new.id,'paid',stamp,jsonb_build_object('amount',(new.snapshot->>'total')::bigint,'method',new.snapshot->>'method')) on conflict do nothing;
+  insert into jwpos_shared.shift_events values(sid,new.id,'paid',stamp,jsonb_build_object('amount',(new.snapshot->>'total')::bigint,'method',new.snapshot->>'method','note',jwpos_shared.shift_note(new.id,new.snapshot))) on conflict do nothing;
  end if;
  if new.snapshot->>'status'='HANDED_OVER' and prev->>'status' is distinct from 'HANDED_OVER' and new.snapshot->>'payment'='PAID' then
   insert into jwpos_shared.shift_events values(sid,new.id,'handed',stamp,jwpos_shared.shift_note(new.id,new.snapshot)) on conflict do nothing;
@@ -78,17 +83,34 @@ begin
  if rec.business_date<>d then raise exception 'CLOSING_DAY_CHANGED';end if;
  perform jwpos_shared.close_with_report(p_outlet,jsonb_build_object('expectedDay',d::text));
  stamp:=clock_timestamp();
+ -- New-order counts use status at this closing. Payment receipts use the
+ -- actual payment event, not the order date or handover date.
  with ev as(select * from jwpos_shared.shift_events where shift_id=rec.id),
  created as(select e.order_id,e.happened_at,o.snapshot s from ev e join jwpos_shared.orders o on o.id=e.order_id and o.outlet_id=p_outlet where e.kind='created' and o.snapshot->>'status'<>'CANCELLED'),
- paid as(select payload p from ev where kind='paid'),
- deferred as(select order_id,happened_at,s from created where coalesce((s->>'paymentDeferred')::boolean,false)),
+ paid as(select e.order_id,e.happened_at,e.payload p,
+    exists(select 1 from ev c where c.order_id=e.order_id and c.kind='created') created_here,
+    -- Preserve the recorded payment even if a subsequent state changes.
+    case when o.snapshot->>'payment'='PAID'
+       and (o.snapshot->>'total')::bigint=(e.payload->>'amount')::bigint
+       and o.snapshot->>'method' is not distinct from e.payload->>'method'
+       and o.snapshot->>'paidAt' is not distinct from e.payload->'note'->>'paidAt'
+      then jwpos_shared.shift_note(e.order_id,o.snapshot)
+      else e.payload->'note' end note
+    from ev e left join jwpos_shared.orders o on o.id=e.order_id and o.outlet_id=p_outlet where e.kind='paid'),
+ unpaid as(select order_id,happened_at,s from created where s->>'payment' is distinct from 'PAID'),
  handed as(select payload p,happened_at from ev where kind='handed')
  select jsonb_build_object(
- 'orderCount',(select count(*) from created),'totalPayment',coalesce((select sum((p->>'amount')::bigint) from paid),0),
+ 'orderCount',(select count(*) from created),
+ 'newPaid',jsonb_build_object(
+   'cash',(select count(*) from created where s->>'payment'='PAID' and s->>'method'='cash'),
+   'qris',(select count(*) from created where s->>'payment'='PAID' and s->>'method'='qris'),
+   'other',(select count(*) from created where s->>'payment'='PAID' and coalesce(s->>'method','') not in('qris','cash'))),
+ 'totalPayment',coalesce((select sum((p->>'amount')::bigint) from paid),0),
  'cash',coalesce((select sum((p->>'amount')::bigint) from paid where p->>'method'='cash'),0),
- 'qris',coalesce((select sum((p->>'amount')::bigint) from paid where p->>'method' in('qris','transfer')),0),
- 'other',coalesce((select sum((p->>'amount')::bigint) from paid where coalesce(p->>'method','') not in('qris','transfer','cash')),0),
- 'deferred',coalesce((select jsonb_agg(jwpos_shared.shift_note(order_id,s) order by happened_at desc,order_id) from deferred),'[]'::jsonb),
+ 'qris',coalesce((select sum((p->>'amount')::bigint) from paid where p->>'method'='qris'),0),
+ 'other',coalesce((select sum((p->>'amount')::bigint) from paid where coalesce(p->>'method','') not in('qris','cash')),0),
+ 'unpaid',coalesce((select jsonb_agg(jwpos_shared.shift_note(order_id,s) order by happened_at desc,order_id) from unpaid),'[]'::jsonb),
+ 'payments',coalesce((select jsonb_agg(note||jsonb_build_object('createdInShift',created_here) order by happened_at desc,order_id) from paid),'[]'::jsonb),
  'handovers',coalesce((select jsonb_agg(p order by happened_at desc,p->>'id') from handed),'[]'::jsonb),
  'pettyBalance',jwpos_shared.balance(p_outlet)) into body;
  update jwpos_shared.shifts set closed_at=stamp,report=body where id=rec.id;

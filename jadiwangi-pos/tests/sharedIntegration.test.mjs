@@ -235,10 +235,60 @@ test('shared POS: authenticated owner/staff isolation, exact catalog, receipt se
  await assert.rejects(call(A,'checkout_prepare',{...request,total:60000,id:randomUUID(),...guard}),/SHIFT_FORBIDDEN/);
  await login(owner);const frozen=(await shiftReports()).find(x=>x.shiftId===sa.shiftId);
  assert.equal(frozen.report.orderCount,2);assert.equal(frozen.report.totalPayment,120000);assert.equal(frozen.report.cash,60000);assert.equal(frozen.report.qris,60000);
- assert.equal(frozen.report.deferred.length,1);assert.equal(frozen.report.deferred[0].id,defer.id);assert.equal(frozen.report.deferred[0].payment,'UNPAID');assert.equal(frozen.report.handovers[0].id,paidQr.id);
- assert.equal(frozen.report.handovers[0].paymentSource,'qris_static');assert.ok(frozen.report.handovers[0].items.length);assert.ok(!JSON.stringify(frozen).includes('phone'));assert.ok(!JSON.stringify(frozen).includes('storagePath'));assert.ok((await ownerProof(A,paidQr.id)).storagePath);assert.equal(await ownerProof(B,paidQr.id),null);
+ assert.deepEqual(frozen.report.newPaid,{cash:0,qris:1,other:0});assert.equal(frozen.report.payments.length,2);assert.equal(frozen.report.payments.find(o=>o.id===latePaid.id).createdInShift,false);assert.equal(frozen.report.payments.find(o=>o.id===paidQr.id).createdInShift,true);assert.equal(frozen.report.unpaid.length,1);assert.equal(frozen.report.unpaid[0].id,defer.id);assert.equal(frozen.report.unpaid[0].payment,'UNPAID');assert.equal(frozen.report.handovers[0].id,paidQr.id);
+ assert.equal(frozen.report.handovers[0].paymentSource,'qris_static');assert.equal(frozen.report.handovers[0].paymentTiming,'upfront');assert.ok(frozen.report.handovers[0].items.length);assert.ok(!JSON.stringify(frozen).includes('phone'));assert.ok(!JSON.stringify(frozen).includes('storagePath'));assert.ok((await ownerProof(A,paidQr.id)).storagePath);assert.equal(await ownerProof(B,paidQr.id),null);
  await login(staff);await assert.rejects(ownerProof(A,paidQr.id),/OWNER_ONLY/);await call(A,'order',{...defer,payment:'PAID',method:'cash',cashReceived:60000,expectedShiftId:sb.shiftId,expectedDay:sb.day});
  await closeShift(sb.shiftId);await login(owner);const shifts=await shiftReports();assert.deepEqual(shifts.find(x=>x.shiftId===sa.shiftId),frozen);assert.equal(shifts.find(x=>x.shiftId===sb.shiftId).report.totalPayment,60000);assert.equal(shifts.find(x=>x.shiftId===sb.shiftId).report.orderCount,0);
+ // Final review fixture: six new orders, three QRIS + one Cash paid,
+ // two unpaid; three previous orders handed over, just one paid now.
+ await login(staff);
+ const olderShift=await startShift(),olderGuard={expectedShiftId:olderShift.shiftId,expectedDay:olderShift.day};
+ const makeShiftOrder=async(mode,g)=>{
+  const draft=await call(A,'checkout_prepare',{...request,total:60000,id:randomUUID(),...g});
+  if(mode==='qris_static'){
+   const rid=randomUUID();
+   await q("insert into storage.objects(bucket_id,name,owner_id,metadata) values('jwpos-shared-evidence',$1,$2,$3)",[A+'/qris/'+rid+'.jpg',staff,JSON.stringify({size:120000,mimetype:'image/jpeg'})]);
+   return call(A,'checkout_finalize',{id:draft.id,rowVersion:draft.rowVersion,mode,requestId:rid,amount:60000,reference:'SHIFT-'+rid.toUpperCase(),checked:true,...g});
+  }
+  return call(A,'checkout_finalize',{id:draft.id,rowVersion:draft.rowVersion,mode,...(mode==='cash'?{cashReceived:60000}:{}),...g});
+ };
+ const readyOrder=async(o,g)=>{
+  for(const stage of ['WASHING','DRYER','IRON_QUEUE','PACKING','READY'])o=await call(A,'order',{...o,status:stage==='READY'?'READY':'IN_PROGRESS',stage,...g});
+  return o;
+ };
+ const previousQr=await readyOrder(await makeShiftOrder('qris_static',olderGuard),olderGuard);
+ const previousCash=await readyOrder(await makeShiftOrder('cash',olderGuard),olderGuard);
+ let duePickup=await readyOrder(await makeShiftOrder('deferred',olderGuard),olderGuard);
+ await closeShift(olderShift.shiftId);
+ const finalShift=await startShift(),finalGuard={expectedShiftId:finalShift.shiftId,expectedDay:finalShift.day};
+ const threeQr=[];for(let i=0;i<3;i++)threeQr.push(await makeShiftOrder('qris_static',finalGuard));
+ const justCash=await makeShiftOrder('cash',finalGuard);
+ const twoUnpaid=[await makeShiftOrder('deferred',finalGuard),await makeShiftOrder('deferred',finalGuard)];
+ // Unpaid handover is rejected before recording any money or handover.
+ await assert.rejects(call(A,'order',{...duePickup,status:'HANDED_OVER',...finalGuard}),/INVALID_TRANSITION/);
+ const pickupRid=randomUUID(),pickupProof={id:duePickup.id,rowVersion:duePickup.rowVersion,requestId:pickupRid,amount:60000,reference:'SHIFT-'+pickupRid.toUpperCase(),checked:true,...finalGuard};
+ await assert.rejects(call(A,'qris_static',pickupProof),/QRIS_PHOTO_REQUIRED/);
+ await q("insert into storage.objects(bucket_id,name,owner_id,metadata) values('jwpos-shared-evidence',$1,$2,$3)",[A+'/qris/'+pickupRid+'.jpg',staff,JSON.stringify({size:120000,mimetype:'image/jpeg'})]);
+ duePickup=await call(A,'qris_static',pickupProof);
+ await call(A,'qris_static',pickupProof); // retry: never a second payment
+ for(const o of [previousQr,previousCash,duePickup])await call(A,'order',{...o,status:'HANDED_OVER',...finalGuard});
+ await closeShift(finalShift.shiftId);
+ await login(owner);const finalReport=(await shiftReports()).find(s=>s.shiftId===finalShift.shiftId).report;
+ assert.equal(finalReport.orderCount,6);assert.deepEqual(finalReport.newPaid,{qris:3,cash:1,other:0});
+ assert.deepEqual(new Set(finalReport.unpaid.map(o=>o.id)),new Set(twoUnpaid.map(o=>o.id)));
+ assert.equal(finalReport.totalPayment,300000);assert.equal(finalReport.qris,240000);assert.equal(finalReport.cash,60000);
+ assert.equal(finalReport.payments.length,5);assert.equal(finalReport.payments.filter(o=>o.method==='qris').length,4);
+ assert.equal(finalReport.payments.find(o=>o.id===justCash.id).method,'cash');
+ assert.equal(finalReport.payments.filter(o=>!o.createdInShift).reduce((sum,o)=>sum+o.total,0),60000);
+ assert.deepEqual(new Set(finalReport.handovers.map(o=>o.id)),new Set([previousQr.id,previousCash.id,duePickup.id]));
+ assert.equal(finalReport.handovers.find(o=>o.id===previousQr.id).paymentTiming,'upfront');
+ assert.equal(finalReport.handovers.find(o=>o.id===duePickup.id).paymentTiming,'pickup');
+ assert.equal(finalReport.handovers.find(o=>o.id===previousCash.id).method,'cash');
+ assert.equal(finalReport.payments.some(o=>o.id===previousQr.id||o.id===previousCash.id),false);
+ assert.ok((await ownerProof(A,previousQr.id)).storagePath);assert.ok((await ownerProof(A,duePickup.id)).storagePath);assert.equal(await ownerProof(A,previousCash.id),null);
+ // Settling a previously unpaid note on another shift cannot rewrite the frozen report.
+ await login(staff);const follow=await startShift();await call(A,'order',{...twoUnpaid[0],payment:'PAID',method:'cash',cashReceived:60000,expectedShiftId:follow.shiftId,expectedDay:follow.day});await closeShift(follow.shiftId);
+ await login(owner);assert.deepEqual((await shiftReports()).find(s=>s.shiftId===finalShift.shiftId).report,finalReport);
  await login(other);const nextShift=await startShift();assert.notEqual(nextShift.shiftId,sa.shiftId);assert.deepEqual(await startShift(),nextShift);
  // Simulated night rollover: keep prior-day unresolved, new session current day.
  await db.exec('reset role');await q("update jwpos_shared.shifts set business_date=$2,started_at=started_at-interval '1 day' where id=$1",[nextShift.shiftId,closeday.yesterday]);
