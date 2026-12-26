@@ -45,3 +45,6 @@ Aktivitas stage/assignment mencatat identitas Auth server-side; washing start/se
 
 ### v16 — Rentang produktivitas POS
 Owner-only jwpos_owner_production_range mengambil agregat dari production_work menurut tanggal selesai inklusif WIB dengan batas akhir eksklusif hari berikutnya; akses tabel langsung tetap ditolak. Mode Bulanan tetap menggunakan RPC v15 untuk pengisian slip; mode Rentang Tanggal hanya laporan, tidak dapat menimpa gaji bulanan.
+
+### v17 — Produktivitas Saya pada Closing
+RPC jwpos_my_production(p_outlet) hanya mengembalikan aktivitas yang selesai dan diatribusikan ke auth.uid() pada outlet yang diizinkan; tidak menerima ID pegawai. Kartu Closing menampilkan Hari Ini di atas, Total Bulan Ini di bawah (cuci kg, setrika kg, cuci pcs), tanggal selesai WIB, sinkron berkala dan saat kembali aktif. Hari baru mereset angka harian saja; akumulasi bulan baru dihitung dari awal bulan, riwayat tidak dihapus. Tidak memperlihatkan gaji atau angka pegawai lain.

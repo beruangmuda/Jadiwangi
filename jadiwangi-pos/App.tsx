@@ -8,6 +8,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as ImagePicker from 'expo-image-picker';import * as ImageManipulator from 'expo-image-manipulator';import * as Crypto from 'expo-crypto';import {File,Directory,Paths} from 'expo-file-system';
 import {c,radius} from './src/theme';
 import {Icon,type IconName} from './src/icon';
+import {WorkerClosingSummary} from './src/WorkerClosingSummary';
 import {categories,outlets,servicesForOutlet,dettolFor,softenerFor,phoneNumber,customerMessagePermissions,emptyBook,priceItem,nextOrder,nextReceiptNumber,advanceOrder,cashPayment,activeShift,findRegisteredCustomers,registeredCustomers,type RegisteredCustomer,fundBalance,pettySummary,addFund,addExpense,closingState,closeDayPreview,expiry,fmtDate,localDay,millisecondsUntilWibMidnight,rupiah,receiptText,purgePreview,totalOf,selectOrders,dashboardOrders,isExpressOrder,isOverdueOrder,overdueMinutes,isLoyalCustomer,deliveryOptions,deliveryOption,advanceProduction,productionLabels,productionRoute,currentProductionStage,nextProductionStage,stageLabel,deferPayment,selectQrisPreview,confirmQrisPreview,staticQrisDetailsValid,confirmStaticQrisPreview,completionReceiptText,type DeliveryMode,type OrderFilter,type Book,type Order,type Item,type Evidence,type Expense,type Category,type Shift,type Service} from './src/domain';
 import {ensureCustomerContact} from './src/phoneContacts';
 import {validateJpeg} from './src/evidence';
@@ -235,6 +236,7 @@ function DailyClosingPanel({book,outletId,clock,onClose,live,worker,onLogout}:{l
  <Card style={{flex:1,minWidth:0}}><View style={s.tileIcon}><Icon name="ready"/></View><Text style={s.stat}>{quantity(totals.pcs)} pcs</Text><Text style={s.label}>Jumlah Satuan</Text>{totals.meters>0&&<Text style={s.small}>{quantity(totals.meters)} m (karpet/gorden)</Text>}</Card>
  </View>
  <Card style={{minHeight:96,flexDirection:'row',alignItems:'center',gap:12}}><View style={s.tileIcon}><Icon name="wallet"/></View><Text style={[s.label,{flex:1}]}>Sisa{String.fromCharCode(10)}Petty Cash</Text><Text adjustsFontSizeToFit numberOfLines={1} style={{color:c.brandDeep,fontWeight:'900',fontSize:27,maxWidth:'55%'}}>{rupiah(totals.pettyBalance)}</Text></Card>
+ {live&&worker&&<WorkerClosingSummary key={outletId+'|'+worker} outletId={outletId} day={localDay(clock)}/>}
  <Button label={saving?'Menyimpan…':live?(saved?'Perbarui Closing Hari Ini':'Closing Hari Ini'):unchanged?'Closing tersimpan (uji)':saved?'Closing Hari Ini (perbarui)':'Closing Hari Ini'} disabled={(!live&&unchanged)||saving} onPress={async()=>{setSaving(true);try{await onClose()}finally{setSaving(false)}}}/>
  <Text style={[s.small,{textAlign:'center'}]}>{live?(saved?'Rekap dapat dibaca dari Jadiwangi App.':'Rekap akan disimpan di Supabase.'):(unchanged?'Tersimpan lokal • belum tersinkron ke Jadiwangi App':'Rekap uji lokal • sinkronisasi Owner belum aktif')}</Text>{onLogout&&<Button label="Log Out / Ganti Pegawai" onPress={onLogout} disabled={saving} kind="outline"/>}
  </>;

@@ -4,6 +4,7 @@ import {AppState,Platform} from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import {File} from 'expo-file-system';
 import {validateJpeg} from './evidence';
+import {validateMyProduction,type MyProduction} from './myProduction';
 import {MAX_COMPRESSED_EVIDENCE_BYTES} from './evidenceCompression';
 import {normalizeQrisReference,staticQrisDetailsValid,type Book,type Order,type Outlet,type Service,type Evidence,type ReceiptIdentity,type MessageSettings} from './domain';
 export type LiveOutlet=Outlet&{role:'owner'|'super_admin'|'pegawai'};
@@ -49,6 +50,10 @@ export async function posBook(id:string):Promise<LiveBook>{
  const catalog:Service[]=data.catalog.filter((x:any)=>x.kind==='service').map((x:any)=>({id:x.code,name:(['Bed Cover','Selimut'].includes(x.category)?x.category+' ':'')+x.item_name+(x.speed==='express'?' · Express 6 Jam':x.speed==='regular'?' · Regular':''),item:x.item_name,group:x.category,unit:x.unit,price:Number(x.unit_price),min:Number(x.minimum_quantity??0),minutes:x.turnaround_minutes,speed:x.speed}));
  const expenses=await Promise.all(data.expenses.map(async (e:any)=>{const path=e.evidence?.storagePath;if(path){const signed=await db().storage.from('jwpos-shared-evidence').createSignedUrl(path,600);return {...e,evidence:{...e.evidence,uri:signed.data?.signedUrl??''}};}return e}));
  return {...data,catalog,expenses,checkoutDrafts:(data.checkoutDrafts??[]).map((o:Order)=>({...o,messageSettings:data.messages??{}})),orders:data.orders.map((o:Order)=>({...o,messageSettings:data.messages??{}}))};
+}
+export async function posMyProduction(outletId:string):Promise<MyProduction>{
+ const r=await db().rpc('jwpos_my_production',{p_outlet:outletId});fail(r.error);
+ return validateMyProduction(r.data,outletId);
 }
 export async function posUploadExpense(id:string,outletId:string,amount:number,note:string,evidence:Evidence){
  if(!evidence.verified||!evidence.uri)throw Error('Foto bukti wajib.');
