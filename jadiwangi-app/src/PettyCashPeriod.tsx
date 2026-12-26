@@ -27,14 +27,14 @@ export function PettyCashPeriod({connection,outletId,start,end,total,refreshKey}
  const detailTotal=rows?.reduce((sum,row)=>sum+row.amount,0);
  return <View style={s.block}>
   <Pressable accessibilityRole="button" accessibilityLabel="Penggunaan petty cash" accessibilityState={{expanded:open}} style={s.heading} onPress={()=>setOpen(v=>!v)}>
-   <View style={{flex:1,minWidth:0,gap:3}}><Text style={s.title}>Penggunaan Petty Cash</Text><Text style={s.muted}>Belanja outlet pada periode ini</Text></View>
+   <View style={{flex:1,minWidth:0,gap:3}}><Text style={s.title}>Penggunaan Petty Cash</Text></View>
    <View style={{alignItems:'flex-end',gap:3}}><Text style={s.amount}>{rp(total)}</Text><Text style={{color:accent,fontWeight:'800',fontSize:18}}>{open?'⌃':'⌄'}</Text></View>
   </Pressable>
   {open&&<View style={s.detailPanel}>
    {loading&&<ActivityIndicator color={accent}/>}
    {!!error&&<View style={{gap:6}}><Text accessibilityRole="alert" style={{color:d.danger,fontSize:12}}>{rows?'Data terakhir · ':''}{error}</Text><Pressable accessibilityRole="button" onPress={()=>setRetry(v=>v+1)} style={s.retry}><Text style={[s.title,s.detailTitle]}>Muat ulang</Text></Pressable></View>}
-   {rows&&<>{!loading&&!error&&detailTotal!==total&&<Text accessibilityRole="alert" style={[s.muted,s.detailMuted]}>Rincian {rp(detailTotal!)} belum cocok dengan total laporan. Data sedang diperbarui; periksa kembali.</Text>}<Text style={[s.muted,s.detailMuted]}>{rows.length} belanja · {rp(detailTotal!)}</Text><ExpenseEvidenceRows rows={rows} connection={connection} showDate/></>}
-   <Text style={[s.muted,s.detailMuted]}>Hanya belanja aktual. Alokasi dana tidak dihitung sebagai pengeluaran baru.</Text>
+   {rows&&<>{!loading&&!error&&detailTotal!==total&&<Text accessibilityRole="alert" style={[s.muted,s.detailMuted]}>Rincian {rp(detailTotal!)} belum cocok. Muat ulang laporan.</Text>}<Text style={[s.muted,s.detailMuted]}>{rows.length} belanja · {rp(detailTotal!)}</Text><ExpenseEvidenceRows rows={rows} connection={connection} showDate/></>}
+   <Text style={[s.muted,s.detailMuted]}>Belanja aktual · bukan top-up.</Text>
   </View>}
  </View>;
 }

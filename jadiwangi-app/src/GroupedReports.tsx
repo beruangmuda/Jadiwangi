@@ -21,15 +21,15 @@ import {ProductionPayrollPull} from './ProductionPayrollPull';
 import {FilterDropdown} from './FilterDropdown';
 import type {ProductionWorker} from './supabase';
 type Group='expenses'|'salary'|'cogs'|'finance'|'transactions'|'products'|'customers'|'closing';
-const groups:{id:Group;name:string;hint:string;icon:string}[]=[
- {id:'expenses',name:'Pengeluaran',hint:'Kategori & transaksi',icon:'01'},
- {id:'salary',name:'Laporan Pegawai',hint:'Produktivitas, gaji & tren',icon:'02'},
- {id:'cogs',name:'COGS',hint:'Biaya produksi per kg',icon:'03'},
- {id:'finance',name:'Laporan Keuangan',hint:'Omzet, pemasukan & piutang POS',icon:'04'},
- {id:'transactions',name:'Laporan Transaksi',hint:'Jumlah transaksi, volume & nota POS',icon:'05'},
- {id:'products',name:'Laporan Produk',hint:'Top layanan & YoY',icon:'06'},
- {id:'customers',name:'Laporan Pelanggan',hint:'Top spender & YoY',icon:'07'},
- {id:'closing',name:'Laporan Closing',hint:'Rekap harian outlet',icon:'08'},
+const groups:{id:Group;name:string;icon:string}[]=[
+ {id:'expenses',name:'Pengeluaran',icon:'01'},
+ {id:'salary',name:'Laporan Pegawai',icon:'02'},
+ {id:'cogs',name:'COGS',icon:'03'},
+ {id:'finance',name:'Laporan Keuangan',icon:'04'},
+ {id:'transactions',name:'Laporan Transaksi',icon:'05'},
+ {id:'products',name:'Laporan Produk',icon:'06'},
+ {id:'customers',name:'Laporan Pelanggan',icon:'07'},
+ {id:'closing',name:'Laporan Closing',icon:'08'},
 ];
 const pink='#F6ACD2';
 const rupiah=(n:number|null|undefined)=>n==null?'—':rp(n);
@@ -106,9 +106,9 @@ export function GroupedReports({connection,outlet,year,onYearChange,book,refresh
  {annual&&annual.overlap>0&&<Text style={{fontSize:11,color:c.danger}}>⚠ {annual.overlap} bulan histori tumpang tindih; perlu rekonsiliasi.</Text>}
  {loading&&!valid&&<ActivityIndicator color={pink}/>}
  {!!error&&<Pressable accessibilityRole="button" onPress={()=>setRetry(v=>v+1)}><Text accessibilityLabel={error} style={{color:c.danger,fontSize:12}}>{valid?'Data terakhir · ':'Laporan belum dimuat · '}Muat ulang</Text></Pressable>}</View>
- {groups.map(g=><View key={g.id} style={s.group}><Pressable accessibilityRole="button" accessibilityState={{expanded:open===g.id}} accessibilityLabel={g.name} style={s.groupHead} onPress={()=>setOpen(open===g.id?null:g.id)}><View style={s.icon}><Text style={{color:pink,fontWeight:'800',fontSize:12}}>{g.icon}</Text></View><View style={{flex:1,gap:3}}><Text style={s.groupTitle}>{g.name}</Text><Text style={s.hint}>{g.hint}</Text></View><Text style={{color:pink,fontSize:21,fontWeight:'700'}}>{open===g.id?'⌃':'⌄'}</Text></Pressable>
+ {groups.map(g=><View key={g.id} style={s.group}><Pressable accessibilityRole="button" accessibilityState={{expanded:open===g.id}} accessibilityLabel={g.name} style={s.groupHead} onPress={()=>setOpen(open===g.id?null:g.id)}><View style={s.icon}><Text style={{color:pink,fontWeight:'800',fontSize:12}}>{g.icon}</Text></View><View style={{flex:1,gap:3}}><Text style={s.groupTitle}>{g.name}</Text></View><Text style={{color:pink,fontSize:21,fontWeight:'700'}}>{open===g.id?'⌃':'⌄'}</Text></Pressable>
  {open===g.id&&<View style={s.expanded}>
- {g.id==='expenses'&&<><Text style={s.hint}>Catatan manual. Pemakaian petty cash POS ada di Laporan Keuangan; alokasi tidak dihitung ulang.</Text><ExpenseReportScreen embedded externalRefreshKey={pos?.checkedAt} demo={demo} outlet={outlet} demoRows={(book.ledger??[]).map(r=>({...r,outlet_id:outlet?.id??''}))} load={connection&&!demo?expenseLoad:undefined}/></>}
+ {g.id==='expenses'&&<><Text style={s.hint}>Pengeluaran manual · Petty cash POS di Keuangan.</Text><ExpenseReportScreen embedded externalRefreshKey={pos?.checkedAt} demo={demo} outlet={outlet} demoRows={(book.ledger??[]).map(r=>({...r,outlet_id:outlet?.id??''}))} load={connection&&!demo?expenseLoad:undefined}/></>}
  {g.id==='salary'&&<>
  <Text style={s.value}>Periode produktivitas</Text><View style={{flexDirection:'row',gap:6}}>{([{mode:'month',label:'Bulanan'},{mode:'range',label:'Rentang Tanggal'}] as const).map(opt=><Pressable key={opt.mode} accessibilityRole="button" accessibilityState={{selected:workMode===opt.mode}} onPress={()=>chooseWorkMode(opt.mode)} style={[s.button,{flex:1,minHeight:42},workMode===opt.mode&&{backgroundColor:pink,borderColor:pink}]}><Text style={[s.btnText,workMode===opt.mode&&{color:'#18111C'}]}>{opt.label}</Text></Pressable>)}</View>
  {workMode==='month'?period():<View style={s.block}><ReportDateField target="start" date={draftStart} onPress={()=>setWorkCalendar('start')}/><ReportDateField target="end" date={draftEnd} onPress={()=>setWorkCalendar('end')}/><Btn label="Terapkan periode" disabled={draftStart>draftEnd||draftEnd>jakartaDate()} onPress={()=>setWorkRange({start:draftStart,end:draftEnd})}/><Text style={s.hint}>{formatReportDate(workRange.start)} – {formatReportDate(workRange.end)} · WIB</Text><ReportCalendar visible={workCalendar!==null} target={workCalendar??'start'} start={draftStart} end={draftEnd} today={jakartaDate()} onSelect={pickWorkDate} onClose={()=>setWorkCalendar(null)}/></View>}
@@ -116,10 +116,10 @@ export function GroupedReports({connection,outlet,year,onYearChange,book,refresh
  <EmployeeSalaryTrend book={actualBook} year={year}/>{workMode==='range'&&<><Text style={s.hint}>Bulan gaji</Text>{period()}</>}<Row label="Gaji bersih bulan ini" value={rupiah(monthRow.payrollNet)}/>{saveMonth&&<Btn label={monthRow.payrollComplete?'Batalkan tanda gaji lengkap':'Tandai gaji bulan ini lengkap'} disabled={saving} onPress={()=>void changeMonthly(!monthRow.payrollComplete)}/>}</>}
 
  {g.id==='cogs'&&<>{period()}{hasData||demo?<BusinessOverview cogsOnly row={cogsRow} book={actualBook} outletId={outlet?.id} demo={demo} refreshKey={refreshKey+(pos?.checkedAt??'')} load={loadYearLedger}/>:noPos('Menunggu data pengeluaran dan gaji.')}</>}
- {g.id==='finance'&&<><PosPeriodReport kind="finance" selection={financeSelection} onSelection={setFinanceSelection} connection={connection} outlet={outlet} demo={demo} refreshKey={refreshKey}/>{saveMonth&&<><View style={s.sep}/><Text style={s.hint}>Pengaturan target sewa tahunan</Text>{period()}<Text style={s.hint}>Target sewa ruko per tahun (Rp)</Text><LocalizedNumberInput accessibilityLabel="Target sewa ruko per tahun" value={rent} onChangeText={setRent} style={s.input}/><Btn label="Simpan target sewa" disabled={saving||!rent.trim()||!Number.isSafeInteger(parseLocalizedNumber(rent))} onPress={()=>void changeMonthly(monthRow.payrollComplete,parseLocalizedNumber(rent))}/></>}</>}
+ {g.id==='finance'&&<><PosPeriodReport kind="finance" selection={financeSelection} onSelection={setFinanceSelection} connection={connection} outlet={outlet} demo={demo} refreshKey={refreshKey}/>{saveMonth&&<><View style={s.sep}/><Text style={s.hint}>Target sewa tahunan</Text>{period()}<Text style={s.hint}>Nominal (Rp)</Text><LocalizedNumberInput accessibilityLabel="Target sewa ruko per tahun" value={rent} onChangeText={setRent} style={s.input}/><Btn label="Simpan target sewa" disabled={saving||!rent.trim()||!Number.isSafeInteger(parseLocalizedNumber(rent))} onPress={()=>void changeMonthly(monthRow.payrollComplete,parseLocalizedNumber(rent))}/></>}</>}
  {g.id==='transactions'&&<PosPeriodReport kind="transactions" selection={transactionSelection} onSelection={setTransactionSelection} connection={connection} outlet={outlet} demo={demo} refreshKey={refreshKey}/>}
- {g.id==='products'&&<>{period()}{compareLabel()}{pos?.products.length?pos.products.map((p,i)=><View key={p.key} style={[s.block,detailSurface]}><View style={s.row}><View style={{flex:1,gap:3}}><Text style={[s.value,{color:d.text}]}>{i+1}. {p.label}</Text><Text style={[s.hint,{color:d.muted}]}>{qty(p.quantity)} {p.unit} · {rp(p.amount)}</Text></View><Text style={[s.value,{color:d.text}]}>{qty(p.orders)} order</Text></View><YoY current={p.orders} previous={p.priorOrders}/></View>):noPos('Belum ada order layanan POS pada bulan ini.')}{pos&&!pos.hasPriorOrders&&noPos('Belum ada data POS tahun lalu untuk perbandingan.')}</>}
- {g.id==='customers'&&<>{period()}{compareLabel()}{pos?.customers.length?pos.customers.map((p,i)=><View key={p.key} style={[s.block,detailSurface]}><View style={s.row}><View style={{flex:1,gap:3}}><Text style={[s.value,{color:d.text}]}>{i+1}. {p.name}</Text><Text style={[s.hint,{color:d.muted}]}>WA •••• {p.lastFour} · {qty(p.orders)} lunas</Text></View><Text style={[s.value,{color:d.text}]}>{rp(p.spend)}</Text></View><YoY current={p.spend} previous={p.priorSpend} money/></View>):noPos('Belum ada pembayaran POS pada bulan ini.')}{pos&&!pos.hasPriorPaid&&noPos('Belum ada data pembayaran POS tahun lalu.')}</>}
+ {g.id==='products'&&<>{period()}{compareLabel()}{pos?.products.length?pos.products.map((p,i)=><View key={p.key} style={[s.block,detailSurface]}><View style={s.row}><View style={{flex:1,gap:3}}><Text style={[s.value,{color:d.text}]}>{i+1}. {p.label}</Text><Text style={[s.hint,{color:d.muted}]}>{qty(p.quantity)} {p.unit} · {rp(p.amount)}</Text></View><Text style={[s.value,{color:d.text}]}>{qty(p.orders)} order</Text></View><YoY current={p.orders} previous={p.priorOrders}/></View>):noPos('Belum ada order bulan ini.')}{pos&&!pos.hasPriorOrders&&noPos('YoY: data tahun lalu belum ada.')}</>}
+ {g.id==='customers'&&<>{period()}{compareLabel()}{pos?.customers.length?pos.customers.map((p,i)=><View key={p.key} style={[s.block,detailSurface]}><View style={s.row}><View style={{flex:1,gap:3}}><Text style={[s.value,{color:d.text}]}>{i+1}. {p.name}</Text><Text style={[s.hint,{color:d.muted}]}>WA •••• {p.lastFour} · {qty(p.orders)} lunas</Text></View><Text style={[s.value,{color:d.text}]}>{rp(p.spend)}</Text></View><YoY current={p.spend} previous={p.priorSpend} money/></View>):noPos('Belum ada pembayaran bulan ini.')}{pos&&!pos.hasPriorPaid&&noPos('YoY: data tahun lalu belum ada.')}</>}
  {g.id==='closing'&&<ClosingReport key={outlet?.id??'none'} connection={connection} outlet={outlet} demo={demo} refreshKey={refreshKey+(pos?.checkedAt??'')}/>}
  {!!saveNotice&&['salary','finance'].includes(g.id)&&<Text style={s.hint}>{saveNotice}</Text>}
  </View>}</View>)}

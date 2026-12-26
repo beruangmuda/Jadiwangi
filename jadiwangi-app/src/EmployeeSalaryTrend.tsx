@@ -32,11 +32,10 @@ export function EmployeeSalaryTrend({book,year}:{book:Book;year:number}){
  const geometry=salaryChartGeometry(rows,chartHeight);
  const selectPoint=(index:number)=>{if(index>=0&&index<12)setPoint({year,index});};
  return <View style={s.card}>
-  <Text accessibilityRole="header" style={s.title}>Tren gaji pegawai</Text>
-  <Text style={s.muted}>Total gaji bersih seluruh pegawai · {year}</Text>
+  <Text accessibilityRole="header" style={s.title}>Tren gaji bersih · {year}</Text>
    <View style={s.summary}>
-    <View style={s.metric}><Text style={s.muted}>Total gaji tercatat</Text><Text style={s.big}>{recorded.length?rp(total):'—'}</Text><Text style={s.muted}>{recorded.length} dari 12 bulan</Text></View>
-    <View style={s.metric}><Text style={s.muted}>Rata-rata / bulan</Text><Text style={s.big}>{recorded.length?rp(Math.round(total/recorded.length)):'—'}</Text><Text style={s.muted}>Bulan tercatat saja</Text></View>
+    <View style={s.metric}><Text style={s.muted}>Total gaji tercatat</Text><Text style={s.big}>{recorded.length?rp(total):'—'}</Text><Text style={s.muted}>{recorded.length}/12 bulan</Text></View>
+    <View style={s.metric}><Text style={s.muted}>Rata-rata bulan tercatat</Text><Text style={s.big}>{recorded.length?rp(Math.round(total/recorded.length)):'—'}</Text></View>
    </View>
    {!recorded.length?<Text style={s.muted}>Belum ada slip gaji tercatat pada {year}.</Text>:<>
     <View style={s.chartCard}>
@@ -54,7 +53,7 @@ export function EmployeeSalaryTrend({book,year}:{book:Book;year:number}){
        })}</View>
       </View>
      </View>
-     <Text style={s.muted}>Ketuk batang untuk rincian tiap pegawai. Bulan kosong = belum ada data.</Text>
+
     </View>
     {chosen&&<View style={[s.latest,{minHeight:detailHeight}]} onLayout={e=>{const h=Math.ceil(e.nativeEvent.layout.height);setDetailHeight(old=>h>old? h:old);}}>
      <View style={s.detailHeader}>
@@ -63,7 +62,7 @@ export function EmployeeSalaryTrend({book,year}:{book:Book;year:number}){
       <Pressable accessibilityRole="button" accessibilityLabel="Bulan tren berikutnya" disabled={active===11} onPress={()=>selectPoint(active+1)} style={[s.arrow,active===11&&s.disabled]}><Text style={s.arrowText}>›</Text></Pressable>
      </View>
      <Text style={[s.change,s.muted,s.detailMuted]}>{chosen.net===null?'Belum ada slip bulan ini':changeLabel(chosen.change,chosen.percent)}</Text>
-     {chosen.net!==null&&<><Text style={[s.muted,s.detailMuted]}>Total dibandingkan bulan sebelumnya{!chosen.complete?' · slip belum ditandai lengkap':''}</Text>
+     {chosen.net!==null&&<>{!chosen.complete&&<Text style={[s.muted,s.detailMuted]}>Slip belum lengkap.</Text>}
      <View style={s.employeeList}>
       <View style={s.rowTop}><Text style={[s.label,s.detailText]}>Rincian gaji bersih</Text><Text style={[s.muted,s.detailMuted]}>{chosen.employees.length} pegawai</Text></View>
       {chosen.employees.length===0?<Text style={[s.muted,s.detailMuted]}>Tidak ada slip pegawai pada bulan ini.</Text>:chosen.employees.map(e=><View key={e.employee} style={s.employeeRow}>
@@ -79,7 +78,7 @@ export function EmployeeSalaryTrend({book,year}:{book:Book;year:number}){
      <View style={s.rowTop}><Text style={[s.label,s.detailText]}>{months[i]}</Text><Text style={[s.amount,s.detailText,row.net===null&&s.detailMuted]}>{row.net===null?'Belum ada data':rp(row.net)}</Text></View>
      {row.net!==null&&<Text style={[s.change,s.detailMuted]}>{changeLabel(row.change,row.percent)}</Text>}
    </View>)}
-   <Text style={[s.muted,s.detailMuted]}>Perubahan dibandingkan bulan tepat sebelumnya, termasuk Desember tahun lalu untuk Januari. Persentase tersedia bila gaji sebelumnya lebih dari Rp0.</Text></View>}
+   <Text style={[s.muted,s.detailMuted]}>Perbandingan dengan bulan sebelumnya.</Text></View>}
  </View>;
 }
 const s=StyleSheet.create({
