@@ -7,7 +7,7 @@ function ready(order:ReturnType<typeof create>){for(let i=0;i<5&&order.status!==
 test('shipping is one per order, default zero, amounts exactly as approved',()=>{
  assert.equal(create().total,52500);assert.equal(create(['cks-reg'],'pickup').total,57500);assert.equal(create(['cks-reg'],'delivery').total,57500);
  const order=create(['cks-reg','lipat-reg'],'roundtrip');assert.equal(order.shippingFee,10000);assert.equal(order.total,102500);
- assert.match(receiptText(order,outlet),/Ongkir Antar Jemput • Rp10.000/);assert.match(readyText(order,outlet),/\*Siap Diantar\*/);
+ assert.match(receiptText(order,outlet),/Ongkir Antar Jemput • Rp10.000/);assert.match(readyText(order,outlet),/\*Sudah Selesai dan Siap Diantar\*/);
  assert.throws(()=>deliveryOption('forged' as any));
 });
 test('five production stages advance in order; skips only unused kiloan operations',()=>{

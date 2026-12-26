@@ -26,7 +26,7 @@ test('web click-to-chat URL, native failures and consent/state guard',async()=>{
  assert.throws(()=>prepareWhatsApp(order,outlet,'completion'));
  const ready:Order={...order,status:'READY',deliveryMode:'roundtrip'};
  const msg=prepareWhatsApp(ready,outlet,'ready').text;
- assert.ok(msg.includes('*Siap Diantar*'));assert.ok(msg.includes('BELUM LUNAS'));
+ assert.ok(msg.includes('*Sudah Selesai dan Siap Diantar*'));assert.ok(msg.includes('BELUM LUNAS'));
 });
 test('completion and follow-up: owner feedback, honest review and separate marketing opt-in',()=>{
  const done:Order={...order,status:'HANDED_OVER',payment:'PAID',handedAt:at,method:'cash'};
@@ -44,7 +44,7 @@ test('one combined completion message, bold paid state, consent-gated promo, rea
  assert.ok(prepareWhatsApp(ready,outlet,'receipt').text.includes('Untuk pengambilan, harap menunjukkan e-nota pada WhatsApp ini kepada pegawai kami.'));
  for(const deliveryMode of ['pickup','delivery','roundtrip'] as const){
   const message=prepareWhatsApp({...ready,deliveryMode},outlet,'ready').text;
-  assert.match(message,/\*Sudah Selesai\*\n\*Siap Diantar\*/);
+  assert.match(message,/\*Sudah Selesai dan Siap Diantar\*/);
   assert.ok(!message.includes('*LUNAS*'));assert.ok(!message.includes('Untuk pengambilan'));
  }
  const paid:Order={...ready,payment:'PAID',method:'cash'};
