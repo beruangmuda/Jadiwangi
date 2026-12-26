@@ -9,10 +9,10 @@ test('plain WhatsApp receipt renders configured outlet data, order details and t
  for(const expected of ['*JADIWANGI LAUNDRY | PULOMAS*','WA: 080000000000','Alamat outlet contoh','JWPUL/20261225/001','*ORDER*','Dettol: Rp5.000','*KETENTUAN*\nKetentuan A\nKetentuan B','BELUM LUNAS'])assert.ok(text.includes(expected),expected);
  assert.match(text,/\*ORDER\*\n• .+\n   \+ Dettol: Rp5\.000/);
  assert.equal(typeof text,'string');
- assert.ok(text.startsWith('*E-NOTA*\n========\nJadiwangi Laundry Team\n\n'));
+ assert.ok(text.startsWith('========\n*E-NOTA*\n========\n\n'));assert.ok(text.endsWith('Jadiwangi Laundry Team'));assert.equal(text.match(/Jadiwangi Laundry Team/g)?.length,1);
  assert.ok(!text.includes('data:image'));
  const completion=completionReceiptText({...order,status:'HANDED_OVER',payment:'PAID',method:'qris',handedAt:'2026-12-27T03:00:00Z'},outlets[0]);
- assert.ok(completion.startsWith('*E-NOTA*\n========\nJadiwangi Laundry Team\n\n'));assert.ok(completion.includes(o.number));assert.ok(completion.includes('QRIS • *LUNAS*'));assert.ok(completion.includes(snapshot.terms));
+ assert.ok(completion.startsWith('========\n*E-NOTA*\n========\n\n'));assert.ok(completion.endsWith('Jadiwangi Laundry Team'));assert.ok(completion.includes(o.number));assert.ok(completion.includes('QRIS • *LUNAS*'));assert.ok(completion.includes(snapshot.terms));
  assert.ok(!receiptText(o,outlets[0]).includes('Alamat outlet contoh'));
 });
 

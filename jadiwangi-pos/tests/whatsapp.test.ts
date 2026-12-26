@@ -26,7 +26,7 @@ test('web click-to-chat URL, native failures and consent/state guard',async()=>{
  assert.throws(()=>prepareWhatsApp(order,outlet,'completion'));
  const ready:Order={...order,status:'READY',deliveryMode:'roundtrip'};
  const msg=prepareWhatsApp(ready,outlet,'ready').text;
- assert.ok(msg.startsWith('*E-NOTA*\n========\nJadiwangi Laundry Team\n\n'));assert.ok(msg.includes('*Sudah Selesai dan Siap Diantar*'));assert.ok(msg.includes('BELUM LUNAS'));
+ assert.ok(msg.startsWith('========\n*E-NOTA*\n========\n\n'));assert.ok(msg.endsWith('Jadiwangi Laundry Team'));assert.ok(msg.includes('*Sudah Selesai dan Siap Diantar*'));assert.ok(msg.includes('BELUM LUNAS'));
 });
 test('completion and follow-up: owner feedback, honest review and separate marketing opt-in',()=>{
  const done:Order={...order,status:'HANDED_OVER',payment:'PAID',handedAt:at,method:'cash'};
@@ -51,7 +51,7 @@ test('one combined completion message, bold paid state, consent-gated promo, rea
  const projected:Order={...paid,status:'HANDED_OVER',handedAt:at};
  const links:string[]=[];
  const msg=await openWhatsApp({...projected,marketingConsent:true},outlet,'completion','android',async u=>{links.push(u)},settings);
- assert.equal(links.length,1);assert.ok(msg.text.includes('*LUNAS*'));assert.ok(msg.text.includes('*NOTA PENYELESAIAN'));assert.ok(msg.text.includes('Terima kasih sudah laundry'));assert.ok(msg.text.includes('Diskon 5%'));
+ assert.equal(links.length,1);assert.ok(msg.text.startsWith('========\n*E-NOTA*\n========\n\n'));assert.ok(msg.text.endsWith('Jadiwangi Laundry Team'));assert.equal(msg.text.match(/Jadiwangi Laundry Team/g)?.length,1);assert.ok(msg.text.includes('*LUNAS*'));assert.ok(msg.text.includes('*NOTA PENYELESAIAN'));assert.ok(msg.text.includes('Terima kasih sudah laundry'));assert.ok(msg.text.includes('Diskon 5%'));
  assert.ok(!prepareWhatsApp(projected,outlet,'completion',settings).text.includes('Diskon 5%'));
  assert.equal(ready.status,'READY');assert.equal(paid.status,'READY');
  await assert.rejects(openWhatsApp(projected,outlet,'completion','android',async()=>{throw Error('No app')},settings));
