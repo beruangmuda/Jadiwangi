@@ -26,7 +26,7 @@ test('web click-to-chat URL, native failures and consent/state guard',async()=>{
  assert.throws(()=>prepareWhatsApp(order,outlet,'completion'));
  const ready:Order={...order,status:'READY',deliveryMode:'roundtrip'};
  const msg=prepareWhatsApp(ready,outlet,'ready').text;
- assert.ok(msg.includes('*Sudah Selesai dan Siap Diantar*'));assert.ok(msg.includes('BELUM LUNAS'));
+ assert.ok(msg.startsWith('*E-NOTA*\n========\nJadiwangi Laundry Team\n\n'));assert.ok(msg.includes('*Sudah Selesai dan Siap Diantar*'));assert.ok(msg.includes('BELUM LUNAS'));
 });
 test('completion and follow-up: owner feedback, honest review and separate marketing opt-in',()=>{
  const done:Order={...order,status:'HANDED_OVER',payment:'PAID',handedAt:at,method:'cash'};

@@ -147,6 +147,7 @@ export function addFund(book:Book,f:Fund):Book{if(book.funds.some(x=>x.id===f.id
 export function addExpense(book:Book,e:Expense,now:string):Book{if(book.expenses.some(x=>x.id===e.id))return book;if(!categories.includes(e.category)||!Number.isSafeInteger(e.amount)||e.amount<=0||!e.note.trim()||!e.evidence?.verified||!e.evidence.uri||e.evidence.expiresAt<=now)throw Error('Lengkapi keperluan, nominal, dan foto bukti.');if(e.amount>fundBalance(book,e.outletId))throw Error('Saldo petty cash tidak cukup.');return {...book,expenses:[{...e,note:e.note.trim()},...book.expenses]}}
 export function cashExpected(book:Book,shift:Shift){return shift.opening+book.orders.filter(o=>o.shiftId===shift.id&&o.payment==='PAID'&&o.method==='cash').reduce((sum,o)=>sum+o.total,0)-book.funds.filter(f=>f.shiftId===shift.id&&f.source==='drawer').reduce((sum,f)=>sum+f.amount,0)}
 export function closeShift(book:Book,shift:Shift,counted:number,reason:string,at:string):Book{const exp=cashExpected(book,shift),variance=counted-exp;if(shift.closedAt||!Number.isSafeInteger(counted)||counted<0||variance!==0&&!reason.trim())throw Error('Hitung uang fisik dan isi alasan jika terdapat selisih.');return {...book,shifts:book.shifts.map(s=>s.id===shift.id?{...s,closedAt:at,counted,expected:exp,variance,reason}:s)}}
+export const eNotaHeader='*E-NOTA*\n========\nJadiwangi Laundry Team';
 export function receiptText(o:Order,outlet:Outlet,identity:ReceiptIdentity=o.receiptIdentity??{},completion=false,includeThanks=true){
  const title=`*JADIWANGI LAUNDRY | ${outlet.name.toUpperCase()}*`;
  const header=[title,identity.phone?.trim()?'WA: '+identity.phone.trim():'',identity.address?.trim()??''].filter(Boolean).join('\n');
@@ -163,13 +164,13 @@ export function receiptText(o:Order,outlet:Outlet,identity:ReceiptIdentity=o.rec
  if((o.shippingFee??0)>0)items.push('• Ongkir '+deliveryOption(o.deliveryMode).label+' • '+rupiah(o.shippingFee!));
  const payment=o.payment==='PAID'?(o.method==='qris'?'QRIS • *LUNAS*':o.method==='cash'?'Tunai • *LUNAS*':'*LUNAS*'):'BELUM LUNAS';
  const summary=[`*Total: ${rupiah(o.total)}*`,`Pembayaran: ${payment}`,...(completion&&o.handedAt?['Status order: *Sudah Selesai*',`Serah terima: ${fmtDate(o.handedAt)} WIB`]:[])].join('\n');
- return [header,info,'*ORDER*\n'+items.join('\n'),summary,identity.terms?.trim()?'*KETENTUAN*\n'+identity.terms.trim():'',!completion&&!requiresDeliveryNotice(o)?'Untuk pengambilan, harap menunjukkan e-nota pada WhatsApp ini kepada pegawai kami.':'',includeThanks?'Terima kasih 😊\n#besoksudahwangi':''].filter(Boolean).join('\n\n');
+ return [eNotaHeader,header,info,'*ORDER*\n'+items.join('\n'),summary,identity.terms?.trim()?'*KETENTUAN*\n'+identity.terms.trim():'',!completion&&!requiresDeliveryNotice(o)?'Untuk pengambilan, harap menunjukkan e-nota pada WhatsApp ini kepada pegawai kami.':'',includeThanks?'Terima kasih 😊\n#besoksudahwangi':''].filter(Boolean).join('\n\n');
 }
 export function readyText(o:Order,outlet:Outlet,settings:MessageSettings=o.messageSettings??{}){
  const delivery=requiresDeliveryNotice(o);
  const ready=delivery?'*Sudah Selesai dan Siap Diantar*':'*Sudah Selesai dan Siap Diambil*';
  const pickup=delivery?'':'Untuk pengambilan, harap menunjukkan e-nota pada WhatsApp ini kepada pegawai kami.';
- return [`Halo Kak ${o.customer} 👋`,`Cucian Kakak dengan nomor nota *${o.number}* di Jadiwangi Laundry ${outlet.name}.\n\n${ready}`,`Total: ${rupiah(o.total)}\nStatus pembayaran: ${o.payment==='PAID'?'*LUNAS*':'BELUM LUNAS'}`,pickup,settings.readyIntro?.trim()||'Terima kasih sudah mempercayakan cucian Kakak kepada kami. 💜','#besoksudahwangi'].filter(Boolean).join('\n\n');
+ return [eNotaHeader,`Halo Kak ${o.customer} 👋`,`Cucian Kakak dengan nomor nota *${o.number}* di Jadiwangi Laundry ${outlet.name}.\n\n${ready}`,`Total: ${rupiah(o.total)}\nStatus pembayaran: ${o.payment==='PAID'?'*LUNAS*':'BELUM LUNAS'}`,pickup,settings.readyIntro?.trim()||'Terima kasih sudah mempercayakan cucian Kakak kepada kami. 💜','#besoksudahwangi'].filter(Boolean).join('\n\n');
 }
 export function followupText(o:Order,outlet:Outlet,settings:MessageSettings=o.messageSettings??{}){
  if(o.status!=='HANDED_OVER'||o.payment!=='PAID')throw Error('Order belum selesai dan lunas.');
