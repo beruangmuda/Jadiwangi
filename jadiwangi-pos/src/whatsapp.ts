@@ -26,12 +26,26 @@ export function recordWhatsAppOpened(order:Order,event:WhatsAppEvent,at:string):
 }
 
 // Once pickup/handover begins, the pickup reminder should not compete with payment or completion.
-export function showReadyNotification(order:Order,finishing:boolean){return order.status==='READY'&&!finishing;}
+export function canNotifyViaWhatsApp(order:Order){return order.consent&&!!order.phone;}
+export function readyWhatsAppOpened(order:Order){return order.notices.some(n=>n.event==='ready'&&n.state==='opened');}
+// "opened" is the server-recorded handoff to WhatsApp, not proof that WhatsApp delivered.
+export function canFinishReadyOrder(order:Order){return order.status==='READY'&&(!canNotifyViaWhatsApp(order)||readyWhatsAppOpened(order));}
+export function showReadyNotification(order:Order,finishing:boolean){return order.status==='READY'&&!finishing&&canNotifyViaWhatsApp(order)&&!readyWhatsAppOpened(order);}
+
+export async function notifyReadyFromDevice(order:Order,outlet:Outlet,platform:string,openUrl:(url:string)=>Promise<unknown>,persist:(o:Order)=>Promise<void>,opened:Map<string,string>,at:string,settings:MessageSettings=order.messageSettings??{}){
+ if(order.status!=='READY'||!canNotifyViaWhatsApp(order)||order.outletId!==outlet.id)throw Error('Order belum siap atau WhatsApp tidak tersedia.');
+ if(readyWhatsAppOpened(order))return order;
+ let openedAt=opened.get(order.id);
+ if(!openedAt){await openWhatsApp(order,outlet,'ready',platform,openUrl,settings);openedAt=at;opened.set(order.id,at);}
+ const projected=recordWhatsAppOpened(order,'ready',openedAt);
+ await persist(projected);opened.delete(order.id);return projected;
+}
 
 // Successful native WhatsApp handoff, not sent/delivered proof. A failed handoff never closes an order.
 // Keep an opened timestamp through persistence retries, so retrying the server does not reopen WhatsApp.
 export async function completeOrderFromDevice(order:Order,outlet:Outlet,platform:string,openUrl:(url:string)=>Promise<unknown>,persist:(o:Order)=>Promise<void>,opened:Map<string,string>,at:string,settings:MessageSettings=order.messageSettings??{}){
  if(order.outletId!==outlet.id)throw Error('Outlet order tidak sesuai.');
+ if(!canFinishReadyOrder(order))throw Error('Kirim pemberitahuan siap diambil/diantar terlebih dahulu.');
  let openedAt=opened.get(order.id);
  let projected=advanceOrder(order,'HANDED_OVER',openedAt??at);
  if(!openedAt&&order.consent&&order.phone){

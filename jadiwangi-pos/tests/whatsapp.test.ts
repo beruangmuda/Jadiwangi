@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {emptyBook,outlets,nextOrder,priceItem,services,deferPayment, type Order, type MessageSettings} from '../src/domain.ts';
-import {prepareWhatsApp,openWhatsApp,recordWhatsAppOpened,showReadyNotification,completeOrderFromDevice} from '../src/whatsapp.ts';
+import {prepareWhatsApp,openWhatsApp,recordWhatsAppOpened,showReadyNotification,canFinishReadyOrder,notifyReadyFromDevice,completeOrderFromDevice} from '../src/whatsapp.ts';
 const outlet=outlets[0],at='2026-12-25T03:00:00.000Z';
 const draft=nextOrder(emptyBook,outlet,'Uji & Tes','081000000000',true,[priceItem(services[0],5)],'','sample',at);
 const order=deferPayment(draft);
@@ -74,7 +74,7 @@ test('ready notification is hidden during handover or final payment and after co
 });
 
 test('Selesai Order opens a single completion WA and persists closure immediately after handoff, without another confirmation',async()=>{
- const ready:Order={...order,status:'READY',payment:'PAID',method:'qris'};
+ const ready:Order=recordWhatsAppOpened({...order,status:'READY',payment:'PAID',method:'qris'},'ready',at);
  const opened=new Map<string,string>(),sequence:string[]=[];
  const closed=await completeOrderFromDevice(ready,outlet,'android',async url=>{
   sequence.push('wa');assert.match(new URL(url).searchParams.get('text')!,/NOTA PENYELESAIAN/);
@@ -82,7 +82,7 @@ test('Selesai Order opens a single completion WA and persists closure immediatel
  assert.deepEqual(sequence,['wa','save']);assert.equal(closed.status,'HANDED_OVER');assert.equal(opened.size,0);
 });
 test('failed WA handoff never closes; unpaid must pay first; failed save retry never opens WA twice',async()=>{
- const ready:Order={...order,status:'READY',payment:'PAID',method:'cash'};
+ const ready:Order=recordWhatsAppOpened({...order,status:'READY',payment:'PAID',method:'cash'},'ready',at);
  const opened=new Map<string,string>(),sequence:string[]=[];
  const save=async (_:Order)=>{sequence.push('save')};
  await assert.rejects(completeOrderFromDevice({...ready,payment:'UNPAID'},outlet,'android',async()=>{sequence.push('wa')},save,opened,at));
@@ -98,4 +98,36 @@ test('order with no permission or phone can close without claiming a WA message'
  const ready:Order={...order,status:'READY',payment:'PAID',method:'cash',consent:false};
  const closed=await completeOrderFromDevice(ready,outlet,'android',async()=>{throw Error('Unexpected WA')},async saved=>{assert.equal(saved.status,'HANDED_OVER');assert.ok(!saved.notices.some(n=>n.event==='completion'&&n.state==='opened'))},new Map(),at);
  assert.equal(closed.status,'HANDED_OVER');
+});
+
+test('Selesaikan Order is gated by persisted WA ready handoff, including deferred payment',async()=>{
+ for(const deliveryMode of ['none','pickup','delivery','roundtrip'] as const){
+  for(const payment of ['PAID','UNPAID'] as const){
+   const ready:Order={...order,status:'READY',deliveryMode,payment};
+   assert.equal(canFinishReadyOrder(ready),false);assert.equal(showReadyNotification(ready,false),true);
+   const preview:Order={...ready,notices:[{event:'ready',state:'preview',at}]};
+   assert.equal(canFinishReadyOrder(preview),false);
+   const links:string[]=[];const opened=new Map<string,string>();
+   let persisted:Order|undefined;
+   const notified=await notifyReadyFromDevice(ready,outlet,'android',async url=>{links.push(url)},async saved=>{persisted=saved;assert.equal(canFinishReadyOrder(ready),false)},opened,at);
+   assert.equal(persisted,notified);assert.equal(notified.payment,payment);assert.equal(notified.status,'READY');
+   assert.equal(canFinishReadyOrder(notified),true);assert.equal(showReadyNotification(notified,false),false);
+   assert.equal(links.length,1);assert.equal(opened.size,0);
+   assert.equal(showReadyNotification({...notified,status:'HANDED_OVER'},false),false);assert.equal(canFinishReadyOrder({...notified,status:'HANDED_OVER'}),false);
+  }
+ }
+});
+test('no direct completion before notice; WA failure or failed sync never reveals the end button; retry does not duplicate WA',async()=>{
+ const ready:Order={...order,status:'READY',payment:'PAID',method:'cash'},opened=new Map<string,string>(),sequence:string[]=[];
+ const save=async(_:Order)=>{sequence.push('save')};
+ await assert.rejects(completeOrderFromDevice(ready,outlet,'android',async()=>{sequence.push('wa')},save,new Map(),at),/pemberitahuan/);
+ assert.deepEqual(sequence,[]);
+ await assert.rejects(notifyReadyFromDevice(ready,outlet,'android',async()=>{throw Error('No WA')},save,opened,at));
+ assert.equal(opened.size,0);assert.equal(canFinishReadyOrder(ready),false);
+ await assert.rejects(notifyReadyFromDevice(ready,outlet,'android',async()=>{sequence.push('wa')},async()=>{sequence.push('fail');throw Error('Offline')},opened,at));
+ assert.equal(canFinishReadyOrder(ready),false);assert.deepEqual(sequence,['wa','fail']);assert.equal(opened.get(ready.id),at);
+ const saved=await notifyReadyFromDevice(ready,outlet,'android',async()=>{sequence.push('duplicate')},save,opened,at);
+ assert.deepEqual(sequence,['wa','fail','save']);assert.equal(canFinishReadyOrder(saved),true);assert.equal(opened.size,0);
+ await notifyReadyFromDevice(saved,outlet,'android',async()=>{sequence.push('duplicate')},save,opened,at);
+ assert.deepEqual(sequence,['wa','fail','save']);
 });

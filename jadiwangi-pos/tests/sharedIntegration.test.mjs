@@ -24,6 +24,11 @@ test('shared POS: authenticated owner/staff isolation, exact catalog, receipt se
  await assert.rejects(call(A,'order',{...o,total:1,payment:'PAID',method:'qris'}));
  o=await call(A,'order',{...o,payment:'PAID',method:'cash',cashReceived:60000});assert.equal(o.total,57500);assert.equal(o.payment,'PAID');
  for(const stage of ['WASHING','DRYER','IRON_QUEUE','PACKING','READY'])o=await call(A,'order',{...o,status:stage==='READY'?'READY':'IN_PROGRESS',stage});assert.equal(o.status,'READY');
+ // Persist only the successful opening of the READY WhatsApp composer; the POS gates handover on this returned event.
+ assert.ok(!o.notices.some(n=>n.event==='ready'&&n.state==='opened'));
+ o=await call(A,'order',{...o,notices:[...o.notices,{event:'ready',state:'opened',at:new Date().toISOString()}]});
+ assert.equal(o.status,'READY');assert.equal(o.notices.filter(n=>n.event==='ready'&&n.state==='opened').length,1);
+ const readyStored=(await call(A,'get')).orders.find(x=>x.id===o.id);assert.equal(readyStored.notices.find(n=>n.event==='ready').state,'opened');
  o=await call(A,'order',{...o,status:'HANDED_OVER'});assert.equal(o.status,'HANDED_OVER');
  const exp=randomUUID();await assert.rejects(call(A,'expense',{id:exp,note:'Galon',amount:20000}));
  await q("insert into storage.objects values('jwpos-shared-evidence',$1,$2)",[A+'/'+exp+'.jpg',staff]);await call(A,'expense',{id:exp,note:'Galon',amount:20000});
