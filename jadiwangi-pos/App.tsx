@@ -1,5 +1,4 @@
 import {LocalizedNumberInput} from './src/LocalizedNumberInput';
-import {createExpenseConfirmationGate,prepareExpenseReview,PETTY_CONFIRM_DELAY_MS,type ExpenseReview} from './src/expenseConfirmation';
 import {parseLocalizedNumber} from './src/numberInput';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,AppState,Image,Keyboard,KeyboardAvoidingView,Linking,Modal,Platform,Pressable,ScrollView,Share,StatusBar,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
@@ -441,41 +440,19 @@ function PettyCashPanel({book,outlet,onBelanja,onFund,canFund,live}:{canFund?:bo
 }
 function ExpenseForm({close,balance,onSubmit,outletId,live,recovered}:{close:()=>void;balance:number;outletId:string;live:boolean;recovered?:CameraDraft;onSubmit:(note:string,amount:number,evidence:Evidence,requestId:string)=>Promise<void>}){
  const [note,setNote]=useState(recovered?.note??''),[amount,setAmount]=useState(recovered?.amount??''),[evidence,setEvidence]=useState<Evidence>(),[photoBusy,setPhotoBusy]=useState(false),[previewReady,setPreviewReady]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
- const [review,setReview]=useState<ExpenseReview>(),[confirmReady,setConfirmReady]=useState(false),[attempted,setAttempted]=useState(false);
- const gate=useRef(createExpenseConfirmationGate()).current;
- const value=money(amount),draft=prepareExpenseReview(note,value,balance,evidence,previewReady,photoBusy);
- const expenseRequestId=useRef(recovered?.id??uid());
- useEffect(()=>{if(!review)return;const timer=setTimeout(()=>setConfirmReady(true),PETTY_CONFIRM_DELAY_MS);return()=>clearTimeout(timer)},[review]);
+ const value=money(amount),valid=!!note.trim()&&Number.isSafeInteger(value)&&value>0&&value<=balance&&!!evidence?.verified&&!!evidence.uri&&!photoBusy&&previewReady;
+ const expenseRequestId=useRef(recovered?.id??uid()),submitLock=useRef(false);
  async function beforeCapture(){const scope=await cameraScope(live);if(!scope)throw Error('Sesi tidak tersedia. Masuk kembali sebelum mengambil foto.');await saveCameraDraft({scope,outletId,id:expenseRequestId.current,note,amount,at:Date.now()});}
- function next(){if(!draft||!gate.open(draft,Date.now()))return;Keyboard.dismiss();setConfirmReady(false);setError('');setReview(draft);}
- function back(){if(!gate.back())return;setConfirmReady(false);setError('');setReview(undefined);}
- function requestClose(){if(gate.busy()||photoBusy||gate.attempted())return;if(review){back();return;}close();}
- async function submit(){
-  if(!confirmReady||!review||gate.busy())return;
-  if(!gate.attempted()&&review.amount>balance){setError('Saldo berubah. Kembali dan periksa nominal.');return;}
-  const data=gate.begin(Date.now());if(!data)return;
-  setAttempted(true);setBusy(true);setError('');
-  try{await onSubmit(data.note,data.amount,data.evidence,expenseRequestId.current);gate.finish(true);}
-  catch(e){gate.finish(false);setError((e as Error).message);setBusy(false);}
- }
- const step=review?'2/2 · Konfirmasi':'1/2 · Data belanja';
- return <Modal visible animationType="slide" onRequestClose={requestClose}><SafeAreaView style={s.wizard} edges={['top','bottom']}>
- <View style={s.wizardHeader}><View style={{flex:1}}><Text style={s.h1}>Catat Belanja</Text><Text style={s.small}>{step}</Text></View><Pressable disabled={busy||photoBusy||attempted} onPress={requestClose} accessibilityLabel={review&&!attempted?'Kembali':'Tutup'}><Text style={[s.h1,{color:c.brandDeep}]}>{review&&!attempted?'‹':'×'}</Text></Pressable></View>
+async function submit(){if(!valid||!evidence||submitLock.current)return;submitLock.current=true;setBusy(true);try{await onSubmit(note,value,evidence,expenseRequestId.current)}catch(e){submitLock.current=false;setError((e as Error).message);setBusy(false)}}
+ return <Modal visible animationType="slide" onRequestClose={busy||photoBusy?()=>{}:close}><SafeAreaView style={s.wizard} edges={['top','bottom']}>
+ <View style={s.wizardHeader}><View style={{flex:1}}><Text style={s.h1}>Catat Belanja</Text><Text style={s.small}>Petty Cash</Text></View><Pressable disabled={busy||photoBusy} onPress={close} accessibilityLabel="Tutup"><Text style={[s.h1,{color:c.brandDeep}]}>×</Text></Pressable></View>
  <ScrollView keyboardShouldPersistTaps="handled" style={{flex:1}} contentContainerStyle={s.wizardContent}>
  <Card style={{backgroundColor:c.brandSoft}}><View style={s.line}><Text style={[s.label,{color:c.brandDeep}]}>Saldo tersedia</Text><Text style={[s.stat,{color:c.brandDeep}]}>{rupiah(balance)}</Text></View></Card>
- {/* Keep the first capture mounted while reviewing; back must retain the photo and never relaunch Android recovery. */}
- <View style={{display:review?'none':'flex',gap:14}}>
  <Field label="Digunakan untuk apa?" value={note} onChangeText={setNote} placeholder="Contoh: Beli galon, gas, iuran kebersihan"/>
  <Label>Nominal belanja</Label><View style={[s.weightCard,s.line]}><Text style={s.stat}>Rp</Text><LocalizedNumberInput accessibilityLabel="Nominal belanja" value={amount} onChangeText={setAmount} placeholder="0" placeholderTextColor={c.muted} style={[s.weightInput,{flex:1,textAlign:'right',fontSize:34,color:c.brandDeep}]}/></View>
- <View style={s.wrap}><Text style={s.h2}>Foto bukti</Text><Pill text="Wajib" tone="bad"/></View><Photo value={evidence} onChange={setEvidence} onBusyChange={setPhotoBusy} onPreviewReady={setPreviewReady} beforeCapture={beforeCapture} recover={!!recovered} disabled={!!review}/><Text style={s.small}>Struk, nota, atau foto barang.</Text>
- {value>balance&&<Text style={{color:c.red}}>Nominal melebihi saldo petty cash.</Text>}
- </View>
- {review&&<Card><Text style={s.h2}>Periksa kembali sebelum menyimpan</Text><Text style={s.label}>Keperluan</Text><Text style={s.h2}>{review.note}</Text><Text style={s.label}>Nominal belanja</Text><Text style={[s.stat,{fontSize:32,color:c.brandDeep}]}>{rupiah(review.amount)}</Text><Text style={s.label}>Foto bukti</Text><Image source={{uri:review.evidence.uri}} resizeMode="contain" style={{height:184,width:'100%',borderRadius:12,backgroundColor:c.bg}}/>{attempted&&error&&<Text style={s.small}>Ulangi penyimpanan transaksi yang sama. Periksa riwayat sebelum membuat transaksi baru.</Text>}</Card>}
- {!!error&&<Text accessibilityRole="alert" style={{color:c.red}}>{error}</Text>}
- </ScrollView><View style={s.wizardFooter}>
- {!(attempted&&error)&&<View style={s.line}><Text style={[s.label,{flex:1}]}>Sisa saldo setelah belanja</Text><Text style={[s.stat,(review?.amount??value)>balance&&{color:c.red}]}>{rupiah(balance-(review?.amount??value))}</Text></View>}
- {!review?<Button label="Lanjut ke Konfirmasi" disabled={!draft} onPress={next}/>:<><Button label={busy?'Menyimpan…':attempted?'Ulangi Simpan':'Konfirmasi & Simpan'} disabled={!confirmReady||busy||(!attempted&&review.amount>balance)} onPress={()=>void submit()}/>{!attempted&&<Button label="Kembali / Edit" kind="outline" disabled={busy} onPress={back}/>}{attempted&&!!error&&<Button label="Tutup & Cek Riwayat" kind="outline" disabled={busy} onPress={close}/>}</>}
- </View></SafeAreaView></Modal>
+ <View style={s.wrap}><Text style={s.h2}>Foto bukti</Text><Pill text="Wajib" tone="bad"/></View><Photo value={evidence} onChange={setEvidence} onBusyChange={setPhotoBusy} onPreviewReady={setPreviewReady} beforeCapture={beforeCapture} recover={!!recovered}/><Text style={s.small}>Struk, nota, atau foto barang.</Text>
+ {value>balance&&<Text style={{color:c.red}}>Nominal melebihi saldo petty cash.</Text>}{error&&<Text style={{color:c.red}}>{error}</Text>}
+ </ScrollView><View style={s.wizardFooter}><View style={s.line}><Text style={[s.label,{flex:1}]}>Sisa saldo setelah belanja</Text><Text style={[s.stat,value>balance&&{color:c.red}]}>{rupiah(balance-value)}</Text></View><Button label={busy?'Menyimpan…':'Simpan Belanja'} disabled={!valid||busy} onPress={submit}/></View></SafeAreaView></Modal>
 }
 function AmountForm({title,label,extra,reason=false,initialValue='',close,onSubmit}:{title:string;label:string;extra?:string;reason?:boolean;initialValue?:string;close:()=>void;onSubmit:(amount:number,note:string,requestId:string)=>void}){const requestId=useRef(uid());const [value,setValue]=useState(initialValue),[note,setNote]=useState('');return <Dialog title={title} onClose={close}>{extra&&<Text style={s.muted}>{extra}</Text>}<Field label={label} value={value} onChangeText={setValue} numeric placeholder="0"/>{reason&&<Field label="Alasan selisih (wajib bila berbeda)" value={note} onChangeText={setNote} multiline/>}<Button label="Simpan" disabled={!value.trim()} onPress={()=>onSubmit(money(value),note,requestId.current)}/></Dialog>}
 function ConnectedRoot(){
