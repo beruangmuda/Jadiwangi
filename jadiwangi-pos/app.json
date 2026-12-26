@@ -3,14 +3,14 @@
     "name": "Jadiwangi POS",
     "slug": "jadiwangi-pos",
     "scheme": "jadiwangi-pos",
-    "version": "0.3.5",
+    "version": "0.3.6",
     "orientation": "default",
     "userInterfaceStyle": "light",
     "backgroundColor": "#FBF7FC",
     "icon": "./assets/launcher-icon.png",
     "android": {
       "package": "app.jadiwangi.pos",
-      "versionCode": 9,
+      "versionCode": 10,
       "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/launcher-foreground.png",
@@ -26,7 +26,7 @@
     "ios": {
       "bundleIdentifier": "app.jadiwangi.pos",
       "supportsTablet": true,
-      "buildNumber": "9"
+      "buildNumber": "10"
     },
     "web": {
       "bundler": "metro",
