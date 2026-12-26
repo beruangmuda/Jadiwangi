@@ -5,9 +5,11 @@ import {ActivityIndicator,AppState,Image,Modal,Pressable,ScrollView,StyleSheet,T
 import {payrollColors as c} from './PayrollScreen';
 import {posOwnerCommand,posOwnerEvidence,posOwnerAdmin,posOwnerPurge,posOwnerAccounts,posOwnerCreateAccount,posOwnerSetAccountActive,posOwnerResetPassword,type PosStaffAccount,type Connection} from './supabase';
 import type {Outlet} from './finance';
+import {validFundAmount,createFundReview,fundPayload,markFundAttempt,mayEditFund,matchesStoredFund,type FundReview} from './pettyFund';
 type Identity={phone?:string;address?:string;terms?:string};
 type Messages={readyIntro?:string;thankYou?:string;reviewUrl?:string;ownerPhone?:string;promoEnabled?:boolean;promoText?:string};
 type Data={role:string;identity:Identity;messages:Messages;orders:any[];funds:any[];expenses:any[];members:PosStaffAccount[];catalog:any[];audit:any[]};
+const pendingFunds=new Map<string,FundReview>();
 const currency=(n:number)=>'Rp'+Number(n||0).toLocaleString('id-ID');
 const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
 const localId=()=>{const b=new Uint8Array(16);if(globalThis.crypto?.getRandomValues)globalThis.crypto.getRandomValues(b);else for(let i=0;i<b.length;i++)b[i]=Math.floor(Math.random()*256);b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const t=Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');return t.slice(0,8)+'-'+t.slice(8,12)+'-'+t.slice(12,16)+'-'+t.slice(16,20)+'-'+t.slice(20)};
@@ -21,14 +23,25 @@ function PasswordField({label,value,onChange,placeholder,disabled=false}:{label:
 }
 function Row({label,value}:{label:string;value:string}){return <View style={s.row}><Text style={[s.muted,{flex:1}]}>{label}</Text><Text style={[s.label,{textAlign:'right',flexShrink:1}]}>{value}</Text></View>}
 export function PosOwnerPanel({connection,outlet}:{connection:Connection;outlet:Outlet}){
- const [open,setOpen]=useState(false),[section,setSection]=useState<'messages'|'petty'|'accounts'|'orders'|'catalog'|'audit'>('messages');
+ const fundScope=connection.endpoint+'|'+outlet.id;
+ const [open,setOpen]=useState(false),[section,setSection]=useState<'messages'|'petty'|'accounts'|'orders'|'catalog'|'audit'>(pendingFunds.has(fundScope)?'petty':'messages');
  const [data,setData]=useState<Data>(),[identity,setIdentity]=useState<Identity>({}),[messages,setMessages]=useState<Messages>({}),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[err,setErr]=useState('');
- const [amount,setAmount]=useState('200000'),[username,setUsername]=useState(''),[password,setPassword]=useState(''),[role,setRole]=useState<'pegawai'|'super_admin'>('pegawai'),[photo,setPhoto]=useState(''),[query,setQuery]=useState('');
+ const [fundReview,setFundReview]=useState<FundReview|null>(()=>pendingFunds.get(fundScope)??null);
+ const [amount,setAmount]=useState(()=>pendingFunds.has(fundScope)?String(pendingFunds.get(fundScope)!.amount):'200000'),[username,setUsername]=useState(''),[password,setPassword]=useState(''),[role,setRole]=useState<'pegawai'|'super_admin'>('pegawai'),[photo,setPhoto]=useState(''),[query,setQuery]=useState('');
  const [edit,setEdit]=useState<{action:string;id?:string;code?:string;rowVersion?:number;amount?:string;customer?:string;phone?:string;note?:string;stage?:string;price?:string;reason:string}|null>(null);
  const [resetMember,setResetMember]=useState<PosStaffAccount|null>(null),[newPassword,setNewPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState('');
- const resetRequest=useRef<string|null>(null),accountRequest=useRef<string|null>(null),fundRequest=useRef<string|null>(null),alive=useRef(true),writeLock=useRef(false);
+ const resetRequest=useRef<string|null>(null),accountRequest=useRef<string|null>(null),fundReviewRef=useRef<FundReview|null>(fundReview),alive=useRef(true),writeLock=useRef(false);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
- async function load(reset=false){setBusy(true);setErr('');try{const result=await posOwnerCommand<Data>(connection,outlet.id,'get');const members=await posOwnerAccounts(connection,outlet.id);if(!alive.current)return;setData({...result,members});void posOwnerPurge(connection,outlet.id);if(reset){setIdentity(result.identity);setMessages(result.messages)}}catch(e){setErr(errorText(e));}finally{if(alive.current)setBusy(false)}}
+ function updateFundReview(review:FundReview|null){
+  fundReviewRef.current=review;
+  if(review?.attempted)pendingFunds.set(fundScope,review);else pendingFunds.delete(fundScope);
+  if(alive.current)setFundReview(review);
+ }
+ function settleFund(){
+  updateFundReview(null);
+  if(alive.current){setAmount('');setNotice('Alokasi tersimpan di POS.');}
+ }
+ async function load(reset=false){setBusy(true);setErr('');try{const result=await posOwnerCommand<Data>(connection,outlet.id,'get');const members=await posOwnerAccounts(connection,outlet.id);if(!alive.current)return;setData({...result,members});const pending=fundReviewRef.current;if(pending?.attempted&&matchesStoredFund(pending,result.funds))settleFund();void posOwnerPurge(connection,outlet.id);if(reset){setIdentity(result.identity);setMessages(result.messages)}}catch(e){setErr(errorText(e));}finally{if(alive.current)setBusy(false)}}
  async function command(action:string,args:object,success:string,reset=false){if(busy||writeLock.current)return false;writeLock.current=true;setBusy(true);setNotice('');setErr('');try{await posOwnerCommand(connection,outlet.id,action,args);setNotice(success);await load(reset);return true;}catch(e){setErr(errorText(e));return false;}finally{writeLock.current=false;if(alive.current)setBusy(false)}}
  async function correct(){if(!edit||busy||writeLock.current)return;if(edit.reason.trim().length<3){setErr('Isi alasan koreksi.');return}if([edit.price,edit.amount].some(v=>v!==undefined&&(!Number.isSafeInteger(parseLocalizedNumber(v))||parseLocalizedNumber(v)<0))){setErr('Nominal tidak valid.');return}writeLock.current=true;setBusy(true);setErr('');try{const {action,price,amount,...rest}=edit;await posOwnerAdmin(connection,outlet.id,action,{...rest,...(price!==undefined?{price:parseLocalizedNumber(price)}:{}),...(amount!==undefined?{amount:parseLocalizedNumber(amount)}:{})});setEdit(null);setNotice('Koreksi tersimpan dalam riwayat aktivitas.');await load(false)}catch(e){setErr(errorText(e))}finally{writeLock.current=false;setBusy(false)}}
  function closeReset(){setResetMember(null);setNewPassword('');setConfirmPassword('');resetRequest.current=null;}
@@ -54,14 +67,35 @@ export function PosOwnerPanel({connection,outlet}:{connection:Connection;outlet:
   catch(e){setErr(errorText(e))}finally{writeLock.current=false;setBusy(false)}
  }
  function toggle(){if(writeLock.current)return;if(open){clearAccount();setOpen(false);return}setOpen(true);void load(true);}
- function fund(){const n=parseLocalizedNumber(amount);if(!Number.isSafeInteger(n)||n<=0){setErr('Nominal tidak valid.');return}fundRequest.current??=localId();void command('fund',{id:fundRequest.current,amount:n},'Alokasi tersimpan di POS.').then(ok=>{if(ok)fundRequest.current=null})}
+ function reviewFund(){
+  if(busy||writeLock.current||fundReviewRef.current||!data)return;
+  try{updateFundReview(createFundReview(amount,outlet.id,outlet.name,balance,localId()));setErr('');setNotice('')}
+  catch(e){setErr(errorText(e))}
+ }
+ function editFund(){
+  const review=fundReviewRef.current;
+  if(!review||!mayEditFund(review)||busy||writeLock.current)return;
+  updateFundReview(null);setErr('');setNotice('');
+ }
+ async function confirmFund(){
+  const review=fundReviewRef.current;
+  if(!review||busy||writeLock.current)return;
+  // Take the lock synchronously: repeated taps cannot submit while a write is pending.
+  writeLock.current=true;updateFundReview(markFundAttempt(review));setBusy(true);setErr('');setNotice('');
+  try{
+   const response=await posOwnerCommand<{ok:boolean}>(connection,outlet.id,'fund',fundPayload(review,outlet.id));
+   if(response?.ok!==true)throw Error('Status penyimpanan belum diketahui.');
+   settleFund();if(alive.current)await load(false);
+  }catch(e){if(alive.current)setErr(errorText(e)+' Periksa status atau coba simpan ulang; ID alokasi tetap sama agar tidak tercatat dua kali.')}
+  finally{writeLock.current=false;if(alive.current)setBusy(false)}
+ }
  const balance=(data?.funds??[]).reduce((n,f)=>n+f.amount,0)-(data?.expenses??[]).reduce((n,e)=>n+e.amount,0);
  const menus=[['messages','Format Nota & Pesan WA'],['petty','Petty Cash'],['accounts','Akun & Hak Akses'],['orders','Order & Pelanggan'],['catalog','Harga Layanan'],['audit','Riwayat Aktivitas']] as const;
  return <View style={s.card}><Pressable accessibilityRole="button" onPress={toggle} style={s.row}><View style={{flex:1}}><Text style={s.heading}>Kelola POS</Text><Text style={s.muted}>{outlet.name} · Database bersama Jadiwangi Operations</Text></View><Text style={{color:'#F6ACD2',fontSize:20}}>{open?'⌄':'›'}</Text></Pressable>
  {open&&<><View style={s.menu}>{menus.map(([id,label])=><Pressable key={id} onPress={()=>{if(writeLock.current)return;setSection(id);setPhoto('');setQuery('');setEdit(null);if(id!=='accounts'&&!writeLock.current)clearAccount()}} style={[s.tile,section===id&&s.active]}><Text style={s.label}>{label}</Text></Pressable>)}</View>
  <Btn label={busy?'Memuat…':'Muat ulang POS'} disabled={busy} onPress={()=>void load(false)}/>{busy&&!data&&<ActivityIndicator color="#F6ACD2"/>}{!!err&&<Text accessibilityRole="alert" style={{color:c.danger}}>{err}</Text>}{!!notice&&<Text style={{color:c.positive}}>{notice}</Text>}
  {data&&section==='messages'&&<><Text style={s.h2}>Format Nota WhatsApp</Text><Field label="No. WhatsApp outlet" value={identity.phone??''} onChange={phone=>setIdentity(v=>({...v,phone}))} numeric/><Field label="Alamat outlet" value={identity.address??''} onChange={address=>setIdentity(v=>({...v,address}))} multiline/><Field label="Ketentuan laundry" value={identity.terms??''} onChange={terms=>setIdentity(v=>({...v,terms}))} multiline/><Text style={s.h2}>Notifikasi & pesan pelanggan</Text><Field label="Penutup pesan siap diambil" value={messages.readyIntro??''} onChange={readyIntro=>setMessages(v=>({...v,readyIntro}))} multiline/><Field label="Pesan terima kasih" value={messages.thankYou??''} onChange={thankYou=>setMessages(v=>({...v,thankYou}))} multiline/><Field label="Link Google Maps" value={messages.reviewUrl??''} onChange={reviewUrl=>setMessages(v=>({...v,reviewUrl}))}/><Field label="WhatsApp Owner" value={messages.ownerPhone??''} onChange={ownerPhone=>setMessages(v=>({...v,ownerPhone}))} numeric/><Pressable accessibilityRole="checkbox" accessibilityState={{checked:!!messages.promoEnabled}} onPress={()=>setMessages(v=>({...v,promoEnabled:!v.promoEnabled}))} style={s.row}><Text style={s.label}>Aktifkan promo</Text><Text style={{color:'#F6ACD2',fontSize:20}}>{messages.promoEnabled?'☑':'☐'}</Text></Pressable><Field label="Isi promo" value={messages.promoText??''} onChange={promoText=>setMessages(v=>({...v,promoText}))} multiline/><Text style={s.muted}>Promo hanya dikirim kepada pelanggan yang menyetujui promosi. Ulasan Google Maps bukan syarat diskon.</Text><Btn primary label="Simpan Format WA" disabled={busy} onPress={()=>void command('settings',{identity,messages},'Format tersimpan; POS membaca dari database bersama.',true)}/></>}
- {data&&section==='petty'&&<><Text style={s.h2}>Petty Cash Outlet</Text><View style={s.block}><Text style={s.muted}>Saldo tersedia</Text><Text style={s.big}>{currency(balance)}</Text><Row label="Dana masuk" value={currency(data.funds.reduce((n,f)=>n+f.amount,0))}/><Row label="Belanja" value={currency(data.expenses.reduce((n,e)=>n+e.amount,0))}/></View><Field label="Alokasi dana (Rp)" value={amount} onChange={v=>{setAmount(v);fundRequest.current=null}} numeric/><Btn primary label="Tambah Dana Petty Cash" disabled={busy} onPress={fund}/>{data.expenses.slice(0,30).map(e=><View key={e.id} style={s.block}><Row label={e.note} value={currency(e.amount)}/><Text style={s.muted}>{e.date}</Text><Btn label="Koreksi belanja" onPress={()=>setEdit({action:"expense_revision",id:e.id,amount:String(e.amount),note:e.note,reason:""})}/>{e.evidence?.storagePath?<Btn label="Lihat bukti foto" onPress={()=>{void posOwnerEvidence(connection,e.evidence.storagePath).then(setPhoto).catch(e=>setErr(errorText(e)))}}/>:<Text style={s.muted}>Foto tidak tersedia / kedaluwarsa.</Text>}</View>)}{!!photo&&<><Image source={{uri:photo}} resizeMode="contain" style={{width:'100%',height:280}}/><Btn label="Tutup foto" onPress={()=>setPhoto('')}/></>}</>}
+ {data&&section==='petty'&&<><Text style={s.h2}>Petty Cash Outlet</Text><View style={s.block}><Text style={s.muted}>Saldo tersedia</Text><Text style={s.big}>{currency(balance)}</Text><Row label="Dana masuk" value={currency(data.funds.reduce((n,f)=>n+f.amount,0))}/><Row label="Belanja" value={currency(data.expenses.reduce((n,e)=>n+e.amount,0))}/></View>{!fundReview?<><Text style={s.h2}>Tambah dana · 1/2</Text><LocalizedNumberInput accessibilityLabel="Alokasi dana (Rp)" placeholder="Alokasi dana (Rp)" placeholderTextColor={c.muted} value={amount} onChangeText={setAmount} editable={!busy} style={s.input}/><Btn primary label="Lanjut" disabled={busy||!validFundAmount(amount)} onPress={reviewFund}/></>:<View style={s.block}><Text style={s.h2}>Konfirmasi alokasi · 2/2</Text><Row label="Outlet" value={fundReview.outletName}/><Row label="Saldo sebelum alokasi" value={currency(fundReview.balance)}/><Text style={s.muted}>Dana yang ditambahkan</Text><Text style={s.big}>{currency(fundReview.amount)}</Text><Row label="Saldo setelah alokasi" value={currency(fundReview.balance+fundReview.amount)}/><Text style={s.muted}>Berdasarkan saldo saat ditinjau. Saldo aktual diperbarui setelah dana tersimpan.</Text>{fundReview.attempted&&<Text style={s.muted}>Jika status belum diketahui, gunakan konfirmasi ulang pada alokasi yang sama atau Muat ulang POS untuk memeriksa hasil.</Text>}<Btn primary label={busy?'Menyimpan…':'Konfirmasi & Simpan'} disabled={busy} onPress={()=>void confirmFund()}/>{mayEditFund(fundReview)&&<Btn label="Kembali / Ubah" disabled={busy} onPress={editFund}/>}</View>}{data.expenses.slice(0,30).map(e=><View key={e.id} style={s.block}><Row label={e.note} value={currency(e.amount)}/><Text style={s.muted}>{e.date}</Text><Btn label="Koreksi belanja" onPress={()=>setEdit({action:"expense_revision",id:e.id,amount:String(e.amount),note:e.note,reason:""})}/>{e.evidence?.storagePath?<Btn label="Lihat bukti foto" onPress={()=>{void posOwnerEvidence(connection,e.evidence.storagePath).then(setPhoto).catch(e=>setErr(errorText(e)))}}/>:<Text style={s.muted}>Foto tidak tersedia / kedaluwarsa.</Text>}</View>)}{!!photo&&<><Image source={{uri:photo}} resizeMode="contain" style={{width:'100%',height:280}}/><Btn label="Tutup foto" onPress={()=>setPhoto('')}/></>}</>}
  {data&&section==='accounts'&&<><Text style={s.h2}>Akun POS</Text><Text style={s.muted}>Buat username dan password untuk login POS di outlet ini.</Text>
  <View style={{gap:4}}><Text style={s.muted}>Username</Text><TextInput accessibilityLabel="Username" value={username} autoCapitalize="none" autoCorrect={false} editable={!busy} placeholder="contoh: kasir01" placeholderTextColor={c.muted} onChangeText={v=>{setUsername(v);accountRequest.current=null}} style={s.input}/></View>
  <PasswordField label="Password" value={password} disabled={busy} placeholder="Minimal 8 karakter" onChange={v=>{setPassword(v);accountRequest.current=null}}/>
