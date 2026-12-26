@@ -69,7 +69,7 @@ export async function posUploadExpense(id:string,outletId:string,amount:number,n
 
 export async function posConfirmStaticQris(order:Order,requestId:string,amount:number,reference:string,checked:boolean,evidence:Evidence){
  if(!staticQrisDetailsValid(order,amount,reference,checked,evidence))throw Error('Periksa nominal, referensi dan bukti QRIS terlebih dahulu.');
- const bytes=Platform.OS==='web'?await (await fetch(evidence.uri)).arrayBuffer():await new File(evidence.uri).arrayBuffer();
+ let bytes:ArrayBuffer;try{bytes=Platform.OS==='web'?await (await fetch(evidence.uri)).arrayBuffer():await new File(evidence.uri).arrayBuffer()}catch{throw Error('QRIS_LOCAL_PHOTO_MISSING')}
  validateJpeg(bytes);if(bytes.byteLength>MAX_COMPRESSED_EVIDENCE_BYTES)throw Error('Foto bukti terlalu besar. Ambil ulang hingga maksimal 400 KB.');
  const path=order.outletId+'/qris/'+requestId+'.jpg';
  const upload=await db().storage.from('jwpos-shared-evidence').upload(path,bytes,{contentType:'image/jpeg',upsert:false});

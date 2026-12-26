@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {emptyBook,outlets,services,priceItem,nextOrder,deliveryOption,productionRoute,advanceProduction,advanceOrder,stageLabel,expiry,deferPayment,selectQrisPreview,confirmQrisPreview,confirmStaticQrisPreview,staticQrisDetailsValid,cashPayment,recordReceiptPreview,receiptText,completionReceiptText,readyText,dashboardOrders,cashExpected} from '../src/domain.ts';
+import {emptyBook,outlets,services,priceItem,nextOrder,deliveryOption,productionRoute,advanceProduction,advanceOrder,stageLabel,expiry,deferPayment,selectQrisPreview,confirmQrisPreview,confirmStaticQrisPreview,staticQrisDetailsValid,qrisEvidenceReference,cashPayment,recordReceiptPreview,receiptText,completionReceiptText,readyText,dashboardOrders,cashExpected} from '../src/domain.ts';
 const at='2026-12-25T09:00:00.000Z',outlet=outlets[0],find=(id:string)=>services.find(s=>s.id===id)!;
 const create=(ids=['cks-reg'],delivery:'none'|'pickup'|'delivery'|'roundtrip'='none')=>nextOrder(emptyBook,outlet,'Pelanggan','081234567890',true,ids.map(id=>priceItem(find(id),5)),'','o',at,delivery);
 const proof={uri:'proof.jpg',capturedAt:at,expiresAt:expiry(at),verified:true};
@@ -36,4 +36,8 @@ test('static QRIS requires exact amount, reference, photo and explicit merchant 
  const order=create();assert.equal(staticQrisDetailsValid(order,order.total,'REF1000',true,proof),true);
  for(const [amount,reference,checked,evidence] of [[1,'REF1000',true,proof],[order.total,'',true,proof],[order.total,'REF1000',false,proof],[order.total,'REF1000',true,undefined]] as const)assert.equal(staticQrisDetailsValid(order,amount,reference,checked,evidence),false);
  const paid=confirmStaticQrisPreview(order,order.total,'REF1000',true,proof,at);assert.equal(paid.payment,'PAID');assert.equal(paid.method,'qris');assert.equal(paid.paymentSource,'qris_static');assert.equal(staticQrisDetailsValid(paid,order.total,'REF1000',true,proof),false);
+});
+
+test('simplified QRIS generates a system evidence ID; tagihan and explicit confirmation are still required',()=>{
+ const order=create(),id='ee7df672-1111-4222-8333-aa1234567890';const reference=qrisEvidenceReference(id);assert.equal(reference,'BUKTI-POS-EE7DF672-1111-4222-8333-AA1234567890');assert.throws(()=>qrisEvidenceReference('bank-ref'));assert.equal(staticQrisDetailsValid(order,order.total,reference,true,proof),true);assert.equal(staticQrisDetailsValid(order,order.total,reference,true,undefined),false);assert.equal(staticQrisDetailsValid(order,order.total,reference,false,proof),false);
 });

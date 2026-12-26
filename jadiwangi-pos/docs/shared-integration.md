@@ -48,3 +48,6 @@ Owner-only jwpos_owner_production_range mengambil agregat dari production_work m
 
 ### v17 — Produktivitas Saya pada Closing
 RPC jwpos_my_production(p_outlet) hanya mengembalikan aktivitas yang selesai dan diatribusikan ke auth.uid() pada outlet yang diizinkan; tidak menerima ID pegawai. Kartu Closing menampilkan Hari Ini di atas, Total Bulan Ini di bawah (cuci kg, setrika kg, cuci pcs), tanggal selesai WIB, sinkron berkala dan saat kembali aktif. Hari baru mereset angka harian saja; akumulasi bulan baru dihitung dari awal bulan, riwayat tidak dihapus. Tidak memperlihatkan gaji atau angka pegawai lain.
+
+### POS v0.3.3 — Penyederhanaan QRIS dan perbaikan foto Android
+Konfirmasi Lunas menggunakan total tagihan, ID bukti sistem BUKTI-POS-{requestId}, dan persetujuan manual pegawai melalui tombol. Referensi ini bukan nomor merchant, foto wajib dan pekerja tetap cek transaksi. Kontrak server v11/v14 tetap sama: validasi outlet/aktor, nominal, foto, versi dan request idempotent. SDK 58 File.copy async kini di-await dan file tujuan dibaca/validasi sebelum menghapus sumber, juga memperbaiki jalur petty cash.

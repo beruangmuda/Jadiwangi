@@ -3,19 +3,19 @@
     "name": "Jadiwangi App",
     "slug": "jadiwangi-payroll",
     "scheme": "jadiwangi-payroll",
-    "version": "1.6.2",
+    "version": "1.6.3",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#090B13",
     "ios": {
       "bundleIdentifier": "app.jadiwangi.payroll",
-      "buildNumber": "29",
+      "buildNumber": "30",
       "supportsTablet": true,
       "icon": "./assets/launcher-ios.png"
     },
     "android": {
       "package": "app.jadiwangi.payroll",
-      "versionCode": 29,
+      "versionCode": 30,
       "allowBackup": false,
       "permissions": [
         "android.permission.RECORD_AUDIO",

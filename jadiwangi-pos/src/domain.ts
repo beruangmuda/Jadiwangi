@@ -112,6 +112,10 @@ export function confirmQrisPreview(order:Order,at:string):Order{
  if(order.payment!=='PENDING'||order.method!=='qris')throw Error('QRIS belum dimulai.');
  return {...order,payment:'PAID',paidAt:at};
 }
+export function qrisEvidenceReference(requestId:string){
+ if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestId))throw Error('ID bukti belum valid. Ambil ulang foto.');
+ return 'BUKTI-POS-'+requestId.toUpperCase();
+}
 export function normalizeQrisReference(value:string){return value.trim().replace(/\s+/g,'').toUpperCase()}
 export function staticQrisDetailsValid(order:Order,amount:number,reference:string,checked:boolean,evidence?:Evidence){
  return ['UNPAID','FAILED','EXPIRED'].includes(order.payment)&&!['CANCELLED','HANDED_OVER'].includes(order.status)&&Number.isSafeInteger(amount)&&amount===order.total&&amount>0&&/^[A-Z0-9./_-]{4,80}$/.test(normalizeQrisReference(reference))&&checked&&!!evidence?.verified&&!!evidence.uri;
