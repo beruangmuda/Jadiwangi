@@ -62,3 +62,6 @@ Migrasi bersama aktual ada di folder jadiwangi-pos/supabase/integration: shared 
 
 ## 9. Sumber dan version control
 Repo beruangmuda/Jadiwangi; branch codex/supabase-dashboard-v120, folder jadiwangi-app. Baseline fitur terakhir sebelum dokumentasi/release 88077b2bbca6d579f400671c02458a0f7cf67b34. Komponen GroupedReports, liveReports, BusinessOverview, ExpenseReportScreen, PosOwnerPanel, supabase, App; tes tests/liveReports.test.ts. PRD POS pendamping: jadiwangi-pos/docs/PRD.md pada branch codex/pos-v010-staging; docs/shared-integration.md di POS berisi konfigurasi teknis aktual.
+
+### Laporan Closing per Shift (v19, migrasi disiapkan; belum produksi)
+Tanggal/outlet menampilkan setiap shift pegawai. Order masuk, rupiah pembayaran terkonfirmasi (termasuk pelunasan order sebelumnya) terpisah Cash/QRIS, dan sisa petty cash saat shift ditutup. Nota transaksi default tertutup; filter Pembayaran di akhir / Laundry yang diambil; setiap Nota memakai komponen yang sama seperti Laporan Transaksi, status dan item dibekukan saat closing. Bukti QRIS statis hanya melalui akses Owner yang privat dan tetap mengikuti retensi 2 bulan. Riwayat tanpa shift tidak direka; closing outlet per hari dan bukti belanja petty cash tetap tersedia.

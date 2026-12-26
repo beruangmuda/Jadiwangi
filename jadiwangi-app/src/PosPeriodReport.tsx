@@ -3,7 +3,7 @@ import {ActivityIndicator,AppState,Pressable,StyleSheet,Text,View,useWindowDimen
 import {payrollColors as c,formatPayrollRupiah as rp} from './PayrollScreen';
 import {ReportCalendar,ReportDateField} from './ReportCalendar';
 import {FilterDropdown} from './FilterDropdown';
-import {QrisPaymentEvidence} from './QrisPaymentEvidence';
+import {NotaTransactionRow} from './NotaTransactionRow';
 import {PettyCashPeriod} from './PettyCashPeriod';
 import {detailColors as d,detailSurface} from './detailTheme';
 import {jakartaDate,type Outlet} from './finance';
@@ -11,7 +11,6 @@ import {posOwnerPeriod,watchPosOwnerToday,type Connection} from './supabase';
 import {resolvePosPeriod,POS_PERIOD_OPTIONS,POS_PAYMENT_OPTIONS,POS_REPORT_FILTER_FLEX,posReportFilters,type PosReportKind,type PaymentFilter,type PeriodSelection,type PeriodMode,type PosPeriod} from './posPeriod';
 const accent='#F6ACD2';
 const qty=(n:number)=>new Intl.NumberFormat('id-ID',{maximumFractionDigits:3}).format(n);
-const wib=(s:string)=>new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Jakarta'}).format(new Date(s));
 function Button({label,onPress,disabled=false}:{label:string;onPress:()=>void;disabled?:boolean}){return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.button,disabled&&{opacity:.4}]}><Text style={s.btn}>{label}</Text></Pressable>}
 function Row({label,value,detail=false}:{label:string;value:string;detail?:boolean}){return <View style={s.row}><Text style={[s.muted,detail&&s.detailMuted,{flex:1}]}>{label}</Text><Text style={[s.value,detail&&s.detailValue,{textAlign:'right',flexShrink:1}]}>{value}</Text></View>}
 function Metric({label,value,highlight=false,full=false}:{label:string;value:string;highlight?:boolean;full?:boolean}){return <View style={[s.metric,highlight&&s.highlight,full&&{flexGrow:0,flexBasis:"auto"}]}><Text style={s.muted}>{label}</Text><Text style={[s.big,highlight&&{color:accent}]}>{value}</Text></View>}
@@ -57,21 +56,7 @@ export function PosPeriodReport({kind,selection,onSelection,connection,outlet,de
  {notesOpen&&<View style={s.detailPanel}>
  {isFinance&&<Text style={[s.muted,s.detailMuted]}>{(method!=='all'||paymentsOnly)?'Tanggal bayar':hasFinanceUnion?'Tanggal order / bayar':'Tanggal order'}</Text>}
  {!isFinance&&<Text style={[s.muted,s.detailMuted]}>Tanggal order · tanpa batal</Text>}
- {!list.length?<Text style={[s.muted,s.detailMuted]}>Belum ada transaksi POS pada periode ini.</Text>:list.map(o=><View key={o.id} style={[s.block,s.noteEntry]}>
- <Pressable accessibilityRole="button" accessibilityLabel={'Buka nota '+o.number+' '+rp(o.total)} accessibilityState={{expanded:detail===o.id}} onPress={()=>setDetail(detail===o.id?null:o.id)}>
- <View style={s.row}><View style={{flex:1,minWidth:0,gap:3}}><Text style={[s.value,s.detailValue]}>{o.customer}</Text><Text style={[s.muted,s.detailMuted]}>{o.number}</Text><Text style={[s.muted,s.detailMuted]}>{wib(o.createdAt)} · {o.status==='HANDED_OVER'?'Selesai':'Aktif'}</Text>
- {isFinance&&o.paidInPeriod&&!o.orderInPeriod&&<Text style={[s.muted,{color:accent}]}>Pelunasan {o.paidAt?wib(o.paidAt):''}</Text>}
- </View><View style={{alignItems:'flex-end',gap:3,flexShrink:1}}><Text style={[s.value,s.detailValue,{fontSize:15}]}>{rp(o.total)}</Text><Text style={[s.muted,{color:o.payment==='PAID'?c.positive:d.danger}]}>{o.payment==='PAID'?'Lunas':'Belum lunas'} {detail===o.id?'⌃':'⌄'}</Text></View></View>
- </Pressable>
- {detail===o.id&&<View style={{gap:8}}><View style={{height:1,backgroundColor:d.border}}/>
- {o.items.map((i,j)=><View key={j} style={{gap:3,paddingVertical:5}}><Row detail label={i.label+(i.speed==='express'?' · Express':'')} value={rp(i.amount)}/><Text style={[s.muted,s.detailMuted]}>{qty(i.actual)} {i.unit}{i.actual!==i.billable?' aktual · '+qty(i.billable)+' '+i.unit+' ditagih':''}{typeof i.price==='number'?' · '+rp(i.price)+'/'+i.unit:''}</Text>
- {(i.dettol||i.softener)&&<Text style={[s.muted,s.detailMuted]}>{[i.dettol?'Dettol'+(typeof i.addonPrice==='number'?' '+rp(i.addonPrice)+'/'+i.unit:''):'',i.softener?'Softener'+(typeof i.softenerPrice==='number'?' '+rp(i.softenerPrice)+'/'+i.unit:''):''].filter(Boolean).join(' · ')}</Text>}</View>)}
- {o.total-o.items.reduce((sum,i)=>sum+i.amount,0)>0&&<Row detail label="Ongkir" value={rp(o.total-o.items.reduce((sum,i)=>sum+i.amount,0))}/>}
- <View style={{height:1,backgroundColor:d.border}}/><Row detail label="Total nota" value={rp(o.total)}/>
- {o.paidAt&&<Row detail label="Dibayar" value={wib(o.paidAt)+(o.method?' · '+(o.method==='cash'?'Cash':o.method.toUpperCase()):'')}/>}
- {o.payment==='PAID'&&o.method==='qris'&&connection&&outlet&&<QrisPaymentEvidence key={o.id} connection={connection} outletId={outlet.id} orderId={o.id}/>}
- </View>}
- </View>)}
+ {!list.length?<Text style={[s.muted,s.detailMuted]}>Belum ada transaksi POS pada periode ini.</Text>:list.map(o=><NotaTransactionRow key={o.id} o={o} expanded={detail===o.id} onToggle={()=>setDetail(detail===o.id?null:o.id)} connection={connection} outletId={outlet?.id} finance={isFinance}/>)}
  {(totalNotes>25||offset>0)&&<View style={s.row}><Button label="‹ Sebelumnya" disabled={loading||offset===0} onPress={()=>{setOffset(Math.max(0,offset-25));setDetail(null)}}/><Text style={[s.muted,s.detailMuted]}>{list.length?offset+1+'–'+Math.min(offset+list.length,totalNotes):'0 nota'}</Text><Button label="Berikutnya ›" disabled={loading||offset+list.length>=totalNotes} onPress={()=>{setOffset(offset+25);setDetail(null)}}/></View>}
  </View>}
  </View>}

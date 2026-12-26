@@ -1,3 +1,4 @@
+import {validateShiftClosings,type ShiftClosing} from './shiftClosing';
 import {validateDailyClosing,type DailyClosing} from './dailyClosing';
 import {validateMonthlySummary,type MonthlySummary} from './monthlySummary';
 import {jakartaMonth} from './data';
@@ -190,6 +191,11 @@ export async function posOwnerQrisProof(c:Connection,outlet:string,orderId:strin
 export async function posOwnerClosingReport(c:Connection,outlet:string,day:string):Promise<DailyClosing|null>{
  const db=ensure(c);const res=await db.rpc('jwpos_owner_closing_report',{p_outlet:outlet,p_day:day});fail(res.error);
  return validateDailyClosing(res.data,outlet,day);
+}
+
+export async function posOwnerShiftReports(c:Connection,outlet:string,day:string):Promise<ShiftClosing[]>{
+ const db=ensure(c);const res=await db.rpc('jwpos_owner_shift_reports',{p_outlet:outlet,p_day:day});fail(res.error);
+ return validateShiftClosings(res.data,outlet,day);
 }
 
 export async function posOwnerAdmin(c:Connection,outlet:string,action:string,data:object):Promise<void>{const {db}=await auth(c);const res=await db.rpc('jwpos_admin',{p_outlet:outlet,p_action:action,p_data:data});fail(res.error);}
