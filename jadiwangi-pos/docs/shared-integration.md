@@ -33,3 +33,6 @@ POS memeriksa transaksi merchant, memasukkan nominal persis dan referensi unik o
 
 ### v12 — Detail Pemasukan Beranda
 RPC payment period menerima all untuk gabungan pembayaran lunas Cash/QRIS pada tanggal pelunasan saja, termasuk nota order lama, bukan union omzet. Kartu Pemasukan Beranda Owner dapat expand daftar nota, filter metode dan detail foto QRIS Static.
+
+### v13 — Kartu QRIS Static per outlet
+Tabel privat static_qris_display menyimpan JPEG asli yang diunggah Owner terpisah dari migrasi/repo; RPC jwpos_static_qris_display membatasi akses pada akun terdaftar di outlet yang sama. POS cache di memori per outlet, hapus pada logout/login, tampilkan gambar utuh resizeMode contain dengan nominal terpisah. Pulomas disiapkan sesuai gambar BNI dari Owner. Tidak ada QR di repo atau kode pembayaran dinamis; kartu fisik sebagai fallback.

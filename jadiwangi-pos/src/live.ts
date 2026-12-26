@@ -16,19 +16,36 @@ const storage={getItem:(key:string)=>Platform.OS==='web'?Promise.resolve(mem.get
 let client:SupabaseClient|undefined;
 function db(){if(!client){if(!/^sb_publishable_[a-zA-Z0-9_-]+$/.test(publicKey))throw Error('Gunakan publishable key Supabase.');client=createClient(url,publicKey,{auth:{storage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:'jadiwangi.pos.auth.v1'}});if(Platform.OS!=='web')AppState.addEventListener('change',s=>{if(s==='active')client?.auth.startAutoRefresh();else client?.auth.stopAutoRefresh()});}return client}
 function fail(error:any){if(error)throw Error(error.message||'Koneksi Supabase gagal.')}
+// The original QRIS card is fetched only for a signed-in outlet. Keep it in
+// memory, not the public repository or a persistent device file.
+const qrisCards=new Map<string,{uri:string|null;at:number}>();
+const qrisPending=new Map<string,Promise<string|null>>();
+let qrisGeneration=0;
+function clearQrisCards(){qrisGeneration++;qrisCards.clear();qrisPending.clear();}
+export async function posStaticQrisCard(outletId:string):Promise<string|null>{
+ const saved=qrisCards.get(outletId);if(saved&&Date.now()-saved.at<300000)return saved.uri;
+ const inFlight=qrisPending.get(outletId);if(inFlight)return inFlight;
+ const generation=qrisGeneration;
+ const run=(async()=>{const r=await db().rpc('jwpos_static_qris_display',{p_outlet:outletId});fail(r.error);if(generation!==qrisGeneration)throw Error('Sesi outlet berubah.');
+ const v=r.data as {outletId:string;mimeType:string;base64:string}|null;
+ if(v!==null&&(!v||v.outletId!==outletId||v.mimeType!=='image/jpeg'||typeof v.base64!=='string'||v.base64.length>550000||!/^\/9j\/[A-Za-z0-9+/=]+$/.test(v.base64)))throw Error('Gambar QRIS outlet tidak valid.');
+ const uri=v===null?null:'data:image/jpeg;base64,'+v.base64;qrisCards.set(outletId,{uri,at:Date.now()});return uri;
+ })();qrisPending.set(outletId,run);
+ try{return await run;}finally{if(qrisPending.get(outletId)===run)qrisPending.delete(outletId)}
+}
 export async function posSignIn(username:string,password:string){
- const login=username.trim().toLowerCase();const email=login.includes('@')?login:/^[a-z0-9][a-z0-9_-]{2,31}$/.test(login)?login+'@pos.jadiwangi.invalid':'';
+ clearQrisCards();const login=username.trim().toLowerCase();const email=login.includes('@')?login:/^[a-z0-9][a-z0-9_-]{2,31}$/.test(login)?login+'@pos.jadiwangi.invalid':'';
  if(!email||!password)throw Error('Username atau password tidak valid.');
  const {error}=await db().auth.signInWithPassword({email,password});if(error)throw Error('Username atau password salah, atau koneksi gagal.');try{const list=await posOutlets();if(!list.length)throw Error('Belum ada akses outlet POS. Hubungi Owner.');return list}catch(e){await db().auth.signOut({scope:'local'});throw e}}
 export async function posRestore(){const {data,error}=await db().auth.getSession();fail(error);if(!data.session)return [];return posOutlets()}
 export async function posSessionUserId(){const {data,error}=await db().auth.getSession();fail(error);return data.session?.user.id??null;}
-export async function posSignOut(){const {error}=await db().auth.signOut({scope:'local'});fail(error);}
+export async function posSignOut(){clearQrisCards();const {error}=await db().auth.signOut({scope:'local'});fail(error);}
 export async function posCommand<T=any>(outletId:string|null,action:string,data:object={}):Promise<T>{const r=await db().rpc('jwpos_sync',{p_outlet:outletId,p_action:action,p_data:data});fail(r.error);return r.data as T;}
 export async function posOutlets():Promise<LiveOutlet[]>{const rows=await posCommand<{id:string;name:string;role:LiveOutlet['role']}[]>(null,'outlets');return rows.map(o=>({...o,code:({pulomas:'JWPUL',kalimulya:'JWKAL',ujungberung:'JWUBE'} as Record<string,string>)[o.name.toLowerCase().replace(/\s/g,'')]??'JW'}))}
 const purged=new Map<string,string>();
 function purgeDaily(id:string){const d=new Date().toISOString().slice(0,10);if(purged.get(id)===d)return;purged.set(id,d);void db().functions.invoke("pos-shared-purge",{body:{outletId:id}}).then(r=>{if(r.error)purged.delete(id)}).catch(()=>purged.delete(id));}
 export async function posBook(id:string):Promise<LiveBook>{
- const data=await posCommand<any>(id,'get');purgeDaily(id);
+ const data=await posCommand<any>(id,'get');purgeDaily(id);void posStaticQrisCard(id).catch(()=>{});
  const catalog:Service[]=data.catalog.filter((x:any)=>x.kind==='service').map((x:any)=>({id:x.code,name:(['Bed Cover','Selimut'].includes(x.category)?x.category+' ':'')+x.item_name+(x.speed==='express'?' · Express 6 Jam':x.speed==='regular'?' · Regular':''),item:x.item_name,group:x.category,unit:x.unit,price:Number(x.unit_price),min:Number(x.minimum_quantity??0),minutes:x.turnaround_minutes,speed:x.speed}));
  const expenses=await Promise.all(data.expenses.map(async (e:any)=>{const path=e.evidence?.storagePath;if(path){const signed=await db().storage.from('jwpos-shared-evidence').createSignedUrl(path,600);return {...e,evidence:{...e.evidence,uri:signed.data?.signedUrl??''}};}return e}));
  return {...data,catalog,expenses,orders:data.orders.map((o:Order)=>({...o,messageSettings:data.messages??{}}))};
