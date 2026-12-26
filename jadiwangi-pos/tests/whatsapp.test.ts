@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {emptyBook,outlets,nextOrder,priceItem,services,deferPayment, type Order, type MessageSettings} from '../src/domain.ts';
-import {prepareWhatsApp,openWhatsApp,recordWhatsAppOpened,showReadyNotification} from '../src/whatsapp.ts';
+import {prepareWhatsApp,openWhatsApp,recordWhatsAppOpened,showReadyNotification,completeOrderFromDevice} from '../src/whatsapp.ts';
 const outlet=outlets[0],at='2026-12-25T03:00:00.000Z';
 const draft=nextOrder(emptyBook,outlet,'Uji & Tes','081000000000',true,[priceItem(services[0],5)],'','sample',at);
 const order=deferPayment(draft);
@@ -40,10 +40,13 @@ test('completion and follow-up: owner feedback, honest review and separate marke
 
 test('one combined completion message, bold paid state, consent-gated promo, ready remains unpaid',async()=>{
  const ready:Order={...order,status:'READY',payment:'UNPAID'};
- assert.match(prepareWhatsApp(ready,outlet,'ready').text,/\*Sudah Selesai\*\n\*Siap Diambil\*/);
- assert.ok(!prepareWhatsApp(ready,outlet,'ready').text.includes('*LUNAS*'));
- assert.ok(prepareWhatsApp(ready,outlet,'ready').text.includes('Untuk pengambilan, harap menunjukkan e-nota pada WhatsApp ini kepada pegawai kami.'));
- assert.ok(!prepareWhatsApp({...ready,deliveryMode:'delivery'},outlet,'ready').text.includes('Untuk pengambilan'));
+ assert.throws(()=>prepareWhatsApp(ready,outlet,'ready'));
+ assert.ok(prepareWhatsApp(ready,outlet,'receipt').text.includes('Untuk pengambilan, harap menunjukkan e-nota pada WhatsApp ini kepada pegawai kami.'));
+ for(const deliveryMode of ['pickup','delivery','roundtrip'] as const){
+  const message=prepareWhatsApp({...ready,deliveryMode},outlet,'ready').text;
+  assert.match(message,/\*Sudah Selesai\*\n\*Siap Diantar\*/);
+  assert.ok(!message.includes('*LUNAS*'));assert.ok(!message.includes('Untuk pengambilan'));
+ }
  const paid:Order={...ready,payment:'PAID',method:'cash'};
  const projected:Order={...paid,status:'HANDED_OVER',handedAt:at};
  const links:string[]=[];
@@ -59,9 +62,39 @@ test('ready notification is hidden during handover or final payment and after co
  const ready:Order={...order,status:'READY'};
  for(const payment of ['PAID','UNPAID'] as const){
   const current={...ready,payment};
-  assert.equal(showReadyNotification(current,false),true);
-  assert.equal(showReadyNotification(current,true),false);
+  assert.equal(showReadyNotification(current,false),false);
+  for(const deliveryMode of ['pickup','delivery','roundtrip'] as const){
+   assert.equal(showReadyNotification({...current,deliveryMode},false),true);
+   assert.equal(showReadyNotification({...current,deliveryMode},true),false);
+  }
  }
  assert.equal(showReadyNotification({...ready,status:'HANDED_OVER',payment:'PAID'},false),false);
  assert.equal(showReadyNotification(order,false),false);
+});
+
+test('Selesai Order opens a single completion WA and persists closure immediately after handoff, without another confirmation',async()=>{
+ const ready:Order={...order,status:'READY',payment:'PAID',method:'qris'};
+ const opened=new Map<string,string>(),sequence:string[]=[];
+ const closed=await completeOrderFromDevice(ready,outlet,'android',async url=>{
+  sequence.push('wa');assert.match(new URL(url).searchParams.get('text')!,/NOTA PENYELESAIAN/);
+ },async saved=>{sequence.push('save');assert.equal(saved.status,'HANDED_OVER');assert.equal(saved.payment,'PAID');assert.equal(saved.notices.find(n=>n.event==='completion')?.state,'opened');assert.equal(opened.get(ready.id),at);},opened,at);
+ assert.deepEqual(sequence,['wa','save']);assert.equal(closed.status,'HANDED_OVER');assert.equal(opened.size,0);
+});
+test('failed WA handoff never closes; unpaid must pay first; failed save retry never opens WA twice',async()=>{
+ const ready:Order={...order,status:'READY',payment:'PAID',method:'cash'};
+ const opened=new Map<string,string>(),sequence:string[]=[];
+ const save=async (_:Order)=>{sequence.push('save')};
+ await assert.rejects(completeOrderFromDevice({...ready,payment:'UNPAID'},outlet,'android',async()=>{sequence.push('wa')},save,opened,at));
+ assert.deepEqual(sequence,[]);
+ await assert.rejects(completeOrderFromDevice(ready,outlet,'android',async()=>{throw Error('No app')},save,opened,at));
+ assert.deepEqual(sequence,[]);assert.equal(opened.size,0);
+ await assert.rejects(completeOrderFromDevice(ready,outlet,'android',async()=>{sequence.push('wa')},async()=>{sequence.push('fail');throw Error('Offline')},opened,at));
+ assert.deepEqual(sequence,['wa','fail']);assert.equal(opened.get(ready.id),at);
+ await completeOrderFromDevice(ready,outlet,'android',async()=>{sequence.push('duplicate')},save,opened,'2026-12-25T03:05:00Z');
+ assert.deepEqual(sequence,['wa','fail','save']);assert.equal(opened.size,0);
+});
+test('order with no permission or phone can close without claiming a WA message',async()=>{
+ const ready:Order={...order,status:'READY',payment:'PAID',method:'cash',consent:false};
+ const closed=await completeOrderFromDevice(ready,outlet,'android',async()=>{throw Error('Unexpected WA')},async saved=>{assert.equal(saved.status,'HANDED_OVER');assert.ok(!saved.notices.some(n=>n.event==='completion'&&n.state==='opened'))},new Map(),at);
+ assert.equal(closed.status,'HANDED_OVER');
 });

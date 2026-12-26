@@ -1,4 +1,4 @@
-import {phoneNumber,receiptText,completionReceiptText,readyText,followupText,type Order,type Outlet,type MessageSettings,type Notice} from './domain.ts';
+import {advanceOrder,requiresDeliveryNotice,phoneNumber,receiptText,completionReceiptText,readyText,followupText,type Order,type Outlet,type MessageSettings,type Notice} from './domain.ts';
 export type WhatsAppEvent=Notice['event'];
 // The public GitHub repository contains no customer/contact numbers.
 // Configure the owner hotline at build time for demo; live uses authorized outlet settings.
@@ -9,7 +9,7 @@ export function prepareWhatsApp(order:Order,outlet:Outlet,event:WhatsAppEvent,se
  if(!phone)throw Error('Nomor WhatsApp pelanggan belum tersedia.');
  if(order.status==='CANCELLED')throw Error('Order sudah dibatalkan.');
  if(event==='receipt'&&(order.payment!=='PAID'&&(!order.paymentDeferred||order.payment==='PENDING')))throw Error('Pilih pembayaran terlebih dahulu.');
- if(event==='ready'&&order.status!=='READY')throw Error('Order belum siap diambil/antar.');
+ if(event==='ready'&&(order.status!=='READY'||!requiresDeliveryNotice(order)))throw Error('Notifikasi Siap Diantar hanya untuk order ongkir yang sudah siap.');
  if((event==='completion'||event==='followup')&&(order.status!=='HANDED_OVER'||order.payment!=='PAID'))throw Error('Order harus selesai dan lunas.');
  const text=event==='receipt'?receiptText(order,outlet):event==='ready'?readyText(order,outlet,settings):event==='completion'?[completionReceiptText(order,outlet,false),followupText(order,outlet,settings)].join('\n\n'):followupText(order,outlet,settings);
  const encoded=encodeURIComponent(text);
@@ -26,4 +26,20 @@ export function recordWhatsAppOpened(order:Order,event:WhatsAppEvent,at:string):
 }
 
 // Once pickup/handover begins, the pickup reminder should not compete with payment or completion.
-export function showReadyNotification(order:Order,finishing:boolean){return order.status==='READY'&&!finishing;}
+export function showReadyNotification(order:Order,finishing:boolean){return order.status==='READY'&&requiresDeliveryNotice(order)&&!finishing;}
+
+// Successful native WhatsApp handoff, not sent/delivered proof. A failed handoff never closes an order.
+// Keep an opened timestamp through persistence retries, so retrying the server does not reopen WhatsApp.
+export async function completeOrderFromDevice(order:Order,outlet:Outlet,platform:string,openUrl:(url:string)=>Promise<unknown>,persist:(o:Order)=>Promise<void>,opened:Map<string,string>,at:string,settings:MessageSettings=order.messageSettings??{}){
+ if(order.outletId!==outlet.id)throw Error('Outlet order tidak sesuai.');
+ let openedAt=opened.get(order.id);
+ let projected=advanceOrder(order,'HANDED_OVER',openedAt??at);
+ if(!openedAt&&order.consent&&order.phone){
+  await openWhatsApp(projected,outlet,'completion',platform,openUrl,settings);
+  openedAt=at;opened.set(order.id,at);
+ }
+ if(openedAt)projected=recordWhatsAppOpened(projected,'completion',openedAt);
+ await persist(projected);
+ opened.delete(order.id);
+ return projected;
+}

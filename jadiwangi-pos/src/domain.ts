@@ -23,6 +23,8 @@ export type StageEvent={stage:ProductionStage;at:string;worker?:string};
 export type ReceiptIdentity={phone?:string;address?:string;terms?:string};
 export type MessageSettings={readyIntro?:string;thankYou?:string;reviewUrl?:string;promoEnabled?:boolean;promoText?:string;ownerPhone?:string};
 export type Order={ironingWorker?:string;ironingStartedAt?:string;handedBy?:string;isDraft?:boolean;rowVersion?:number;paymentSource?:'qris_static'|'midtrans';cashReceived?:number;receiptIdentity?:ReceiptIdentity;messageSettings?:MessageSettings;marketingConsent?:boolean;id:string;outletId:string;number:string;customer:string;phone:string;consent:boolean;items:Item[];total:number;createdAt:string;dueAt:string;status:OrderStatus;payment:PaymentStatus;method:'cash'|'qris'|null;paidAt?:string;evidence?:Evidence;notices:Notice[];notes:string;shiftId?:string;readyAt?:string;handedAt?:string;deliveryMode?:DeliveryMode;shippingFee?:number;deliveryRadiusConfirmed?:boolean;paymentDeferred?:boolean;stage?:ProductionStage;stageHistory?:StageEvent[]};
+export const requiresDeliveryNotice=(order:Pick<Order,'deliveryMode'>)=>order.deliveryMode==='pickup'||order.deliveryMode==='delivery'||order.deliveryMode==='roundtrip';
+export const readyStageLabel=(order:Pick<Order,'deliveryMode'>)=>requiresDeliveryNotice(order)?'Siap Diantar':'Siap Diambil';
 export type Expense={id:string;outletId:string;category:Category;amount:number;vendor?:string;note:string;createdAt:string;date:string;evidence:Evidence;status:'SUBMITTED'|'APPROVED'|'NEEDS_REVISION';quantity?:number;unit?:string};
 export type Fund={id:string;outletId:string;amount:number;source:'external'|'drawer';at:string;shiftId?:string};
 export type Shift={id:string;outletId:string;openedAt:string;opening:number;closedAt?:string;counted?:number;expected?:number;variance?:number;reason?:string};
@@ -87,10 +89,10 @@ export function nextProductionStage(order:Order):ProductionStage|undefined{
  if(order.status!=='IN_PROGRESS')return undefined;
  const route=productionRoute(order);return route[route.indexOf(currentProductionStage(order)!)+1];
 }
-export function stageLabel(order:Order):string{if(order.status==='RECEIVED')return 'Baru';if(order.status==='HANDED_OVER')return 'Selesai';if(order.status==='CANCELLED')return 'Batal';return order.stage==='IRON_QUEUE'&&order.ironingWorker?'Sedang disetrika':productionLabels[currentProductionStage(order)??'READY'];}
+export function stageLabel(order:Order):string{if(order.status==='RECEIVED')return 'Baru';if(order.status==='HANDED_OVER')return 'Selesai';if(order.status==='CANCELLED')return 'Batal';if(order.status==='READY')return readyStageLabel(order);return order.stage==='IRON_QUEUE'&&order.ironingWorker?'Sedang disetrika':productionLabels[currentProductionStage(order)??'READY'];}
 export function advanceProduction(order:Order,at:string,evidence?:Evidence):Order{
  const next=nextProductionStage(order);if(!next)throw Error('Order tidak dapat dilanjutkan.');
- if(next==='READY'){if(currentProductionStage(order)!=='PACKING')throw Error('Tahap Packing belum selesai.');return {...order,status:'READY',stage:'READY',stageHistory:[...(order.stageHistory??[]),{stage:'READY',at}],readyAt:at,notices:order.notices.some(n=>n.event==='ready')?order.notices:[...order.notices,{event:'ready',state:order.consent&&order.phone?'preview':'skipped',at}]}}
+ if(next==='READY'){if(currentProductionStage(order)!=='PACKING')throw Error('Tahap Packing belum selesai.');return {...order,status:'READY',stage:'READY',stageHistory:[...(order.stageHistory??[]),{stage:'READY',at}],readyAt:at,notices:!requiresDeliveryNotice(order)||order.notices.some(n=>n.event==='ready')?order.notices:[...order.notices,{event:'ready',state:order.consent&&order.phone?'preview':'skipped',at}]}}
  return {...order,status:'IN_PROGRESS',stage:next,stageHistory:[...(order.stageHistory??[]),{stage:next,at}]};
 }
 export function advanceOrder(order:Order,next:OrderStatus,at:string,evidence?:Evidence):Order{
@@ -161,10 +163,10 @@ export function receiptText(o:Order,outlet:Outlet,identity:ReceiptIdentity=o.rec
  if((o.shippingFee??0)>0)items.push('• Ongkir '+deliveryOption(o.deliveryMode).label+' • '+rupiah(o.shippingFee!));
  const payment=o.payment==='PAID'?(o.method==='qris'?'QRIS • *LUNAS*':o.method==='cash'?'Tunai • *LUNAS*':'*LUNAS*'):'BELUM LUNAS';
  const summary=[`*Total: ${rupiah(o.total)}*`,`Pembayaran: ${payment}`,...(completion&&o.handedAt?['Status order: *Sudah Selesai*',`Serah terima: ${fmtDate(o.handedAt)} WIB`]:[])].join('\n');
- return [header,info,'*ORDER*\n'+items.join('\n'),summary,identity.terms?.trim()?'*KETENTUAN*\n'+identity.terms.trim():'',includeThanks?'Terima kasih 😊\n#besoksudahwangi':''].filter(Boolean).join('\n\n');
+ return [header,info,'*ORDER*\n'+items.join('\n'),summary,identity.terms?.trim()?'*KETENTUAN*\n'+identity.terms.trim():'',!completion&&!requiresDeliveryNotice(o)?'Untuk pengambilan, harap menunjukkan e-nota pada WhatsApp ini kepada pegawai kami.':'',includeThanks?'Terima kasih 😊\n#besoksudahwangi':''].filter(Boolean).join('\n\n');
 }
 export function readyText(o:Order,outlet:Outlet,settings:MessageSettings=o.messageSettings??{}){
- const delivery=o.deliveryMode==='delivery'||o.deliveryMode==='roundtrip';
+ const delivery=requiresDeliveryNotice(o);
  const ready=delivery?'*Siap Diantar*':'*Siap Diambil*';
  const pickup=delivery?'':'Untuk pengambilan, harap menunjukkan e-nota pada WhatsApp ini kepada pegawai kami.';
  return [`Halo Kak ${o.customer} 👋`,`Cucian Kakak dengan nomor nota *${o.number}* di Jadiwangi Laundry ${outlet.name}.\n\n*Sudah Selesai*\n${ready}`,`Total: ${rupiah(o.total)}\nStatus pembayaran: ${o.payment==='PAID'?'*LUNAS*':'BELUM LUNAS'}`,pickup,settings.readyIntro?.trim()||'Terima kasih sudah mempercayakan cucian Kakak kepada kami. 💜','#besoksudahwangi'].filter(Boolean).join('\n\n');
