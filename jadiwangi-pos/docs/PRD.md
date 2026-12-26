@@ -1,5 +1,5 @@
 # PRD Jadiwangi POS — Kasir & Operasional Outlet
-**Revisi dokumen 2.11 | 26 Desember 2026 | Kandidat perbaikan uji perangkat (APK belum dibangun)**
+**Revisi dokumen 2.11 | 26 Desember 2026 | Kandidat v0.3.4 build 8 untuk uji perangkat**
 Status: kandidat APK internal terhubung ke Supabase; fitur yang dinonaktifkan dan keterbatasan UAT di bawah wajib diperhatikan. Menggantikan rancangan v1.2 (foto order wajib, shift, WhatsApp otomatis dan skema staging lama).
 
 Versi aplikasi ditampilkan kecil di halaman login, Beranda dan pemilih outlet; bersumber dari konfigurasi build. Password login dapat ditampilkan sementara melalui Lihat/Sembunyi, kembali tersembunyi saat login atau aplikasi di latar belakang.
