@@ -4,6 +4,7 @@ import {AppState,Platform} from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import {File} from 'expo-file-system';
 import {validateJpeg} from './evidence';
+import {guardedMutationData,validateShiftMetadata,type ShiftGuard,type OperationalShift} from './shiftLifecycle';
 import {validateMyProduction,type MyProduction} from './myProduction';
 import {MAX_COMPRESSED_EVIDENCE_BYTES} from './evidenceCompression';
 import {normalizeQrisReference,staticQrisDetailsValid,type Book,type Order,type Outlet,type Service,type Evidence,type ReceiptIdentity,type MessageSettings} from './domain';
@@ -41,7 +42,9 @@ export async function posSignIn(username:string,password:string){
 export async function posRestore(){const {data,error}=await db().auth.getSession();fail(error);if(!data.session)return [];return posOutlets()}
 export async function posSessionUserId(){const {data,error}=await db().auth.getSession();fail(error);return data.session?.user.id??null;}
 export async function posSignOut(){clearQrisCards();const {error}=await db().auth.signOut({scope:'local'});fail(error);}
-export async function posCommand<T=any>(outletId:string|null,action:string,data:object={}):Promise<T>{const r=await db().rpc('jwpos_sync',{p_outlet:outletId,p_action:action,p_data:data});fail(r.error);return r.data as T;}
+export async function posCommand<T=any>(outletId:string|null,action:string,data:object={},guard?:ShiftGuard):Promise<T>{const payload=guardedMutationData(action,data,guard);const r=await db().rpc('jwpos_sync',{p_outlet:outletId,p_action:action,p_data:payload});fail(r.error);return r.data as T;}
+export async function posStartShift(outletId:string,expectedDay:string):Promise<OperationalShift>{const r=await db().rpc('jwpos_shift_start',{p_outlet:outletId});fail(r.error);return validateShiftMetadata(r.data,expectedDay);}
+export async function posCloseShift(outletId:string,shiftId:string,expectedDay:string):Promise<OperationalShift>{const r=await db().rpc('jwpos_shift_close',{p_outlet:outletId,p_shift:shiftId,p_expected_day:expectedDay});fail(r.error);return validateShiftMetadata(r.data,expectedDay,true,shiftId);}
 export async function posOutlets():Promise<LiveOutlet[]>{const rows=await posCommand<{id:string;name:string;role:LiveOutlet['role']}[]>(null,'outlets');return rows.map(o=>({...o,code:({pulomas:'JWPUL',kalimulya:'JWKAL',ujungberung:'JWUBE'} as Record<string,string>)[o.name.toLowerCase().replace(/\s/g,'')]??'JW'}))}
 const purged=new Map<string,string>();
 function purgeDaily(id:string){const d=new Date().toISOString().slice(0,10);if(purged.get(id)===d)return;purged.set(id,d);void db().functions.invoke("pos-shared-purge",{body:{outletId:id}}).then(r=>{if(r.error)purged.delete(id)}).catch(()=>purged.delete(id));}
@@ -55,26 +58,28 @@ export async function posMyProduction(outletId:string):Promise<MyProduction>{
  const r=await db().rpc('jwpos_my_production',{p_outlet:outletId});fail(r.error);
  return validateMyProduction(r.data,outletId);
 }
-export async function posUploadExpense(id:string,outletId:string,amount:number,note:string,evidence:Evidence){
+export async function posUploadExpense(id:string,outletId:string,amount:number,note:string,evidence:Evidence,guard:ShiftGuard){
+ guardedMutationData('expense',{},guard);
  if(!evidence.verified||!evidence.uri)throw Error('Foto bukti wajib.');
  const bytes=Platform.OS==='web'?await (await fetch(evidence.uri)).arrayBuffer():await new File(evidence.uri).arrayBuffer();
  validateJpeg(bytes);if(bytes.byteLength>MAX_COMPRESSED_EVIDENCE_BYTES)throw Error('Foto bukti terlalu besar. Ambil ulang foto agar dikompres menjadi maksimal 400 KB.');
  const path=outletId+'/'+id+'.jpg';const r=await db().storage.from('jwpos-shared-evidence').upload(path,bytes,{contentType:'image/jpeg',upsert:false});
  if(r.error&&!/already exists|duplicate/i.test(r.error.message))fail(r.error);
- const result=await posCommand(outletId,'expense',{id,amount,note});
+ const result=await posCommand(outletId,'expense',{id,amount,note},guard);
  // Remove only our app-owned temporary photo after the server acknowledges the expense.
  if(Platform.OS!=='web'&&evidence.uri.includes('/pos-preview-evidence/')){try{new File(evidence.uri).delete()}catch{}}
  return result;
 }
 
-export async function posConfirmStaticQris(order:Order,requestId:string,amount:number,reference:string,checked:boolean,evidence:Evidence){
+export async function posConfirmStaticQris(order:Order,requestId:string,amount:number,reference:string,checked:boolean,evidence:Evidence,guard:ShiftGuard){
+ guardedMutationData('qris_static',{},guard);
  if(!staticQrisDetailsValid(order,amount,reference,checked,evidence))throw Error('Periksa nominal, referensi dan bukti QRIS terlebih dahulu.');
  let bytes:ArrayBuffer;try{bytes=Platform.OS==='web'?await (await fetch(evidence.uri)).arrayBuffer():await new File(evidence.uri).arrayBuffer()}catch{throw Error('QRIS_LOCAL_PHOTO_MISSING')}
  validateJpeg(bytes);if(bytes.byteLength>MAX_COMPRESSED_EVIDENCE_BYTES)throw Error('Foto bukti terlalu besar. Ambil ulang hingga maksimal 400 KB.');
  const path=order.outletId+'/qris/'+requestId+'.jpg';
  const upload=await db().storage.from('jwpos-shared-evidence').upload(path,bytes,{contentType:'image/jpeg',upsert:false});
  if(upload.error&&!/already exists|duplicate/i.test(upload.error.message))fail(upload.error);
- const result=await posCommand<Order>(order.outletId,order.isDraft?'checkout_finalize':'qris_static',{id:order.id,rowVersion:order.rowVersion,mode:'qris_static',requestId,amount,reference:normalizeQrisReference(reference),checked});
+ const result=await posCommand<Order>(order.outletId,order.isDraft?'checkout_finalize':'qris_static',{id:order.id,rowVersion:order.rowVersion,mode:'qris_static',requestId,amount,reference:normalizeQrisReference(reference),checked},guard);
  if(result?.id!==order.id||result.payment!=='PAID'||result.method!=='qris'||result.paymentSource!=='qris_static')throw Error('Pembayaran belum dikonfirmasi. Muat ulang nota.');
  if(Platform.OS!=='web'&&evidence.uri.includes('/pos-preview-evidence/'))try{new File(evidence.uri).delete()}catch{}
  return result;
