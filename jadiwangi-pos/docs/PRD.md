@@ -69,3 +69,8 @@ Aplikasi connected memakai Auth dan RPC sama dengan Owner, harga dihitung server
 
 ## 11. Rilis dan source control
 Repo beruangmuda/Jadiwangi, branch codex/pos-v010-staging, folder jadiwangi-pos; baseline fitur 71067e50ec1066d4a37c06b517723f3b4e4406dc. Android package app.jadiwangi.pos. **Build profile connected**: APK internal dengan mode live; preview terisolasi tidak terhubung. Tidak ada store submission. Setelan administrasi dan 8 kelompok laporan di PRD Owner jadiwangi-app/docs/PRD.md pada branch codex/supabase-dashboard-v120. Rujukan implementasi: docs/shared-integration.md, docs/whatsapp-flow.md, src/live.ts, src/domain.ts, src/whatsapp.ts, tests/sharedIntegration.test.mjs. Jangan commit PII, secret, file foto, atau data produksi.
+
+## Akses iPhone melalui web (pilot)
+Versi web POS menggunakan ekspor Metro single-page, mode connected/live, akun username/password POS yang sama dan scope outlet Supabase yang sama. Safari → Share → Add to Home Screen → Open as Web App → Add. Ikon POS dan manifest ditambahkan setelah ekspor; tidak menggunakan service worker atau penyimpanan sesi browser permanen. Internet diperlukan. Web membuka WhatsApp melalui tautan click-to-chat, tidak dapat menulis kontak HP secara otomatis; bukti pembayaran dan petty cash dipilih melalui pemilih foto browser, tetap dikompres dan diverifikasi. Pengujian perangkat iPhone/Safari diperlukan sebelum penggunaan operasional.
+
+Ekspor: `EXPO_PUBLIC_POS_MODE=live npx --yes @expo/agent-cli@latest export -p web`, lalu `node scripts/prepare-web.cjs dist`. Deploy pilot ke Expo Hosting proyek POS yang sudah terhubung, menggunakan alias iPhone; jangan pakai mode preview/demonstrasi untuk transaksi aktual.

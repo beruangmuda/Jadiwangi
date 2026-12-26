@@ -30,6 +30,8 @@
     },
     "web": {
       "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/launcher-icon.png",
       "lang": "id"
     },
     "plugins": [
