@@ -42,3 +42,6 @@ Checkout prepare memakai validasi pricing existing di rollback subtransaction, m
 
 ### v15 — Produktivitas pegawai & logout
 Aktivitas stage/assignment mencatat identitas Auth server-side; washing start/selesai ketika pindah dryer, ironing explicit start lalu Packing. production_work terpisah, unique order+kind, kg aktual sesuai layanan, pcs cuci aktual, completed_at WIB; legacy tanpa start ditandai tidak teratribusi. Owner-only report per bulan, mapping eksplisit akun POS ke profil gaji satu kali, tarik komponen aktif tanpa autosave. Closing dapat logout dan ganti pegawai tanpa mereset data.
+
+### v16 — Rentang produktivitas POS
+Owner-only jwpos_owner_production_range mengambil agregat dari production_work menurut tanggal selesai inklusif WIB dengan batas akhir eksklusif hari berikutnya; akses tabel langsung tetap ditolak. Mode Bulanan tetap menggunakan RPC v15 untuk pengisian slip; mode Rentang Tanggal hanya laporan, tidak dapat menimpa gaji bulanan.
