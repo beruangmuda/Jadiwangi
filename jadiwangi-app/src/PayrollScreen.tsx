@@ -1,9 +1,8 @@
 import {LocalizedNumberInput} from './LocalizedNumberInput';
-import {ProductionPayrollPull} from './ProductionPayrollPull';
-import type {Connection} from './supabase';
+import type {ProductionWorker} from './supabase';
 import { inputsFor, normalizeProfile, type Profile } from './profiles';
 import type { PayrollRecord } from './data';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -265,12 +264,13 @@ function Breakdown({ input, rates, totals, identity, profile }: {
   );
 }
 
-export function PayrollScreen({ profile, savedRecord, embedded = false, month: controlledMonth, onMonthChange, onSave, production }: {
+export function PayrollScreen({ profile, savedRecord, embedded = false, month: controlledMonth, onMonthChange, onSave, productionImport, onConsumeProduction }: {
   embedded?: boolean; profile?: Profile; savedRecord?: PayrollRecord;
   month?: string;
   onMonthChange?: (month: string) => void;
   onSave?: (entry: PayrollEntry) => Promise<void>;
-  production?: {connection:Connection;outletId:string};
+  productionImport?: ProductionWorker;
+  onConsumeProduction?: ()=>void;
 } = {}) {
   const [name, setName] = useState(savedRecord?.employee ?? profile?.name ?? '');
   const [role, setRole] = useState(savedRecord?.position ?? profile?.position ?? '');
@@ -288,6 +288,13 @@ export function PayrollScreen({ profile, savedRecord, embedded = false, month: c
   const invalidRates = rateFields.some(({ key }) => !!errors[key]);
   const enabled = profile ? [...new Set([...normalizeProfile(profile).enabled, ...Object.keys(savedRecord?.input ?? {}).filter((key) => (parsePayrollNumber(savedRecord!.input![key as keyof PayrollInput] ?? 0) ?? 0) > 0) as (keyof PayrollInput)[]])] : undefined;
   const displayProfile = profile && enabled ? { ...profile, enabled } : profile;
+
+  useEffect(()=>{
+    if(!productionImport)return;
+    setInput(previous=>applyProductionToPayroll(previous,displayProfile?.enabled??[],productionImport));
+    setFeedback({type:'success',text:'Data pekerjaan POS terisi. Periksa dan simpan slip gaji.'});
+    onConsumeProduction?.();
+  },[productionImport]);
 
   function moveMonth(offset: number) {
     const next = shiftMonth(month, offset);
@@ -348,7 +355,7 @@ export function PayrollScreen({ profile, savedRecord, embedded = false, month: c
         )}
       </View>
       <NetSummary totals={totals} />
-      {profile&&production&&<ProductionPayrollPull connection={production.connection} outletId={production.outletId} month={month} employee={profile.name} disabled={saving} onApply={w=>{setInput(previous=>applyProductionToPayroll(previous,displayProfile?.enabled??[],w));setFeedback({type:'success',text:'Data pekerjaan POS terisi. Periksa dan simpan slip gaji.'});}}/>}
+
       {errors.total && <Text accessibilityRole="alert" style={styles.error}>{errors.total}</Text>}
       <View style={styles.columns}>
         <View style={styles.formColumn}>
