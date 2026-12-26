@@ -39,3 +39,6 @@ Tabel privat static_qris_display menyimpan JPEG asli yang diunggah Owner terpisa
 
 ### v14 — Draft checkout sebelum pembayaran
 Checkout prepare memakai validasi pricing existing di rollback subtransaction, menyimpan quote privat terpisah; tanpa order, nomor, audit create atau pulse. Daftar draft berscope pegawai/Owner. Checkout finalize memasukkan order dan pembayaran/deferred dalam satu transaksi atomik, menetapkan nomor dan waktu WIB baru, gagal = tetap draft. QRIS Static tetap memerlukan foto dan verifikasi manual; Cash sesuai nominal; Bayar saat pengambilan UNPAID. Pesanan lama tetap mengikuti alur pelunasan sebelumnya.
+
+### v15 — Produktivitas pegawai & logout
+Aktivitas stage/assignment mencatat identitas Auth server-side; washing start/selesai ketika pindah dryer, ironing explicit start lalu Packing. production_work terpisah, unique order+kind, kg aktual sesuai layanan, pcs cuci aktual, completed_at WIB; legacy tanpa start ditandai tidak teratribusi. Owner-only report per bulan, mapping eksplisit akun POS ke profil gaji satu kali, tarik komponen aktif tanpa autosave. Closing dapat logout dan ganti pegawai tanpa mereset data.

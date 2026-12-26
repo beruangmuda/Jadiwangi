@@ -1,5 +1,5 @@
 # PRD Jadiwangi App — Owner / Operasional & Keuangan
-**Revisi dokumen 2.6 | 26 Desember 2026 | Kandidat perbaikan uji perangkat (APK belum dibangun)**
+**Revisi dokumen 2.9 | 26 Desember 2026 | Kandidat perbaikan uji perangkat (APK belum dibangun)**
 Status: implementasi integrasi dan laporan tersedia di source serta migrasi Supabase sudah aktif; kandidat uji internal, bukan persetujuan go-live. Menggantikan spesifikasi 23 Desember 2026 yang masih menggunakan baseline lama.
 
 ## 1. Tujuan dan batas produk
@@ -16,7 +16,7 @@ Owner disahkan melalui Supabase Auth dan allowlist; pilih outlet aktif di Berand
 - Sepuluh kategori tetap: Detergen; Pewangi; Plastik & Hanger; Dettol; Kertas Print; Air PAM; Listrik PLN; Wifi; Petty Cash; Kasbon. Tidak membuat kategori otomatis. Listrik → Listrik PLN, air PAM → Air PAM. Tidak ada pemilihan metode bayar untuk pengeluaran. Setelan memungkinkan revisi/edit/hapus transaksi manual dengan konfirmasi; koreksi order POS memakai aturan audit terpisah.
 
 ## 4. Modul Gaji
-Profil dan tarif pegawai dapat dikelola di Setelan → Kelola Pegawai → Edit Pegawai. Slip per pegawai, outlet, bulan; komponen cuci kiloan, cuci satuan, setrika, komponen upah yang dikonfigurasi, potongan kasbon dan terlambat hadir. Gunakan gaji bersih, bukan kartu gaji kotor. Simpan slip historis dan tarif yang berlaku ketika dihitung. Grafik batang pink total gaji bersih seluruh pegawai per bulan, ketuk batang untuk rincian tiap pegawai; hanya grafik yang berubah, tidak pindah atau refresh halaman. Otomatisasi volume/kinerja POS ke slip bukan bagian kandidat ini: data volume COGS menggunakan slip gaji aktual.
+Profil dan tarif pegawai dapat dikelola di Setelan → Kelola Pegawai → Edit Pegawai. Slip per pegawai, outlet, bulan; Produktivitas POS menampilkan output aktual per akun login dan bulan selesai (WIB). Owner menghubungkan akun POS ke profil pegawai sekali, lalu tekan Tarik data POS ke gaji untuk mengisi komponen cuci kiloan, cuci satuan dan setrika yang aktif tanpa mengubah komponen lain; review dan simpan slip. Kg fisik aktual (bukan minimum penagihan); 1 pekerjaan/order/jenis, tidak menebak kegiatan yang belum teratribusi. komponen cuci kiloan, cuci satuan, setrika, komponen upah yang dikonfigurasi, potongan kasbon dan terlambat hadir. Gunakan gaji bersih, bukan kartu gaji kotor. Simpan slip historis dan tarif yang berlaku ketika dihitung. Grafik batang pink total gaji bersih seluruh pegawai per bulan, ketuk batang untuk rincian tiap pegawai; hanya grafik yang berubah, tidak pindah atau refresh halaman. Otomatisasi volume/kinerja POS ke slip bukan bagian kandidat ini: data volume COGS menggunakan slip gaji aktual.
 
 ## 5. Laporan: sembilan kelompok
 Ringkasan Tahunan menjadi highlight paling atas; delapan seksi lain dapat expand/hide, satu terbuka pada satu waktu. Tahun dan bulan mengikuti pilihan periode; outlet tidak dipilih ulang. Nilai kosong bukan angka fiktif.
@@ -57,7 +57,7 @@ Migrasi bersama aktual ada di folder jadiwangi-pos/supabase/integration: shared 
 ## 8. Acceptance criteria dan batas siap rilis
 - Auth Owner benar, pegawai/anon ditolak laporan keuangan/gaji, outlet lain tidak terbaca. Update order/expense/payroll memicu refresh agregat tanpa mereset accordion. Retry tidak menduplikasi transaksi; data historis tidak berubah.
 - Live report angka cocok dengan sumber orders paid/created, petty dan slip; pengujian overlap historis, badge 8/12 untuk 8 bulan complete, paging, YoY unavailable, grafik dan filter per outlet. Contoh tes synthetic tidak menjadi data produksi.
-- Pengujian terakhir: 88 unit Owner, 37 unit POS dan 3 suite integrasi database; typecheck, web replay terisolasi, production read-only RPC. Native Android UAT masih diperlukan; jangan menjamin fitur berdasarkan screenshot.
+- Pengujian terakhir: 89 unit Owner, 37 unit POS dan 3 suite integrasi database; typecheck, web replay terisolasi, production read-only RPC. Native Android UAT masih diperlukan; jangan menjamin fitur berdasarkan screenshot.
 - Target pilot: pemasukan/omzet/closing cocok 100% dengan nota dan bukti kas, nol duplikasi, pegawai tak melihat data gaji, tidak ada angka estimasi. Target respons layar ≤3 detik pada jaringan outlet stabil; pengukuran fisik belum dilakukan. Backup/restore dan rekonsiliasi saldo awal perlu verifikasi.
 - Batas kandidat: Midtrans Payment Link live belum diaktifkan; actual POS masih belum memiliki transaksi; akun pegawai dan data outlet selain Pulomas belum disiapkan. Uji Android dengan akun yang benar, tunai/tertunda, WA terpasang, foto petty, closing silang aplikasi dan realtime; tidak memakai transaksi dummy pada database produksi. Rilis internal bukan publikasi Play Store. Web iPhone tidak berubah dengan APK.
 
