@@ -9,7 +9,7 @@ import * as ImagePicker from 'expo-image-picker';import * as ImageManipulator fr
 import {c,radius} from './src/theme';
 import {Icon,type IconName} from './src/icon';
 import {WorkerClosingSummary} from './src/WorkerClosingSummary';
-import {categories,outlets,servicesForOutlet,dettolFor,softenerFor,phoneNumber,customerMessagePermissions,emptyBook,priceItem,nextOrder,nextReceiptNumber,readyStageLabel,cashPayment,activeShift,findRegisteredCustomers,registeredCustomers,type RegisteredCustomer,fundBalance,pettySummary,addFund,addExpense,closingState,closeDayPreview,expiry,fmtDate,localDay,millisecondsUntilWibMidnight,rupiah,receiptText,purgePreview,totalOf,selectOrders,dashboardOrders,isExpressOrder,isOverdueOrder,overdueMinutes,isLoyalCustomer,deliveryOptions,deliveryOption,advanceProduction,productionLabels,productionRoute,currentProductionStage,nextProductionStage,stageLabel,deferPayment,selectQrisPreview,confirmQrisPreview,staticQrisDetailsValid,qrisEvidenceReference,confirmStaticQrisPreview,completionReceiptText,type DeliveryMode,type OrderFilter,type Book,type Order,type Item,type Evidence,type Expense,type Category,type Shift,type Service} from './src/domain';
+import {categories,outlets,servicesForOutlet,dettolFor,softenerFor,phoneNumber,customerMessagePermissions,emptyBook,priceItem,nextOrder,nextReceiptNumber,readyStageLabel,requiresDeliveryNotice,cashPayment,activeShift,findRegisteredCustomers,registeredCustomers,type RegisteredCustomer,fundBalance,pettySummary,addFund,addExpense,closingState,closeDayPreview,expiry,fmtDate,localDay,millisecondsUntilWibMidnight,rupiah,receiptText,purgePreview,totalOf,selectOrders,dashboardOrders,isExpressOrder,isOverdueOrder,overdueMinutes,isLoyalCustomer,deliveryOptions,deliveryOption,advanceProduction,productionLabels,productionRoute,currentProductionStage,nextProductionStage,stageLabel,deferPayment,selectQrisPreview,confirmQrisPreview,staticQrisDetailsValid,qrisEvidenceReference,confirmStaticQrisPreview,completionReceiptText,type DeliveryMode,type OrderFilter,type Book,type Order,type Item,type Evidence,type Expense,type Category,type Shift,type Service} from './src/domain';
 import {ensureCustomerContact} from './src/phoneContacts';
 import {validateJpeg,verifyEvidenceCopy} from './src/evidence';
 import {evidenceCompressionSteps,evidenceResize,MAX_COMPRESSED_EVIDENCE_BYTES} from './src/evidenceCompression';
@@ -368,7 +368,8 @@ function PaymentCheckout({order:o,purpose,shift,onSave,onFinish,onStaticQris,saf
 }
 function ReceiptAction({order:o,outlet,event,onSave,live}:{live?:boolean;order:Order;outlet:typeof outlets[number];event:WhatsAppEvent;onSave:(o:Order)=>void;safe?:(fn:()=>void)=>void}){
  const [preview,setPreview]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
- const label=event==='completion'?'Kirim Nota & Terima Kasih via WA':event==='ready'?'Kirim WA Siap Diantar':event==='followup'?'Kirim Pesan Terima Kasih via WA':'Kirim Nota via WhatsApp';
+ const compactPickup=event==='ready'&&!requiresDeliveryNotice(o);
+ const label=event==='completion'?'Kirim Nota & Terima Kasih via WA':event==='ready'?'Kirim WA '+readyStageLabel(o):event==='followup'?'Kirim Pesan Terima Kasih via WA':'Kirim Nota via WhatsApp';
  const settings={ownerPhone:process.env.EXPO_PUBLIC_OWNER_FEEDBACK_WHATSAPP,...o.messageSettings};
  const draft=()=>prepareWhatsApp(o,outlet,event,settings);
  async function launch(){
@@ -377,11 +378,11 @@ function ReceiptAction({order:o,outlet,event,onSave,live}:{live?:boolean;order:O
   catch(e){setError(e instanceof Error&&/izin|nomor|order|outlet|pembayaran/i.test(e.message)?e.message:'WhatsApp tidak dapat dibuka. Pastikan WA/WA Business terpasang dan akun outlet aktif.');}
   finally{setBusy(false)}
  }
- return <Card><Text style={s.h2}>{event==='completion'?'Kirim nota penyelesaian':event==='ready'?'Siap Diantar':event==='followup'?'Pesan terima kasih':'Kirim nota pelanggan'}</Text><Text style={s.small}>WhatsApp {o.phone||'Belum tersedia'}</Text>
+ return <Card>{!compactPickup&&<><Text style={s.h2}>{event==='completion'?'Kirim nota penyelesaian':event==='ready'?readyStageLabel(o):event==='followup'?'Pesan terima kasih':'Kirim nota pelanggan'}</Text><Text style={s.small}>WhatsApp {o.phone||'Belum tersedia'}</Text></>}
  <Pressable accessibilityRole="button" disabled={busy||!o.consent||!o.phone} style={[s.checkoutChoice,{backgroundColor:c.green,borderColor:c.green,opacity:busy||!o.consent||!o.phone?0.5:1}]} onPress={launch}><Text style={{flex:1,color:c.white,fontWeight:'900',fontSize:14,textAlign:'center'}}>{busy?'Membuka WhatsApp…':label}</Text></Pressable>
- <Text style={s.small}>{live?"Pastikan penerima dan akun WA outlet benar. Tekan Kirim di WhatsApp.":"Data order uji. Periksa penerima, isi pesan dan akun WA outlet sebelum menekan Kirim di WhatsApp."}</Text>
+ {!compactPickup&&<><Text style={s.small}>{live?"Pastikan penerima dan akun WA outlet benar. Tekan Kirim di WhatsApp.":"Data order uji. Periksa penerima, isi pesan dan akun WA outlet sebelum menekan Kirim di WhatsApp."}</Text>
  <Button label={preview?'Tutup pratinjau':'Lihat pesan'} kind="outline" disabled={busy||!o.consent||!o.phone} onPress={()=>{if(preview){setPreview('');return}try{setPreview(draft().text);setError('')}catch(e){setError(e instanceof Error?e.message:String(e))}}}/>
- {!!preview&&<View style={s.photo}><Text selectable style={{color:c.muted,lineHeight:21}}>{preview}</Text></View>}
+ {!!preview&&<View style={s.photo}><Text selectable style={{color:c.muted,lineHeight:21}}>{preview}</Text></View>}</>}
  {!!error&&<Text style={{color:c.red}}>{error}</Text>}
  {!o.consent&&<Text style={s.small}>Izin WhatsApp pelanggan belum diberikan.</Text>}</Card>
 }

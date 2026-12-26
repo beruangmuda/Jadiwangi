@@ -92,7 +92,7 @@ export function nextProductionStage(order:Order):ProductionStage|undefined{
 export function stageLabel(order:Order):string{if(order.status==='RECEIVED')return 'Baru';if(order.status==='HANDED_OVER')return 'Selesai';if(order.status==='CANCELLED')return 'Batal';if(order.status==='READY')return readyStageLabel(order);return order.stage==='IRON_QUEUE'&&order.ironingWorker?'Sedang disetrika':productionLabels[currentProductionStage(order)??'READY'];}
 export function advanceProduction(order:Order,at:string,evidence?:Evidence):Order{
  const next=nextProductionStage(order);if(!next)throw Error('Order tidak dapat dilanjutkan.');
- if(next==='READY'){if(currentProductionStage(order)!=='PACKING')throw Error('Tahap Packing belum selesai.');return {...order,status:'READY',stage:'READY',stageHistory:[...(order.stageHistory??[]),{stage:'READY',at}],readyAt:at,notices:!requiresDeliveryNotice(order)||order.notices.some(n=>n.event==='ready')?order.notices:[...order.notices,{event:'ready',state:order.consent&&order.phone?'preview':'skipped',at}]}}
+ if(next==='READY'){if(currentProductionStage(order)!=='PACKING')throw Error('Tahap Packing belum selesai.');return {...order,status:'READY',stage:'READY',stageHistory:[...(order.stageHistory??[]),{stage:'READY',at}],readyAt:at,notices:order.notices.some(n=>n.event==='ready')?order.notices:[...order.notices,{event:'ready',state:order.consent&&order.phone?'preview':'skipped',at}]}}
  return {...order,status:'IN_PROGRESS',stage:next,stageHistory:[...(order.stageHistory??[]),{stage:next,at}]};
 }
 export function advanceOrder(order:Order,next:OrderStatus,at:string,evidence?:Evidence):Order{

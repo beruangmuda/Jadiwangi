@@ -16,7 +16,7 @@ test('five production stages advance in order; skips only unused kiloan operatio
  assert.deepEqual(productionRoute(create(['setrika-reg'])),['IRON_QUEUE','PACKING','READY']);
  assert.deepEqual(productionRoute(create(['lipat-reg','setrika-reg'])),['WASHING','DRYER','IRON_QUEUE','PACKING','READY']);
  let p=order;for(const label of ['Dicuci','Pengering','Antrian Setrika','Packing']){p=advanceProduction(p,at);assert.equal(stageLabel(p),label);assert.equal(p.status,'IN_PROGRESS')}
- p=advanceProduction(p,at);assert.equal(p.status,'READY');assert.equal(p.notices.filter(n=>n.event==='ready').length,0);assert.equal(ready(create(['cks-reg'],'pickup')).notices.filter(n=>n.event==='ready').length,1);assert.throws(()=>advanceProduction(p,at));
+ p=advanceProduction(p,at);assert.equal(p.status,'READY');assert.equal(p.notices.filter(n=>n.event==='ready').length,1);assert.equal(ready(create(['cks-reg'],'pickup')).notices.filter(n=>n.event==='ready').length,1);assert.throws(()=>advanceProduction(p,at));
 });
 test('receipt only after payment or explicit deferred choice; final receipt only after handover',()=>{
  let order=create();assert.equal(order.notices.length,0);assert.throws(()=>recordReceiptPreview(order,'receipt',at));assert.throws(()=>recordReceiptPreview(order,'completion',at));

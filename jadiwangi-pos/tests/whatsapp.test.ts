@@ -40,7 +40,8 @@ test('completion and follow-up: owner feedback, honest review and separate marke
 
 test('one combined completion message, bold paid state, consent-gated promo, ready remains unpaid',async()=>{
  const ready:Order={...order,status:'READY',payment:'UNPAID'};
- assert.throws(()=>prepareWhatsApp(ready,outlet,'ready'));
+ const pickup=prepareWhatsApp(ready,outlet,'ready').text;
+ assert.match(pickup,/\*Sudah Selesai dan Siap Diambil\*/);assert.ok(pickup.includes('Untuk pengambilan, harap menunjukkan e-nota pada WhatsApp ini kepada pegawai kami.'));assert.ok(pickup.includes('BELUM LUNAS'));assert.ok(pickup.endsWith('Jadiwangi Laundry Team'));
  assert.ok(prepareWhatsApp(ready,outlet,'receipt').text.includes('Untuk pengambilan, harap menunjukkan e-nota pada WhatsApp ini kepada pegawai kami.'));
  for(const deliveryMode of ['pickup','delivery','roundtrip'] as const){
   const message=prepareWhatsApp({...ready,deliveryMode},outlet,'ready').text;
@@ -62,7 +63,7 @@ test('ready notification is hidden during handover or final payment and after co
  const ready:Order={...order,status:'READY'};
  for(const payment of ['PAID','UNPAID'] as const){
   const current={...ready,payment};
-  assert.equal(showReadyNotification(current,false),false);
+  assert.equal(showReadyNotification(current,false),true);assert.equal(showReadyNotification(current,true),false);
   for(const deliveryMode of ['pickup','delivery','roundtrip'] as const){
    assert.equal(showReadyNotification({...current,deliveryMode},false),true);
    assert.equal(showReadyNotification({...current,deliveryMode},true),false);
