@@ -20,17 +20,7 @@ import type {PeriodSelection} from './posPeriod';
 import {ProductionPayrollPull} from './ProductionPayrollPull';
 import {FilterDropdown} from './FilterDropdown';
 import type {ProductionWorker} from './supabase';
-type Group='expenses'|'salary'|'cogs'|'finance'|'transactions'|'products'|'customers'|'closing';
-const groups:{id:Group;name:string;icon:string}[]=[
- {id:'expenses',name:'Pengeluaran',icon:'01'},
- {id:'salary',name:'Laporan Pegawai',icon:'02'},
- {id:'cogs',name:'COGS',icon:'03'},
- {id:'finance',name:'Laporan Keuangan',icon:'04'},
- {id:'transactions',name:'Laporan Transaksi',icon:'05'},
- {id:'products',name:'Laporan Produk',icon:'06'},
- {id:'customers',name:'Laporan Pelanggan',icon:'07'},
- {id:'closing',name:'Laporan Closing',icon:'08'},
-];
+import {reportGroups as groups,type ReportGroup as Group} from './reportGroups';
 const pink='#F6ACD2';
 const rupiah=(n:number|null|undefined)=>n==null?'—':rp(n);
 const fmt=(m:string)=>new Intl.DateTimeFormat('id-ID',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'-01T00:00:00Z'));
