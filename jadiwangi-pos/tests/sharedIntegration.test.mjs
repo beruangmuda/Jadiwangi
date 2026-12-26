@@ -11,7 +11,7 @@ test('shared POS: authenticated owner/staff isolation, exact catalog, receipt se
  await q('insert into public.jw2_owner_access(owner_id) values($1)',[owner]);await q("insert into public.jw2_outlets(id,owner_id,name) values($1,$3,'Pulomas'),($2,$3,'Kalimulya')",[A,B,owner]);
  await db.exec(fs.readFileSync('supabase/catalog/pos_pulomas_service_catalog.sql','utf8'));
  await db.exec(fs.readFileSync('supabase/catalog/pos_pulomas_softener.sql','utf8'));
- await db.exec(fs.readFileSync('supabase/integration/jwpos_shared_v1.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_shared_admin_v2.sql','utf8'));await db.exec('create publication supabase_realtime');await db.exec(fs.readFileSync('supabase/integration/jwpos_owner_realtime_v3.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_owner_reports_v4.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_owner_period_v5.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_staff_username_v6.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_closing_day_v8.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_finance_notes_v9.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_payment_filter_v10.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_static_qris_v11.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_home_income_v12.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_static_qris_display_v13.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_checkout_draft_v14.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_production_worker_v15.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_production_range_v16.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_my_production_v17.sql','utf8'));
+ await db.exec(fs.readFileSync('supabase/integration/jwpos_shared_v1.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_shared_admin_v2.sql','utf8'));await db.exec('create publication supabase_realtime');await db.exec(fs.readFileSync('supabase/integration/jwpos_owner_realtime_v3.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_owner_reports_v4.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_owner_period_v5.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_staff_username_v6.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_closing_day_v8.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_finance_notes_v9.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_payment_filter_v10.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_static_qris_v11.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_home_income_v12.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_static_qris_display_v13.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_checkout_draft_v14.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_production_worker_v15.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_production_range_v16.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_my_production_v17.sql','utf8'));await db.exec(fs.readFileSync('supabase/integration/jwpos_owner_closing_report_v18.sql','utf8'));
  await login(owner);assert.equal((await call(null,'outlets')).length,2);
  await call(A,'member',{email:'staff@test.invalid',role:'pegawai',active:true});await call(A,'member',{email:'admin@test.invalid',role:'super_admin',active:true});
  await call(A,'settings',{identity:{phone:'081000000001',address:'Alamat uji',terms:'Ketentuan uji'},messages:{ownerPhone:'081000000002',promoEnabled:true,promoText:'Promo uji'}});
@@ -148,6 +148,64 @@ test('shared POS: authenticated owner/staff isolation, exact catalog, receipt se
  await assert.rejects(workRange('2020-03-01','2020-02-29'),/INVALID_PERIOD/);await assert.rejects(workRange('2099-01-01','2099-01-01'),/INVALID_PERIOD/);
  await login(other);assert.equal((await mine()).monthToDate.washingKg,beforeMineA.monthToDate.washingKg);await login(staff);assert.equal((await mine()).monthToDate.ironingKg,beforeMineB.monthToDate.ironingKg);await assert.rejects(workRange('2020-02-29','2020-03-01'),/OWNER_ONLY/);
  await db.exec('reset role; set role anon');await assert.rejects(workRange('2020-02-29','2020-03-01'));await assert.rejects(production());await assert.rejects(mine());
+
+ // Owner-only closing snapshots: synthetic B outlet isolated from all A orders.
+ await login(owner);await call(B,'member',{email:'staff@test.invalid',role:'pegawai',active:true});
+ const closeday=(await q("select ((now() at time zone 'Asia/Jakarta')::date)::text as d, ((now() at time zone 'Asia/Jakarta')::date-1)::text as yesterday, ((now() at time zone 'Asia/Jakarta')::date+1)::text as tomorrow, now()::text as at, (((now() at time zone 'Asia/Jakarta')::date)::timestamp at time zone 'Asia/Jakarta')::text as day_start")).rows[0];
+ const report=async(outlet=B,day=closeday.d)=>(await q('select public.jwpos_owner_closing_report($1,$2) as r',[outlet,day])).rows[0].r;
+ await db.exec('reset role');
+ const makeClosingOrder=(date,seq,customer,phone,paid,method,status,handedAt=null,deliveryMode='none')=>{
+  const id=randomUUID(),createdAt=date===closeday.d?closeday.day_start:date+'T03:00:00Z';
+  return {id,outletId:B,number:'TEST-B/'+date+'/'+seq,customer,phone,createdAt,paidAt:paid?(date===closeday.d?closeday.day_start:date+'T04:00:00Z'):null,method,payment:paid?'PAID':'PENDING',status,handedAt,deliveryMode,total:1000,items:[{name:'Kiloan',unit:'kg',actual:1,billable:5,subtotal:1000}]};
+ };
+ const cashB=makeClosingOrder(closeday.d,1,'Uji pelanggan A','6281000001000',true,'cash','READY');
+ const qrisB=makeClosingOrder(closeday.d,2,'Uji pelanggan A','6281000001000',true,'qris','READY',null,'roundtrip');
+ const unpaidB=makeClosingOrder(closeday.d,3,'Uji pelanggan B','6281000002000',false,'qris','RECEIVED');
+ const cancelledB=makeClosingOrder(closeday.d,4,'Uji batal','6281000099999',false,null,'CANCELLED');
+ const priorPickup=makeClosingOrder(closeday.yesterday,1,'Uji pelanggan lama','6281000003000',true,'cash','HANDED_OVER',closeday.day_start,'delivery');
+ const oldPickup=makeClosingOrder(closeday.yesterday,2,'Uji diserahkan kemarin','6281000003001',true,'cash','HANDED_OVER',closeday.yesterday+'T04:00:00Z');
+ for(const [day,seq,ord] of [[closeday.d,1,cashB],[closeday.d,2,qrisB],[closeday.d,3,unpaidB],[closeday.d,4,cancelledB],[closeday.yesterday,1,priorPickup],[closeday.yesterday,2,oldPickup]])await q('insert into jwpos_shared.orders(id,outlet_id,business_date,seq,snapshot) values($1,$2,$3,$4,$5)',[ord.id,B,day,seq,JSON.stringify(ord)]);
+ // Simulate a legacy stored closing without report rows, even if order history exists.
+ await q('insert into jwpos_shared.closings(outlet_id,business_date,totals,closed_at,actor) values($1,$2,$3,now(),$4)',[B,closeday.yesterday,JSON.stringify({transactions:2}),owner]);
+ await login(owner);assert.equal(await report(B,closeday.yesterday),null);assert.equal(await report(B),null);
+ await login(staff);await assert.rejects(report(),/OWNER_ONLY/);await assert.rejects(q('select * from jwpos_shared.closing_reports'));await assert.rejects(q('select jwpos_shared.store_closing_report($1,$2)',[B,closeday.d]));
+ const firstCloseB=await call(B,'close',{expectedDay:closeday.d});assert.equal('report' in firstCloseB,false);assert.equal('customerCount' in firstCloseB,false);
+ const staffClose=(await call(B,'get')).closings.find(c=>c.day===closeday.d);assert.equal('income' in staffClose.totals,false);assert.equal('report' in staffClose,false);assert.equal('customerCount' in staffClose.totals,false);
+ await login(owner);const firstB=await report();assert.equal(firstB.staffLabel,'pegawai-b');assert.equal(firstB.customerCount,2);assert.equal(firstB.orderCount,3);assert.equal(firstB.paidCount,2);assert.equal(firstB.cashCount,1);assert.equal(firstB.qrisCount,1);assert.equal(firstB.otherPaidCount,0);assert.equal(firstB.unpaidCount,1);assert.equal(firstB.unpaid[0].orderId,unpaidB.id);
+ assert.equal(firstB.handoverCount,1);assert.equal(firstB.handovers[0].orderId,priorPickup.id);assert.equal(firstB.handovers[0].deliveryMode,'delivery');assert.equal(firstB.handovers[0].paid,true);
+ assert.equal(JSON.stringify(firstB).includes('phone'),false);assert.ok(!JSON.stringify(firstB).includes('628100000'));assert.equal('total' in firstB.unpaid[0],false);assert.equal(firstB.revision,1);
+ await login(staff);assert.equal((await call(B,'close',{expectedDay:closeday.d})).revision,staffClose.revision);await login(owner);assert.deepEqual(await report(),firstB);
+ // New handover of an already-paid order changes only the report, not numeric totals.
+ await db.exec('reset role');await q("update jwpos_shared.orders set snapshot=snapshot||jsonb_build_object('status','HANDED_OVER','handedAt',now()) where id=$1",[cashB.id]);
+ await login(owner);assert.deepEqual(await report(),firstB); // no automatic rewrite from live changes
+ await login(staff);await assert.rejects(call(B,'close',{expectedDay:'2000-01-01'}),/CLOSING_DAY_CHANGED/);
+ assert.equal((await call(B,'close',{expectedDay:closeday.d})).revision,staffClose.revision);
+ await login(owner);const secondB=await report();assert.equal(secondB.revision,2);assert.equal(secondB.handoverCount,2);assert.equal(secondB.paidCount,firstB.paidCount);
+ // Explicit same-day Owner reconciliation captures the changed list even if finances unchanged.
+ await db.exec('reset role');await q("update jwpos_shared.orders set snapshot=snapshot||jsonb_build_object('status','HANDED_OVER','handedAt',now()) where id=$1",[qrisB.id]);
+ await login(owner);assert.deepEqual(await report(),secondB);
+ await adminCall(B,'reclose',{day:closeday.d,reason:'Uji rekonsiliasi harian'});
+ const thirdB=await report();assert.equal(thirdB.revision,3);assert.equal(thirdB.staffLabel,'Owner');assert.equal(thirdB.handoverCount,3);assert.ok(thirdB.handovers.some(h=>h.orderId===qrisB.id&&h.deliveryMode==='roundtrip'));
+ // Simulate payment after this closing (next WIB day): saved report remains unchanged.
+ await db.exec('reset role');await q("update jwpos_shared.orders set snapshot=snapshot||jsonb_build_object('payment','PAID','method','cash','paidAt',$2::timestamptz) where id=$1",[unpaidB.id,closeday.tomorrow+'T01:00:00Z']);
+ await login(owner);assert.deepEqual(await report(),thirdB);assert.equal((await report()).unpaid[0].orderId,unpaidB.id);
+ await adminCall(B,'reclose',{day:closeday.yesterday,reason:'Uji histori lama'});assert.equal(await report(B,closeday.yesterday),null);
+ // The close command and owner snapshot are atomic: deliberately fail a local
+ // report write and make sure both the numeric closure and prior report survive.
+ await db.exec('reset role');const oldClosing=(await q('select totals,revision from jwpos_shared.closings where outlet_id=$1 and business_date=$2',[B,closeday.d])).rows[0];
+ const moreOrder=makeClosingOrder(closeday.d,5,'Uji rollback','6281000004000',false,null,'RECEIVED');
+ await q('insert into jwpos_shared.orders(id,outlet_id,business_date,seq,snapshot) values($1,$2,$3,5,$4)',[moreOrder.id,B,closeday.d,JSON.stringify(moreOrder)]);
+ await db.exec("create function public.test_closing_report_failure() returns trigger language plpgsql as $$begin raise exception 'TEST_SNAPSHOT_FAILURE';end$$; create trigger test_report_failure before insert or update on jwpos_shared.closing_reports for each row execute function public.test_closing_report_failure()");
+ await login(staff);await assert.rejects(call(B,'close',{expectedDay:closeday.d}),/TEST_SNAPSHOT_FAILURE/);
+ await db.exec('reset role');assert.deepEqual((await q('select totals,revision from jwpos_shared.closings where outlet_id=$1 and business_date=$2',[B,closeday.d])).rows[0],oldClosing);
+ await db.exec('drop trigger test_report_failure on jwpos_shared.closing_reports; drop function public.test_closing_report_failure()');
+ await login(owner);assert.deepEqual(await report(),thirdB);
+
+ assert.notEqual((await report(A,closeday.d))?.outletId,B);
+ await assert.rejects(report(B,'2099-01-01'),/INVALID_DATE/);
+ await login(other);await assert.rejects(report(B),/OWNER_ONLY/);await assert.rejects(report(A),/OWNER_ONLY/);await assert.rejects(call(B,'close'));
+ await login(admin);await assert.rejects(report(A),/OWNER_ONLY/);
+ await db.exec('reset role; set role anon');await assert.rejects(report(B));
  await db.exec('reset role; set role anon');await assert.rejects(call(null,'outlets'));
  }finally{await db.close();}
 });
