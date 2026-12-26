@@ -153,19 +153,21 @@ export function receiptText(o:Order,outlet:Outlet,identity:ReceiptIdentity=o.rec
   const dettol=Math.round((i.dettol?i.addonPrice??0:0)*i.billable);
   const softener=Math.round((i.softener?i.softenerPrice??0:0)*i.billable);
   return [
-   `${i.name} ${i.billable.toLocaleString('id-ID',{maximumFractionDigits:6})} ${i.unit}: ${rupiah(i.subtotal-dettol-softener)}`,
-   ...(i.dettol?[`Dettol: ${rupiah(dettol)}`]:[]),
-   ...(i.softener?[`Softener: ${rupiah(softener)}`]:[]),
+   `• ${i.name} ${i.billable.toLocaleString('id-ID',{maximumFractionDigits:6})} ${i.unit}: ${rupiah(i.subtotal-dettol-softener)}`,
+   ...(i.dettol?[`   + Dettol: ${rupiah(dettol)}`]:[]),
+   ...(i.softener?[`   + Softener: ${rupiah(softener)}`]:[]),
   ];
  });
- if((o.shippingFee??0)>0)items.push('Ongkir '+deliveryOption(o.deliveryMode).label+' • '+rupiah(o.shippingFee!));
+ if((o.shippingFee??0)>0)items.push('• Ongkir '+deliveryOption(o.deliveryMode).label+' • '+rupiah(o.shippingFee!));
  const payment=o.payment==='PAID'?(o.method==='qris'?'QRIS • *LUNAS*':o.method==='cash'?'Tunai • *LUNAS*':'*LUNAS*'):'BELUM LUNAS';
  const summary=[`*Total: ${rupiah(o.total)}*`,`Pembayaran: ${payment}`,...(completion&&o.handedAt?['Status order: *Sudah Selesai*',`Serah terima: ${fmtDate(o.handedAt)} WIB`]:[])].join('\n');
  return [header,info,'*ORDER*\n'+items.join('\n'),summary,identity.terms?.trim()?'*KETENTUAN*\n'+identity.terms.trim():'',includeThanks?'Terima kasih 😊\n#besoksudahwangi':''].filter(Boolean).join('\n\n');
 }
 export function readyText(o:Order,outlet:Outlet,settings:MessageSettings=o.messageSettings??{}){
- const ready=o.deliveryMode==='delivery'||o.deliveryMode==='roundtrip'?'*Siap Diantar*':'*Siap Diambil*';
- return [`Halo Kak ${o.customer} 👋`,`Cucian Kakak dengan nomor nota *${o.number}* *Sudah Selesai* dan ${ready} di Jadiwangi Laundry ${outlet.name}.`,`Total: ${rupiah(o.total)}\nStatus pembayaran: ${o.payment==='PAID'?'*LUNAS*':'BELUM LUNAS'}`,settings.readyIntro?.trim()||'Terima kasih sudah mempercayakan cucian Kakak kepada kami. 💜','#besoksudahwangi'].join('\n\n');
+ const delivery=o.deliveryMode==='delivery'||o.deliveryMode==='roundtrip';
+ const ready=delivery?'*Siap Diantar*':'*Siap Diambil*';
+ const pickup=delivery?'':'Untuk pengambilan, harap menunjukkan e-nota pada WhatsApp ini kepada pegawai kami.';
+ return [`Halo Kak ${o.customer} 👋`,`Cucian Kakak dengan nomor nota *${o.number}* di Jadiwangi Laundry ${outlet.name}.\n\n*Sudah Selesai*\n${ready}`,`Total: ${rupiah(o.total)}\nStatus pembayaran: ${o.payment==='PAID'?'*LUNAS*':'BELUM LUNAS'}`,pickup,settings.readyIntro?.trim()||'Terima kasih sudah mempercayakan cucian Kakak kepada kami. 💜','#besoksudahwangi'].filter(Boolean).join('\n\n');
 }
 export function followupText(o:Order,outlet:Outlet,settings:MessageSettings=o.messageSettings??{}){
  if(o.status!=='HANDED_OVER'||o.payment!=='PAID')throw Error('Order belum selesai dan lunas.');

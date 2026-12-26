@@ -13,7 +13,7 @@ import {categories,outlets,servicesForOutlet,dettolFor,softenerFor,phoneNumber,c
 import {ensureCustomerContact} from './src/phoneContacts';
 import {validateJpeg,verifyEvidenceCopy} from './src/evidence';
 import {evidenceCompressionSteps,evidenceResize,MAX_COMPRESSED_EVIDENCE_BYTES} from './src/evidenceCompression';
-import {openWhatsApp,prepareWhatsApp,recordWhatsAppOpened,type WhatsAppEvent} from './src/whatsapp';
+import {openWhatsApp,prepareWhatsApp,recordWhatsAppOpened,showReadyNotification,type WhatsAppEvent} from './src/whatsapp';
 import {connectedMode,posRestore,posSignIn,posSignOut,posSessionUserId,posBook,posCommand,posUploadExpense,posConfirmStaticQris,posStaticQrisCard,type LiveOutlet} from './src/live';
 const logo=require('./assets/logo.png');const appMetadata:{version:string;android:{versionCode:number};ios:{buildNumber:string}}=require('./app.json').expo;const appVersionLabel='Jadiwangi POS · v'+appMetadata.version+' (build '+(Platform.OS==='ios'?appMetadata.ios.buildNumber:appMetadata.android.versionCode)+')';const KEY='jwpos-preview-book-v1';const tabs=['Beranda','Order','Petty Cash','Closing'] as const;type Tab=typeof tabs[number];const now=()=>new Date().toISOString();const uid=()=>Crypto.randomUUID();const num=(s:string)=>s.trim()?parseLocalizedNumber(s):0;const money=(s:string)=>{const n=num(s);return Number.isSafeInteger(n)?n:NaN};
 const CAMERA_DRAFT_KEY='jwpos.expense.camera-draft.v1';
@@ -371,7 +371,6 @@ function ReceiptAction({order:o,outlet,event,onSave,live}:{live?:boolean;order:O
  const label=event==='completion'?'Kirim Nota & Terima Kasih via WA':event==='ready'?'Beritahu Pelanggan via WA':event==='followup'?'Kirim Pesan Terima Kasih via WA':'Kirim Nota via WhatsApp';
  const settings={ownerPhone:process.env.EXPO_PUBLIC_OWNER_FEEDBACK_WHATSAPP,...o.messageSettings};
  const draft=()=>prepareWhatsApp(o,outlet,event,settings);
- const hasOpened=o.notices.some(n=>n.event===event&&n.state==='opened');
  async function launch(){
   if(busy)return;setBusy(true);setError('');
   try{await openWhatsApp(o,outlet,event,Platform.OS,url=>Linking.openURL(url),settings);onSave(recordWhatsAppOpened(o,event,now()));setPreview('');}
@@ -383,7 +382,6 @@ function ReceiptAction({order:o,outlet,event,onSave,live}:{live?:boolean;order:O
  <Text style={s.small}>{live?"Pastikan penerima dan akun WA outlet benar. Tekan Kirim di WhatsApp.":"Data order uji. Periksa penerima, isi pesan dan akun WA outlet sebelum menekan Kirim di WhatsApp."}</Text>
  <Button label={preview?'Tutup pratinjau':'Lihat pesan'} kind="outline" disabled={busy||!o.consent||!o.phone} onPress={()=>{if(preview){setPreview('');return}try{setPreview(draft().text);setError('')}catch(e){setError(e instanceof Error?e.message:String(e))}}}/>
  {!!preview&&<View style={s.photo}><Text selectable style={{color:c.muted,lineHeight:21}}>{preview}</Text></View>}
- {hasOpened&&<Text style={s.small}>Chat dibuka sebelumnya. Status terkirim tidak dapat diketahui oleh POS.</Text>}
  {!!error&&<Text style={{color:c.red}}>{error}</Text>}
  {!o.consent&&<Text style={s.small}>Izin WhatsApp pelanggan belum diberikan.</Text>}</Card>
 }
@@ -404,6 +402,7 @@ function OrderDetail({order:o,outlet,shift,loyal,at,checkout,onCheckout,onBack,o
  }
 
  const next=nextProductionStage(o),complete=o.status==='HANDED_OVER',showCheckout=(!!checkout||!!o.isDraft)&&!complete;
+ const finishing=finishOpen||!!openedAt||checkout==='finish';
  function finish(){if(o.payment!=='PAID'){onCheckout('finish');return}if(o.status!=='READY')return;onCheckout(null);setFinishOpen(true)}
  return <><Pressable onPress={onBack}><Text style={s.link}>‹ Kembali ke daftar order</Text></Pressable><Header title={o.isDraft?"Pembayaran":"Detail Order"} subtitle={o.number}/>
  {checkout==='create'&&!o.isDraft&&<View style={{padding:10,borderRadius:10,backgroundColor:c.greenSoft}}><Text style={{color:c.green,fontWeight:'800'}}>✓ Order berhasil dibuat</Text></View>}
@@ -413,13 +412,13 @@ function OrderDetail({order:o,outlet,shift,loyal,at,checkout,onCheckout,onBack,o
  {complete?<><Card style={{backgroundColor:c.greenSoft}}><Text style={[s.h1,{color:c.green}]}>✓ Order selesai</Text><Text style={s.label}>Pakaian sudah diserahkan</Text>{o.handedAt&&<Text style={s.small}>{fmtDate(o.handedAt)} WIB</Text>}</Card>{o.consent&&o.phone&&!o.notices.some(n=>(n.event==='completion'||n.event==='followup')&&n.state==='opened')&&<ReceiptAction live={live} order={o} outlet={outlet} event="completion" onSave={onSave} safe={safe}/>}<Button label="Kembali ke daftar order" kind="outline" onPress={onBack}/></>:showCheckout?<><PaymentCheckout live={live} key={checkout} order={o} purpose={checkout??'create'} shift={shift} onSave={onSave} onFinish={finish} onStaticQris={onStaticQris} safe={safe}/>{!o.isDraft&&checkout!=='finish'&&(o.payment==='PAID'||(checkout==='create'&&o.paymentDeferred&&o.payment!=='PENDING'))&&<><ReceiptAction live={live} order={o} outlet={outlet} event="receipt" onSave={onSave} safe={safe}/><Button label="Kembali ke daftar order" kind="outline" onPress={onBack}/></>}</>:<>
  {o.payment!=='PAID'&&o.status!=='READY'&&<Button label="Pembayaran" kind="outline" onPress={()=>onCheckout(o.status==='RECEIVED'&&!o.paymentDeferred?'create':'pay')}/>}
  <Card><View style={s.line}><Text style={s.h2}>Proses pengerjaan</Text><Pill text={stageLabel(o)} tone={o.status==='READY'?'good':'neutral'}/></View><ProgressTimeline order={o}/>
- {o.stage==='IRON_QUEUE'&&!o.ironingWorker?<Button label="Mulai Setrika" onPress={()=>onStartIroning(o)}/>:next==='READY'?<Button label="Siap di Ambil / di Antar" onPress={()=>safe(()=>onSave(advanceProduction(o,now())))}/>:next?<Button label={o.stage==='IRON_QUEUE'&&o.ironingWorker?'Selesai Setrika · Packing':o.status==='RECEIVED'?'Mulai '+productionLabels[next]:'Lanjut ke '+productionLabels[next]} onPress={()=>safe(()=>onSave(advanceProduction(o,now())))}/>:o.status==='READY'?<Button label="Selesai Order" onPress={finish}/>:null}
+ {o.stage==='IRON_QUEUE'&&!o.ironingWorker?<Button label="Mulai Setrika" onPress={()=>onStartIroning(o)}/>:next==='READY'?<Button label="Siap di Ambil / di Antar" onPress={()=>safe(()=>onSave(advanceProduction(o,now())))}/>:next?<Button label={o.stage==='IRON_QUEUE'&&o.ironingWorker?'Selesai Setrika · Packing':o.status==='RECEIVED'?'Mulai '+productionLabels[next]:'Lanjut ke '+productionLabels[next]} onPress={()=>safe(()=>onSave(advanceProduction(o,now())))}/>:o.status==='READY'&&!finishing?<Button label="Selesai Order" onPress={finish}/>:null}
  {o.evidence&&(o.evidence.uri?<Image source={{uri:o.evidence.uri}} style={s.evidence}/>:<Text style={s.small}>Foto sudah dihapus (retensi 2 bulan)</Text>)}</Card>
- {o.status==='READY'&&o.payment==='PAID'&&(finishOpen||!!openedAt)&&<Card><Text style={s.h2}>Konfirmasi serah terima</Text><Text style={s.small}>Pastikan pakaian benar-benar sudah diserahkan dan pelanggan sudah lunas. Nota penyelesaian dan ucapan terima kasih dikirim bersama, termasuk promo hanya jika diizinkan.</Text>
- {o.consent&&o.phone?openedAt?<><Text style={s.small}>WhatsApp sudah dibuka. POS tidak dapat mengetahui apakah pesan terkirim. Periksa chat lalu konfirmasi hanya jika pesan sudah dikirim dan pakaian telah diserahkan.</Text><Button label="Sudah dikirim & Selesaikan" onPress={()=>void confirmCompletion()} disabled={finishBusy}/><Button label="Pesan belum dikirim · Buka kembali opsi" kind="outline" disabled={finishBusy} onPress={()=>{completionDrafts.delete(o.id);setOpenedAt('');setFinishError('Pastikan pesan belum terkirim sebelum membuka kembali WhatsApp.')}}/></>:<Button label={finishBusy?'Membuka WhatsApp…':'Pakaian diserahkan · Buka WA'} disabled={finishBusy} onPress={()=>void launchCompletion()}/>:<><Text style={s.small}>Izin atau nomor WhatsApp belum tersedia. Tidak ada pesan yang dikirim.</Text><Button label="Pakaian diserahkan · Selesaikan tanpa WA" disabled={finishBusy} onPress={()=>void confirmCompletion()}/></>}
- {!!finishError&&<Text style={{color:c.red}}>{finishError}</Text>}<Button label="Kembali / isi nanti" kind="outline" disabled={finishBusy} onPress={onBack}/></Card>}
- {o.status==='READY'&&<ReceiptAction live={live} order={o} outlet={outlet} event="ready" onSave={onSave} safe={safe}/>}
- {showReceipt&&(o.payment==='PAID'||o.paymentDeferred&&o.payment!=='PENDING')&&o.status!=='CANCELLED'&&<ReceiptAction live={live} order={o} outlet={outlet} event="receipt" onSave={onSave} safe={safe}/>}
+ {o.status==='READY'&&o.payment==='PAID'&&(finishOpen||!!openedAt)&&<Card><Text style={s.h2}>Konfirmasi serah terima</Text><Text style={s.small}>Pastikan pakaian sudah diserahkan dan pelanggan sudah lunas.</Text>
+ {o.consent&&o.phone?openedAt?<><Text style={s.small}>Tekan Kirim di WhatsApp, lalu konfirmasi serah terima.</Text><Button label="Sudah dikirim & Selesaikan" onPress={()=>void confirmCompletion()} disabled={finishBusy}/><Button label="Pesan belum dikirim · Buka kembali opsi" kind="outline" disabled={finishBusy} onPress={()=>{completionDrafts.delete(o.id);setOpenedAt('');setFinishError('Pastikan pesan belum terkirim sebelum membuka kembali WhatsApp.')}}/></>:<Button label={finishBusy?'Membuka WhatsApp…':'Pakaian Diserahkan (Bukti WA)'} disabled={finishBusy} onPress={()=>void launchCompletion()}/>:<><Text style={s.small}>Izin atau nomor WhatsApp belum tersedia. Tidak ada pesan yang dikirim.</Text><Button label="Pakaian diserahkan · Selesaikan tanpa WA" disabled={finishBusy} onPress={()=>void confirmCompletion()}/></>}
+ {!!finishError&&<Text style={{color:c.red}}>{finishError}</Text>}</Card>}
+ {showReadyNotification(o,finishing)&&<ReceiptAction live={live} order={o} outlet={outlet} event="ready" onSave={onSave} safe={safe}/>}
+ {showReceipt&&!finishing&&(o.payment==='PAID'||o.paymentDeferred&&o.payment!=='PENDING')&&o.status!=='CANCELLED'&&<ReceiptAction live={live} order={o} outlet={outlet} event="receipt" onSave={onSave} safe={safe}/>}
  </>}
  </>
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {emptyBook,outlets,nextOrder,priceItem,services,deferPayment, type Order, type MessageSettings} from '../src/domain.ts';
-import {prepareWhatsApp,openWhatsApp,recordWhatsAppOpened} from '../src/whatsapp.ts';
+import {prepareWhatsApp,openWhatsApp,recordWhatsAppOpened,showReadyNotification} from '../src/whatsapp.ts';
 const outlet=outlets[0],at='2026-12-25T03:00:00.000Z';
 const draft=nextOrder(emptyBook,outlet,'Uji & Tes','081000000000',true,[priceItem(services[0],5)],'','sample',at);
 const order=deferPayment(draft);
@@ -40,8 +40,10 @@ test('completion and follow-up: owner feedback, honest review and separate marke
 
 test('one combined completion message, bold paid state, consent-gated promo, ready remains unpaid',async()=>{
  const ready:Order={...order,status:'READY',payment:'UNPAID'};
- assert.match(prepareWhatsApp(ready,outlet,'ready').text,/\*Sudah Selesai\*.*\*Siap Diambil\*/);
+ assert.match(prepareWhatsApp(ready,outlet,'ready').text,/\*Sudah Selesai\*\n\*Siap Diambil\*/);
  assert.ok(!prepareWhatsApp(ready,outlet,'ready').text.includes('*LUNAS*'));
+ assert.ok(prepareWhatsApp(ready,outlet,'ready').text.includes('Untuk pengambilan, harap menunjukkan e-nota pada WhatsApp ini kepada pegawai kami.'));
+ assert.ok(!prepareWhatsApp({...ready,deliveryMode:'delivery'},outlet,'ready').text.includes('Untuk pengambilan'));
  const paid:Order={...ready,payment:'PAID',method:'cash'};
  const projected:Order={...paid,status:'HANDED_OVER',handedAt:at};
  const links:string[]=[];
@@ -51,4 +53,15 @@ test('one combined completion message, bold paid state, consent-gated promo, rea
  assert.equal(ready.status,'READY');assert.equal(paid.status,'READY');
  await assert.rejects(openWhatsApp(projected,outlet,'completion','android',async()=>{throw Error('No app')},settings));
  assert.equal(paid.status,'READY');
+});
+
+test('ready notification is hidden during handover or final payment and after completion',()=>{
+ const ready:Order={...order,status:'READY'};
+ for(const payment of ['PAID','UNPAID'] as const){
+  const current={...ready,payment};
+  assert.equal(showReadyNotification(current,false),true);
+  assert.equal(showReadyNotification(current,true),false);
+ }
+ assert.equal(showReadyNotification({...ready,status:'HANDED_OVER',payment:'PAID'},false),false);
+ assert.equal(showReadyNotification(order,false),false);
 });

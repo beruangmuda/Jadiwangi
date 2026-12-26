@@ -24,3 +24,6 @@ export async function openWhatsApp(order:Order,outlet:Outlet,event:WhatsAppEvent
 export function recordWhatsAppOpened(order:Order,event:WhatsAppEvent,at:string):Order{
  return {...order,notices:[...order.notices.filter(n=>n.event!==event),{event,state:'opened',at}]};
 }
+
+// Once pickup/handover begins, the pickup reminder should not compete with payment or completion.
+export function showReadyNotification(order:Order,finishing:boolean){return order.status==='READY'&&!finishing;}
