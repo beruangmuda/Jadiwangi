@@ -2,10 +2,12 @@ import React,{useEffect,useState} from 'react';
 import {AppState,Pressable,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
 import {payrollColors as c,formatPayrollRupiah as rp} from './PayrollScreen';
 import {posOwnerToday,watchPosOwnerToday,type Connection,type PosToday} from './supabase';
+import {PosPeriodReport} from './PosPeriodReport';
+const todaySelection={mode:'today' as const};
 
 export function PosRealtimeSummary({connection,outletId,outletName,businessDay}:{connection:Connection;outletId:string;outletName:string;businessDay:string}){
  const {fontScale}=useWindowDimensions();
- const [cardWidth,setCardWidth]=useState(0);
+ const [cardWidth,setCardWidth]=useState(0),[incomeOpen,setIncomeOpen]=useState(false);
  const [data,setData]=useState<PosToday|null>(null),[online,setOnline]=useState(false),[error,setError]=useState(false),[retry,setRetry]=useState(0);
  useEffect(()=>{
   let active=true,loading=false,pending=false;setData(null);setOnline(false);setError(false);
@@ -31,7 +33,8 @@ export function PosRealtimeSummary({connection,outletId,outletName,businessDay}:
  const compact=!stack&&available<155;
  return <View style={s.card} onLayout={e=>setCardWidth(e.nativeEvent.layout.width)}>
  <View style={s.heading}><Text accessibilityRole="header" style={s.title}>POS Hari Ini</Text><View style={[s.badge,online&&!error&&current&&s.live]}><View style={[s.dot,online&&!error&&current&&{backgroundColor:'#61E1B0'}]}/><Text style={[s.badgeText,online&&!error&&current&&{color:'#61E1B0'}]}>{label}</Text></View></View>
- <View style={[s.financial,stack&&s.stack]}><View style={s.half}><Text style={s.finLabel}>Pemasukan</Text><Text accessibilityLabel="Pemasukan POS hari ini" style={[s.big,compact&&s.compactBig]}>{amounts[0]}</Text></View><View style={stack?s.horizontalLine:s.line}/><View style={s.half}><Text style={s.finLabel}>Omzet</Text><Text accessibilityLabel="Omzet POS hari ini" style={[s.big,compact&&s.compactBig]}>{amounts[1]}</Text></View></View>
+ <View style={[s.financial,stack&&s.stack]}><Pressable accessibilityRole="button" accessibilityLabel="Detail Pemasukan POS Hari Ini" accessibilityState={{expanded:incomeOpen}} onPress={()=>setIncomeOpen(x=>!x)} style={s.half}><View style={s.heading}><Text style={s.finLabel}>Pemasukan</Text><Text style={s.finLabel}>{incomeOpen?'⌃':'⌄'}</Text></View><Text accessibilityLabel="Pemasukan POS hari ini" style={[s.big,compact&&s.compactBig]}>{amounts[0]}</Text></Pressable><View style={stack?s.horizontalLine:s.line}/><View style={s.half}><Text style={s.finLabel}>Omzet</Text><Text accessibilityLabel="Omzet POS hari ini" style={[s.big,compact&&s.compactBig]}>{amounts[1]}</Text></View></View>
+ {incomeOpen&&<View style={{gap:8,borderTopWidth:1,borderColor:c.border,paddingTop:8}}><PosPeriodReport key={outletId+businessDay} kind="income" selection={todaySelection} onSelection={()=>{}} connection={connection} outlet={{id:outletId,name:outletName}} demo={false} refreshKey={businessDay}/></View>}
  <View style={[s.metrics,stack&&s.stack]}><View style={s.smallCard}><Text style={s.subtitle}>Jumlah Order</Text><Text accessibilityLabel="Jumlah order POS hari ini" style={[s.stat,compact&&s.compactStat]}>{current?current.transactions.toLocaleString('id-ID'):'—'}</Text></View><View style={s.smallCard}><Text style={s.subtitle}>Sisa Petty Cash</Text><Text accessibilityLabel="Sisa petty cash POS" style={[s.stat,compact&&s.compactStat]}>{amounts[2]}</Text></View></View>
  <View style={s.footer}><Text style={s.hint}>{current?'Diperbarui '+updated+' WIB':'Menunggu data outlet dari POS.'}</Text>{error&&<Pressable accessibilityRole="button" onPress={()=>setRetry(x=>x+1)} style={s.retry}><Text style={s.retryText}>Coba lagi</Text></Pressable>}</View>
  </View>
