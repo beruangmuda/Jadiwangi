@@ -206,6 +206,45 @@ test('shared POS: authenticated owner/staff isolation, exact catalog, receipt se
  await login(other);await assert.rejects(report(B),/OWNER_ONLY/);await assert.rejects(report(A),/OWNER_ONLY/);await assert.rejects(call(B,'close'));
  await login(admin);await assert.rejects(report(A),/OWNER_ONLY/);
  await db.exec('reset role; set role anon');await assert.rejects(report(B));
+
+ // v19 explicit shift sessions, confirmed payments only, frozen Nota details.
+ await db.exec('reset role');await db.exec(fs.readFileSync('supabase/integration/jwpos_owner_shift_report_v19.sql','utf8'));
+ const startShift=async(outlet=A)=>(await q('select public.jwpos_shift_start($1) as r',[outlet])).rows[0].r;
+ const closeShift=async(id,day=closeday.d,outlet=A)=>(await q('select public.jwpos_shift_close($1,$2,$3) as r',[outlet,id,day])).rows[0].r;
+ const shiftReports=async(outlet=A,day=closeday.d)=>(await q('select public.jwpos_owner_shift_reports($1,$2) as r',[outlet,day])).rows[0].r;
+ await login(owner);assert.deepEqual(await shiftReports(),[]);assert.deepEqual(await shiftReports(B,closeday.yesterday),[]);
+ await login(other);const sa=await startShift();assert.deepEqual(await startShift(),sa);assert.equal(sa.day,closeday.d);await assert.rejects(startShift(B));
+ const guard={expectedShiftId:sa.shiftId,expectedDay:sa.day};
+ await assert.rejects(call(A,'checkout_prepare',{...request,total:60000,id:randomUUID(),...guard,expectedDay:closeday.yesterday}),/CLOSING_DAY_CHANGED/);
+ await assert.rejects(call(A,'checkout_prepare',{...request,total:60000,id:randomUUID(),...guard,expectedShiftId:randomUUID()}),/SHIFT_FORBIDDEN/);
+ const newDraft=await call(A,'checkout_prepare',{...request,total:60000,id:randomUUID(),...guard});
+ const defer=await call(A,'checkout_finalize',{id:newDraft.id,rowVersion:newDraft.rowVersion,mode:'deferred',...guard});
+ // Payment of an earlier order, not an order created within this shift.
+ const latePaid=await call(A,'order',{...delayedDone,payment:'PAID',method:'cash',cashReceived:60000,...guard});assert.equal(latePaid.payment,'PAID');
+ // QRIS finalized from a real draft; confirm retry must not double count.
+ const newQr=await call(A,'checkout_prepare',{...request,total:60000,id:randomUUID(),...guard});
+ const newRid=randomUUID(),newQData={id:newQr.id,rowVersion:newQr.rowVersion,mode:'qris_static',requestId:newRid,amount:60000,reference:'SHIFT-'+newRid.toUpperCase(),checked:true,...guard};
+ await assert.rejects(call(A,'checkout_finalize',newQData),/QRIS_PHOTO_REQUIRED/);
+ await q("insert into storage.objects(bucket_id,name,owner_id,metadata) values('jwpos-shared-evidence',$1,$2,$3)",[A+'/qris/'+newRid+'.jpg',other,JSON.stringify({size:120000,mimetype:'image/jpeg'})]);
+ let paidQr=await call(A,'checkout_finalize',newQData);await call(A,'checkout_finalize',newQData);
+ for(const stage of ['WASHING','DRYER','IRON_QUEUE','PACKING','READY'])paidQr=await call(A,'order',{...paidQr,status:stage==='READY'?'READY':'IN_PROGRESS',stage,...guard});
+ paidQr=await call(A,'order',{...paidQr,status:'HANDED_OVER',...guard});
+ await assert.rejects(shiftReports(),/OWNER_ONLY/);await assert.rejects(q('select * from jwpos_shared.shift_events'));
+ await login(staff);const sb=await startShift();assert.notEqual(sa.shiftId,sb.shiftId);await assert.rejects(closeShift(sa.shiftId),/SHIFT_FORBIDDEN/);
+ await login(other);const doneA=await closeShift(sa.shiftId);assert.ok(doneA.closedAt);assert.deepEqual(await closeShift(sa.shiftId),doneA);assert.equal('report' in doneA,false);
+ await assert.rejects(call(A,'checkout_prepare',{...request,total:60000,id:randomUUID(),...guard}),/SHIFT_FORBIDDEN/);
+ await login(owner);const frozen=(await shiftReports()).find(x=>x.shiftId===sa.shiftId);
+ assert.equal(frozen.report.orderCount,2);assert.equal(frozen.report.totalPayment,120000);assert.equal(frozen.report.cash,60000);assert.equal(frozen.report.qris,60000);
+ assert.equal(frozen.report.deferred.length,1);assert.equal(frozen.report.deferred[0].id,defer.id);assert.equal(frozen.report.deferred[0].payment,'UNPAID');assert.equal(frozen.report.handovers[0].id,paidQr.id);
+ assert.equal(frozen.report.handovers[0].paymentSource,'qris_static');assert.ok(frozen.report.handovers[0].items.length);assert.ok(!JSON.stringify(frozen).includes('phone'));assert.ok(!JSON.stringify(frozen).includes('storagePath'));assert.ok((await ownerProof(A,paidQr.id)).storagePath);assert.equal(await ownerProof(B,paidQr.id),null);
+ await login(staff);await assert.rejects(ownerProof(A,paidQr.id),/OWNER_ONLY/);await call(A,'order',{...defer,payment:'PAID',method:'cash',cashReceived:60000,expectedShiftId:sb.shiftId,expectedDay:sb.day});
+ await closeShift(sb.shiftId);await login(owner);const shifts=await shiftReports();assert.deepEqual(shifts.find(x=>x.shiftId===sa.shiftId),frozen);assert.equal(shifts.find(x=>x.shiftId===sb.shiftId).report.totalPayment,60000);assert.equal(shifts.find(x=>x.shiftId===sb.shiftId).report.orderCount,0);
+ await login(other);const nextShift=await startShift();assert.notEqual(nextShift.shiftId,sa.shiftId);assert.deepEqual(await startShift(),nextShift);
+ // Simulated night rollover: keep prior-day unresolved, new session current day.
+ await db.exec('reset role');await q("update jwpos_shared.shifts set business_date=$2,started_at=started_at-interval '1 day' where id=$1",[nextShift.shiftId,closeday.yesterday]);
+ await login(other);const newDayShift=await startShift();assert.notEqual(newDayShift.shiftId,nextShift.shiftId);await assert.rejects(closeShift(nextShift.shiftId,closeday.yesterday),/CLOSING_DAY_CHANGED/);
+ await login(owner);const oldShift=(await shiftReports(A,closeday.yesterday))[0];assert.equal(oldShift.closedAt,null);assert.equal(oldShift.report,null);
+ await db.exec('reset role; set role anon');await assert.rejects(startShift());await assert.rejects(shiftReports());
  await db.exec('reset role; set role anon');await assert.rejects(call(null,'outlets'));
  }finally{await db.close();}
 });

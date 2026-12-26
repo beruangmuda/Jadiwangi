@@ -77,3 +77,6 @@ Ekspor: `EXPO_PUBLIC_POS_MODE=live npx --yes @expo/agent-cli@latest export -p we
 
 
 **Rincian Closing Owner v18 (belum produksi):** snapshot server pada closing harian menyimpan total pelanggan unik dan order, status bayar order hari ini, nama/nomor nota belum lunas, daftar serah terima aktual (termasuk order lama), status bayar, mode layanan, waktu dan label pegawai. Rekap diakses hanya oleh Owner; POS tetap memakai payload closing yang ada, tidak menerima rincian baru. Closing ulang eksplisit hari ini boleh memperbarui snapshot, histori tidak direkonstruksi dari order mutakhir.
+
+#### Closing per shift (v19, belum produksi)
+Login/resume membuka sesi pegawai dan outlet per tanggal WIB. Closing menyimpan shift yang tepat secara atomik bersama closing harian, retry tidak menduplikasi. Logout tidak menghapus sesi. Laporan Owner berisi order masuk, rupiah pembayaran QRIS/Cash termasuk pelunasan order lama, daftar pembayaran akhir dan laundry diserahkan dengan detail nota/status pada saat closing. Data pribadi dan finansial tambahan tidak dikembalikan ke POS; bukti QRIS hanya Owner dan mengikuti retensi.
