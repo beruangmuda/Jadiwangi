@@ -7,7 +7,7 @@ const count=(n:number|null)=>n===null?'—':n.toLocaleString('id-ID');
 const time=(iso:string)=>new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(iso))+' WIB';
 function Stat({label,value,tone=d.text,indent=false}:{label:string;value:number|null;tone?:string;indent?:boolean}){return <View style={[s.row,indent&&{paddingLeft:10}]}><Text style={[s.label,{flex:1}]}>{label}</Text><Text style={[s.value,{color:tone}]}>{count(value)}</Text></View>}
 function Person({order,paid,service,method}:{order:ClosingOrderRef;paid?:boolean;service?:string|null;method?:string|null}){
- return <View style={[s.row,{paddingLeft:10,alignItems:'flex-start'}]}><View style={{flex:1,minWidth:0,gap:2}}><Text style={s.name}>•  {order.customer??'Nama tidak tersedia'}</Text>{order.number&&<Text style={s.muted}>{order.number}</Text>}{service&&<Text style={s.muted}>Layanan: {service}</Text>}</View>{paid!==undefined&&<Text style={[s.status,{color:paid?c.positive:d.danger}]}>{paid?(method==='owner_internal'?'Lunas · Link Aja':'Lunas'):'Belum lunas'}</Text>}</View>
+ return <View style={[s.row,{paddingLeft:10,alignItems:'flex-start'}]}><View style={{flex:1,minWidth:0,gap:2}}><Text style={[s.name,method==='owner_internal'&&{color:d.ownerName,fontWeight:'800'}]}>•  {order.customer??'Nama tidak tersedia'}</Text>{order.number&&<Text style={s.muted}>{order.number}</Text>}{service&&<Text style={s.muted}>Layanan: {service}</Text>}</View>{paid!==undefined&&<Text style={[s.status,{color:paid?c.positive:d.danger}]}>{paid?(method==='owner_internal'?'Lunas · Link Aja':'Lunas'):'Belum lunas'}</Text>}</View>
 }
 export function DailyClosingSummary({report}:{report:DailyClosing}){
  return <View style={s.panel}>

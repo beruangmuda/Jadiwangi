@@ -13,7 +13,7 @@ export function NotaTransactionRow({o,expanded,onToggle,connection,outletId,fina
  const internal=o.method==='owner_internal'||o.ownerInternal===true;
  return <View style={[s.block,s.noteEntry]}>
  <Pressable accessibilityRole="button" accessibilityLabel={'Buka nota '+o.number+' '+rp(o.total)} accessibilityState={{expanded:expanded}} onPress={()=>onToggle()}>
- <View style={s.row}><View style={{flex:1,minWidth:0,gap:3}}><Text style={[s.value,s.detailValue]}>{o.customer}</Text><Text style={[s.muted,s.detailMuted]}>{o.number}</Text><Text style={[s.muted,s.detailMuted]}>{wib(o.createdAt)} · {o.status==='HANDED_OVER'?'Selesai':'Aktif'}</Text>
+ <View style={s.row}><View style={{flex:1,minWidth:0,gap:3}}><Text style={[s.value,s.detailValue,internal&&{color:d.ownerName}]}>{o.customer}</Text><Text style={[s.muted,s.detailMuted]}>{o.number}</Text><Text style={[s.muted,s.detailMuted]}>{wib(o.createdAt)} · {o.status==='HANDED_OVER'?'Selesai':'Aktif'}</Text>
  {finance&&o.paidInPeriod&&!o.orderInPeriod&&<Text style={[s.muted,{color:accent}]}>Pelunasan {o.paidAt?wib(o.paidAt):''}</Text>}
  </View><View style={{alignItems:'flex-end',gap:3,flexShrink:1}}><Text style={[s.value,s.detailValue,{fontSize:15}]}>{rp(o.total)}</Text><Text style={[s.muted,{color:o.payment==='PAID'?c.positive:d.danger}]}>{o.payment==='PAID'?(internal?'Lunas · Link Aja':'Lunas'):'Belum lunas'} {expanded?'⌃':'⌄'}</Text></View></View>
  </Pressable>

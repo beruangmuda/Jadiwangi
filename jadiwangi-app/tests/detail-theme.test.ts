@@ -9,7 +9,7 @@ test('approved Steel Blue details and text retain readable status and accent con
  assert.equal(detailSurface.backgroundColor,'#2D4563');
  assert.equal(detailSurface.borderColor,'#587493');
  assert.equal(d.text,'#EDF5FF');assert.equal(d.muted,'#CEDDED');
- for(const text of [d.text,d.muted,d.danger,'#F6ACD2','#61E1B0','#67DBFF']){
+ for(const text of [d.text,d.muted,d.danger,d.ownerName,'#F6ACD2','#61E1B0','#67DBFF']){
   assert.ok((luminance(text)+0.05)/(luminance(d.fill)+0.05)>=4.5,text);
  }
 });
