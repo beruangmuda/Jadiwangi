@@ -1,5 +1,5 @@
 # PRD Jadiwangi POS — Kasir & Operasional Outlet
-**Revisi dokumen 2.22 | 27 Desember 2026 | Kandidat v0.3.6 build 10 untuk uji perangkat**
+**Revisi dokumen 2.23 | 27 Desember 2026 | Kandidat v0.3.6 build 10 untuk uji perangkat**
 Status: kandidat APK internal terhubung ke Supabase; fitur yang dinonaktifkan dan keterbatasan UAT di bawah wajib diperhatikan. Menggantikan rancangan v1.2 (foto order wajib, shift, WhatsApp otomatis dan skema staging lama).
 
 Versi aplikasi ditampilkan kecil di halaman login, Beranda dan pemilih outlet; bersumber dari konfigurasi build. Password login dapat ditampilkan sementara melalui Lihat/Sembunyi, kembali tersembunyi saat login atau aplikasi di latar belakang.
@@ -84,3 +84,6 @@ Ekspor: `EXPO_PUBLIC_POS_MODE=live npx --yes @expo/agent-cli@latest export -p we
 
 #### Closing per shift (v19, belum produksi)
 Login/resume membuka sesi pegawai dan outlet per tanggal WIB. Closing menyimpan shift yang tepat secara atomik bersama closing harian, retry tidak menduplikasi. Logout tidak menghapus sesi. Laporan Owner memisahkan order baru (jumlah lunas/Belum Lunas serta jumlah metode pembayaran tanpa rupiah), total pembayaran shift terkonfirmasi berdasarkan event bayar (jumlah dan nominal QRIS/Cash/lainnya yang dapat ditelusuri ke daftar nota), pelunasan order sebelumnya, daftar Belum Lunas dari order baru, serta semua laundry yang benar-benar diserahkan pada shift. Serah terima order yang sudah dibayar di shift sebelumnya tidak dihitung lagi sebagai pemasukan. Nota menyertakan metode, tanggal, waktu pembayaran di awal/saat pengambilan (atau sebelum pengambilan jika bukan pembayaran awal), bukti QRIS Static saja; Cash tidak memerlukan foto. Data pribadi dan finansial tambahan tidak dikembalikan ke POS; bukti QRIS hanya Owner dan mengikuti retensi.
+
+### Histori pelanggan sebelum POS live (v17b aktif)
+Rekap Top Pelanggan Pulomas per bulan disimpan terpisah dalam tabel privat agregat pelanggan historis, tanpa membuat order POS, tanpa menduplikasi omzet/ringkasan tahunan, dan tanpa penetapan pelanggan loyal dari nama saja. Laporan mencatat cakupan bulan (termasuk laporan kosong), jumlah baris, jumlah transaksi dan nominal order dari sumber; bulan yang tidak tersedia tetap tidak tersedia. RPC hanya Owner untuk periode bulan inklusif; daftar top nama dikelompokkan sebagai label sumber, bukan ID pelanggan terverifikasi.
