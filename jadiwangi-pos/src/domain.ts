@@ -257,7 +257,7 @@ export function closeDayPreview(book:Book,outletId:string,at:string):Book{
 
 // The local customer directory is derived only from orders in the active outlet.
 // A name alone is not an identity: matching customers are disambiguated by normalized WhatsApp.
-export type RegisteredCustomer={name:string;phone:string;lastOrderAt:string};
+export type RegisteredCustomer={name:string;phone:string;lastOrderAt:string;ownerInternal?:boolean};
 // This checkout opens a manual WA composer for order-specific notifications; it never sends automatically.
 // Keep the latest explicitly recorded permission for a matching phone and outlet (including cancelled orders).
 // A new number enables manual transaction handoff, never marketing. Do not infer permission from name.
@@ -272,7 +272,7 @@ export function registeredCustomers(previous:Order[],outletId:string):Registered
  for(const o of [...previous].filter(o=>o.outletId===outletId&&o.status!=='CANCELLED').sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||a.id.localeCompare(b.id))){
   let phone='';try{phone=phoneNumber(o.phone)}catch{continue}
   if(!phone||!o.customer.trim()||byPhone.has(phone))continue;
-  byPhone.set(phone,{name:o.customer.trim(),phone,lastOrderAt:o.createdAt});
+  byPhone.set(phone,{name:o.customer.trim(),phone,lastOrderAt:o.createdAt,...(isOwnerInternalOrder(o)?{ownerInternal:true}:{})});
  }
  return [...byPhone.values()];
 }

@@ -17,3 +17,11 @@ test('cashier transaction handoff never fabricates marketing consent and preserv
  const revoked={...existing,id:'b',consent:false,marketingConsent:false,status:'CANCELLED' as const,createdAt:'2026-12-25T11:00:00Z'};
  assert.deepEqual(customerMessagePermissions([existing,revoked],outlet.id,phone),{consent:false,marketingConsent:false});
 });
+
+test('registered owner follows server-backed internal order, not matching customer name',()=>{
+ const official={...order('Owner Uji','081234560001','a'),ownerInternal:true,payment:'PAID' as const,method:'owner_internal' as const};
+ const unrelated=order('Owner Uji','081234560002','b');
+ const entries=registeredCustomers([official,unrelated],outlet.id);
+ assert.equal(entries.find(x=>x.phone==='6281234560001')?.ownerInternal,true);
+ assert.equal(entries.find(x=>x.phone==='6281234560002')?.ownerInternal,undefined);
+});
