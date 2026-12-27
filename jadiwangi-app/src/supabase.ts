@@ -1,3 +1,4 @@
+import {validateHistoricalCustomers,type HistoricalCustomerSummary} from './historicalCustomers';
 import {validateShiftClosings,type ShiftClosing} from './shiftClosing';
 import {validateDailyClosing,type DailyClosing} from './dailyClosing';
 import {validateMonthlySummary,type MonthlySummary} from './monthlySummary';
@@ -221,6 +222,11 @@ export function watchPosOwnerToday(c:Connection,outlet:string,onChange:()=>void,
 export async function posOwnerReport(c:Connection,outlet:string,year:number,month:string,offset=0):Promise<import('./liveReports').PosReport>{
  const db=ensure(c);const r=await db.rpc('jwpos_owner_report',{p_outlet:outlet,p_year:year,p_month:month+'-01',p_offset:offset});fail(r.error);
  const v=r.data as import('./liveReports').PosReport;if(!v||v.outletId!==outlet||v.year!==year||v.month!==month)throw Error('Laporan POS belum valid.');return v;
+}
+
+export async function posOwnerHistoricalCustomers(c:Connection,outlet:string,start:string,end:string):Promise<HistoricalCustomerSummary>{
+ const db=ensure(c);const res=await db.rpc('jwpos_owner_historical_customer_summary',{p_outlet:outlet,p_start:start+'-01',p_end:end+'-01'});fail(res.error);
+ return validateHistoricalCustomers(res.data,outlet,start,end);
 }
 
 export async function posOwnerPeriod(c:Connection,outlet:string,start:string,end:string,offset=0,method:import('./posPeriod').PaymentFilter='all',paymentsOnly=false):Promise<import('./posPeriod').PosPeriod>{

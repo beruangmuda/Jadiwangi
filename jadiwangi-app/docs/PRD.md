@@ -1,5 +1,5 @@
 # PRD Jadiwangi App — Owner / Operasional & Keuangan
-**Revisi dokumen 2.13 | 27 Desember 2026 | Kandidat perbaikan uji perangkat (APK belum dibangun)**
+**Revisi dokumen 2.14 | 27 Desember 2026 | Kandidat perbaikan uji perangkat (APK belum dibangun)**
 Status: implementasi integrasi dan laporan tersedia di source; migrasi hingga v17 aktif, v18/v19/v20 dan rilis kandidat belum diaktifkan. Beranda ini memakai RPC yang sudah tersedia; tidak memerlukan migrasi baru. Menggantikan spesifikasi 23 Desember 2026 yang masih menggunakan baseline lama.
 
 ## 1. Tujuan dan batas produk
@@ -70,3 +70,6 @@ Tanggal/outlet menampilkan setiap shift pegawai. Kartu Order masuk berisi hitung
 
 ### Link Aja · cucian internal Owner (v20; belum produksi)
 Nota Link Aja tampil Lunas dengan nilai tarif sebagai referensi, bukan penerimaan dana. Order dan volume produksi tetap masuk Laporan Transaksi. Omzet, pemasukan, piutang, pembayaran tunai/QRIS, dan agregat keuangan tidak memasukkan nominal internal. Ringkasan keuangan dapat menampilkan total internal terpisah jika tersedia, dan closing shift menampilkan daftar Link Aja tersendiri; handover tetap tercatat. Tidak ada bukti pembayaran QRIS untuk order internal. Nama pada nota dan daftar order internal terverifikasi ditampilkan biru, dengan kontras yang tetap terbaca pada panel Steel Blue.
+
+### Histori pelanggan (agregat laporan lama)
+Laporan Pelanggan menampilkan Top pelanggan POS berdasarkan pembayaran secara terpisah dari Histori pelanggan. Histori dapat dibuka dengan pilihan bulanan atau tahunan sesuai outlet, bulan/tahun aktif. Nama dikelompokkan sebagaimana tercatat pada sumber lama, belum ID pelanggan terverifikasi; nama berulang tidak berarti pelanggan yang pasti sama. Nominal historis merupakan nominal order pada sumber, bukan penerimaan kas, tidak digabungkan ke omzet, pemasukan, loyal crown atau data pelanggan POS. Cakupan laporan tercatat ditampilkan, bulan yang belum ada tidak dihitung sebagai nol. Data diambil lewat RPC khusus Owner, bukan disimpan sebagai PII dalam kode.
