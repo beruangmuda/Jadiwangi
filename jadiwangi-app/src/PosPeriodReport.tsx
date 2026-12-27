@@ -8,20 +8,22 @@ import {PettyCashPeriod} from './PettyCashPeriod';
 import {detailColors as d,detailSurface} from './detailTheme';
 import {jakartaDate,type Outlet} from './finance';
 import {posOwnerPeriod,watchPosOwnerToday,type Connection} from './supabase';
+import type {ReportCache} from './reportCache';
 import {resolvePosPeriod,POS_PERIOD_OPTIONS,POS_PAYMENT_OPTIONS,POS_REPORT_FILTER_FLEX,posReportFilters,type PosReportKind,type PaymentFilter,type PeriodSelection,type PeriodMode,type PosPeriod} from './posPeriod';
 const accent='#F6ACD2';
 const qty=(n:number)=>new Intl.NumberFormat('id-ID',{maximumFractionDigits:3}).format(n);
 function Button({label,onPress,disabled=false}:{label:string;onPress:()=>void;disabled?:boolean}){return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.button,disabled&&{opacity:.4}]}><Text style={s.btn}>{label}</Text></Pressable>}
 function Row({label,value,detail=false}:{label:string;value:string;detail?:boolean}){return <View style={s.row}><Text style={[s.muted,detail&&s.detailMuted,{flex:1}]}>{label}</Text><Text style={[s.value,detail&&s.detailValue,{textAlign:'right',flexShrink:1}]}>{value}</Text></View>}
 function Metric({label,value,highlight=false,full=false}:{label:string;value:string;highlight?:boolean;full?:boolean}){return <View style={[s.metric,highlight&&s.highlight,full&&{flexGrow:0,flexBasis:"auto"}]}><Text style={s.muted}>{label}</Text><Text style={[s.big,highlight&&{color:accent}]}>{value}</Text></View>}
-type Props={kind:PosReportKind;selection:PeriodSelection;onSelection:(p:PeriodSelection)=>void;connection?:Connection;outlet?:Outlet;demo:boolean;refreshKey:string};
-export function PosPeriodReport({kind,selection,onSelection,connection,outlet,demo,refreshKey}:Props){
+type Props={kind:PosReportKind;cache?:ReportCache<PosPeriod>;paymentOverride?:PaymentFilter;onPaymentChange?:(value:PaymentFilter)=>void;selection:PeriodSelection;onSelection:(p:PeriodSelection)=>void;connection?:Connection;outlet?:Outlet;demo:boolean;refreshKey:string};
+export function PosPeriodReport({kind,selection,onSelection,connection,outlet,demo,refreshKey,cache,paymentOverride,onPaymentChange}:Props){
  const [today,setToday]=useState(jakartaDate),period=resolvePosPeriod(today,selection),[expanded,setExpanded]=useState(false),[calendar,setCalendar]=useState<'start'|'end'|null>(null),[start,setStart]=useState(period.start),[end,setEnd]=useState(period.end),[offset,setOffset]=useState(0),[detail,setDetail]=useState<string|null>(null),[notesOpen,setNotesOpen]=useState(false),[retry,setRetry]=useState(0),[error,setError]=useState(''),[loading,setLoading]=useState(false),[result,setResult]=useState<{scope:string;data:PosPeriod}|null>(null);
- const [payment,setPayment]=useState<PaymentFilter>('all'),[paymentExpanded,setPaymentExpanded]=useState(false);
+ const [localPayment,setLocalPayment]=useState<PaymentFilter>('all'),[paymentExpanded,setPaymentExpanded]=useState(false);
+ const payment=paymentOverride??localPayment;function setPayment(value:PaymentFilter){setLocalPayment(value);onPaymentChange?.(value)}
  const filters=posReportFilters(kind),isFinance=filters.payment,paymentsOnly=!filters.period;
  const method=isFinance?payment:'all';
  const {width,fontScale}=useWindowDimensions();
- const scope=JSON.stringify([outlet?.id,period.start,period.end,offset,method]),data=result?.scope===scope?result.data:null;
+ const scope=JSON.stringify([connection?.endpoint,connection?.token,outlet?.id,kind,period.start,period.end,offset,method]),data=result?.scope===scope?result.data:cache?.get(scope)??null;
  useEffect(()=>{setStart(period.start);setEnd(period.end);setOffset(0);setDetail(null);setNotesOpen(false)},[period.start,period.end,outlet?.id]);
  function choose(mode:PeriodMode){setOffset(0);setDetail(null);if(mode==='range'){const from=selection.start??period.start,to=selection.end??period.end;setStart(from);setEnd(to);onSelection({mode,start:from,end:to});setCalendar('start')}else{setCalendar(null);onSelection({...selection,mode})}}
  function pick(iso:string){if(calendar==='start'){setStart(iso);if(iso>end)setEnd(iso)}else setEnd(iso);setCalendar(null)}
@@ -29,7 +31,7 @@ export function PosPeriodReport({kind,selection,onSelection,connection,outlet,de
  useEffect(()=>{
   if(!connection||!outlet||demo)return;
   let live=true,busy=false,pending=false;setError('');
-  async function load(){if(!live)return;setToday(jakartaDate());if(busy){pending=true;return}busy=true;setLoading(true);try{const data=await posOwnerPeriod(connection!,outlet!.id,period.start,period.end,offset,method,paymentsOnly);if(live){setResult({scope,data});setError('')}}catch(e){if(live)setError(e instanceof Error?e.message:'Laporan gagal dimuat.')}finally{busy=false;if(live)setLoading(false);if(pending&&live){pending=false;void load()}}}
+  async function load(){if(!live)return;setToday(jakartaDate());if(busy){pending=true;return}busy=true;setLoading(true);try{const data=await posOwnerPeriod(connection!,outlet!.id,period.start,period.end,offset,method,paymentsOnly);if(live){cache?.set(scope,data);setResult({scope,data});setError('')}}catch(e){if(live)setError(e instanceof Error?e.message:'Laporan gagal dimuat.')}finally{busy=false;if(live)setLoading(false);if(pending&&live){pending=false;void load()}}}
   void load();let unsub=()=>{};try{unsub=watchPosOwnerToday(connection,outlet.id,()=>void load(),()=>{})}catch{};const timer=setInterval(()=>void load(),30000),app=AppState.addEventListener('change',st=>{if(st==='active')void load()});return()=>{live=false;unsub();clearInterval(timer);app.remove()};
  },[connection?.endpoint,connection?.token,outlet?.id,period.start,period.end,offset,method,paymentsOnly,retry,refreshKey,demo]);
  const f=data?.financial,n=data?.counts;

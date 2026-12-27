@@ -1,3 +1,4 @@
+import type {ReportCache} from './reportCache';
 import React,{useEffect,useState} from 'react';
 import {ActivityIndicator,Pressable,StyleSheet,Text,View} from 'react-native';
 import {payrollColors as c,formatPayrollRupiah as rp} from './PayrollScreen';
@@ -7,10 +8,10 @@ import type {ArchiveSummary} from './archiveSummary';
 const pink='#F6ACD2';
 const qty=(n:number)=>new Intl.NumberFormat('id-ID',{maximumFractionDigits:3}).format(n);
 function Row({label,value}:{label:string;value:string}){return <View style={s.row}><Text style={[s.small,{flex:1}]}>{label}</Text><Text style={s.value}>{value}</Text></View>}
-export function ArchiveSummaryReport({connection,outletId,start,end,kind,refreshKey}:{connection:Connection;outletId:string;start:string;end:string;kind:'customers'|'products'|'transactions';refreshKey:string}){
+export function ArchiveSummaryReport({connection,outletId,start,end,kind,refreshKey,cache}:{cache?:ReportCache<ArchiveSummary>;connection:Connection;outletId:string;start:string;end:string;kind:'customers'|'products'|'transactions';refreshKey:string}){
  const [open,setOpen]=useState(false),[stored,setStored]=useState<{scope:string;data:ArchiveSummary}|null>(null),[status,setStatus]=useState<{scope:string;busy:boolean;error:boolean}|null>(null),[retry,setRetry]=useState(0),[details,setDetails]=useState(false);
- const scope=JSON.stringify([connection.endpoint,connection.token,outletId,start,end]),data=stored?.scope===scope?stored.data:null,state=status?.scope===scope?status:null;
- useEffect(()=>{if(!open)return;let live=true;setStatus({scope,busy:true,error:false});void posOwnerArchiveSummary(connection,outletId,start,end).then(data=>{if(live){setStored({scope,data});setStatus({scope,busy:false,error:false})}}).catch(()=>{if(live)setStatus({scope,busy:false,error:true})});return()=>{live=false}},[open,scope,refreshKey,retry]);
+ const scope=JSON.stringify([connection.endpoint,connection.token,outletId,start,end]),data=stored?.scope===scope?stored.data:cache?.get(scope)??null,state=status?.scope===scope?status:null;
+ useEffect(()=>{if(!open)return;let live=true;setStatus({scope,busy:true,error:false});void posOwnerArchiveSummary(connection,outletId,start,end).then(data=>{if(live){cache?.set(scope,data);setStored({scope,data});setStatus({scope,busy:false,error:false})}}).catch(()=>{if(live)setStatus({scope,busy:false,error:true})});return()=>{live=false}},[open,scope,refreshKey,retry]);
  return <View style={s.card}>
  <Pressable accessibilityRole="button" accessibilityState={{expanded:open}} onPress={()=>setOpen(v=>!v)} style={[s.row,{minHeight:44}]}><Text style={s.title}>Arsip nota lama</Text><Text style={{color:pink,fontSize:20}}>{open?'⌃':'⌄'}</Text></Pressable>
  {open&&<>

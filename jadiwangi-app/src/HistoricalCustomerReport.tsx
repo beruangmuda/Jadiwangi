@@ -1,3 +1,4 @@
+import type {ReportCache} from './reportCache';
 import React,{useEffect,useState} from 'react';
 import {ActivityIndicator,Pressable,StyleSheet,Text,View} from 'react-native';
 import {payrollColors as c,formatPayrollRupiah as rp} from './PayrollScreen';
@@ -8,10 +9,10 @@ const pink='#F6ACD2';
 const count=(n:number)=>n.toLocaleString('id-ID');
 const monthLabel=(v:string)=>new Intl.DateTimeFormat('id-ID',{month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(v+'-01T00:00:00Z'));
 function Row({label,value}:{label:string;value:string}){return <View style={s.row}><Text style={[s.small,{flex:1}]}>{label}</Text><Text style={s.value}>{value}</Text></View>}
-export function HistoricalCustomerReport({connection,outletId,month,year,todayMonth,refreshKey}:{connection:Connection;outletId:string;month:string;year:number;todayMonth:string;refreshKey:string}){
+export function HistoricalCustomerReport({connection,outletId,month,year,todayMonth,refreshKey,cache}:{cache?:ReportCache<HistoricalCustomerSummary>;connection:Connection;outletId:string;month:string;year:number;todayMonth:string;refreshKey:string}){
  const [open,setOpen]=useState(false),[mode,setMode]=useState<'month'|'year'>('month'),[stored,setStored]=useState<{scope:string;data:HistoricalCustomerSummary}|null>(null),[status,setStatus]=useState<{scope:string;busy:boolean;error:boolean}|null>(null),[retry,setRetry]=useState(0),[coverageOpen,setCoverageOpen]=useState(false),[namesOpen,setNamesOpen]=useState(false);
- const range=historicalCustomerRange(month,year,todayMonth,mode),scope=JSON.stringify([connection.endpoint,connection.token,outletId,range.start,range.end]),data=stored?.scope===scope?stored.data:null,state=status?.scope===scope?status:null;
- useEffect(()=>{if(!open)return;let live=true;setStatus({scope,busy:true,error:false});void posOwnerHistoricalCustomers(connection,outletId,range.start,range.end).then(data=>{if(live){setStored({scope,data});setStatus({scope,busy:false,error:false})}}).catch(()=>{if(live)setStatus({scope,busy:false,error:true})});return()=>{live=false}},[open,scope,refreshKey,retry]);
+ const range=historicalCustomerRange(month,year,todayMonth,mode),scope=JSON.stringify([connection.endpoint,connection.token,outletId,range.start,range.end]),data=stored?.scope===scope?stored.data:cache?.get(scope)??null,state=status?.scope===scope?status:null;
+ useEffect(()=>{if(!open)return;let live=true;setStatus({scope,busy:true,error:false});void posOwnerHistoricalCustomers(connection,outletId,range.start,range.end).then(data=>{if(live){cache?.set(scope,data);setStored({scope,data});setStatus({scope,busy:false,error:false})}}).catch(()=>{if(live)setStatus({scope,busy:false,error:true})});return()=>{live=false}},[open,scope,refreshKey,retry]);
  const choose=(v:'month'|'year')=>{setMode(v);setCoverageOpen(false);setNamesOpen(false)};
  return <View style={s.card}>
  <Pressable accessibilityRole="button" accessibilityState={{expanded:open}} onPress={()=>setOpen(v=>!v)} style={[s.row,{minHeight:44}]}><Text style={s.title}>Histori pelanggan</Text><Text style={{color:pink,fontSize:20}}>{open?'⌃':'⌄'}</Text></Pressable>
