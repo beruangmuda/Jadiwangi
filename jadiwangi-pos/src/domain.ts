@@ -22,7 +22,7 @@ const allStages:ProductionStage[]=['WASHING','DRYER','IRON_QUEUE','PACKING','REA
 export type StageEvent={stage:ProductionStage;at:string;worker?:string};
 export type ReceiptIdentity={phone?:string;address?:string;terms?:string};
 export type MessageSettings={readyIntro?:string;thankYou?:string;reviewUrl?:string;promoEnabled?:boolean;promoText?:string;ownerPhone?:string};
-export type Order={ironingWorker?:string;ironingStartedAt?:string;handedBy?:string;isDraft?:boolean;rowVersion?:number;paymentSource?:'qris_static'|'midtrans';cashReceived?:number;receiptIdentity?:ReceiptIdentity;messageSettings?:MessageSettings;marketingConsent?:boolean;id:string;outletId:string;number:string;customer:string;phone:string;consent:boolean;items:Item[];total:number;createdAt:string;dueAt:string;status:OrderStatus;payment:PaymentStatus;method:'cash'|'qris'|null;paidAt?:string;evidence?:Evidence;notices:Notice[];notes:string;shiftId?:string;readyAt?:string;handedAt?:string;deliveryMode?:DeliveryMode;shippingFee?:number;deliveryRadiusConfirmed?:boolean;paymentDeferred?:boolean;stage?:ProductionStage;stageHistory?:StageEvent[]};
+export type Order={ironingWorker?:string;ironingStartedAt?:string;handedBy?:string;isDraft?:boolean;rowVersion?:number;paymentSource?:'qris_static'|'midtrans';ownerInternal?:boolean;cashReceived?:number;receiptIdentity?:ReceiptIdentity;messageSettings?:MessageSettings;marketingConsent?:boolean;id:string;outletId:string;number:string;customer:string;phone:string;consent:boolean;items:Item[];total:number;createdAt:string;dueAt:string;status:OrderStatus;payment:PaymentStatus;method:'cash'|'qris'|'owner_internal'|null;paidAt?:string;evidence?:Evidence;notices:Notice[];notes:string;shiftId?:string;readyAt?:string;handedAt?:string;deliveryMode?:DeliveryMode;shippingFee?:number;deliveryRadiusConfirmed?:boolean;paymentDeferred?:boolean;stage?:ProductionStage;stageHistory?:StageEvent[]};
 export const requiresDeliveryNotice=(order:Pick<Order,'deliveryMode'>)=>order.deliveryMode==='pickup'||order.deliveryMode==='delivery'||order.deliveryMode==='roundtrip';
 export const readyStageLabel=(order:Pick<Order,'deliveryMode'>)=>requiresDeliveryNotice(order)?'Siap Diantar':'Siap Diambil';
 export type Expense={id:string;outletId:string;category:Category;amount:number;vendor?:string;note:string;createdAt:string;date:string;evidence:Evidence;status:'SUBMITTED'|'APPROVED'|'NEEDS_REVISION';quantity?:number;unit?:string};
@@ -101,17 +101,30 @@ export function advanceOrder(order:Order,next:OrderStatus,at:string,evidence?:Ev
  if(order.status==='READY'&&next==='HANDED_OVER'){if(order.payment!=='PAID')throw Error('Order belum lunas.');return {...order,status:next,handedAt:at}}
  throw Error('Perubahan status tidak valid.');
 }
+export const isOwnerInternalOrder=(order:Pick<Order,'ownerInternal'|'method'>)=>order.ownerInternal===true||order.method==='owner_internal';
+export const isOwnerInternalDraft=(order:Order)=>order.isDraft===true&&order.ownerInternal===true;
+export function paymentMethodLabel(method:Order['method']){return method==='owner_internal'?'Link Aja':method==='qris'?'QRIS':method==='cash'?'Tunai':'';}
+export function ownerInternalFinalizePayload(order:Order){
+ if(!isOwnerInternalDraft(order)||order.status!=='RECEIVED'||!['UNPAID','FAILED','EXPIRED'].includes(order.payment)||!Number.isSafeInteger(order.rowVersion))throw Error('Pembayaran Link Aja belum tersedia untuk nota ini. Muat ulang nota.');
+ return {id:order.id,rowVersion:order.rowVersion,mode:'owner_internal' as const};
+}
+// The server alone validates the configured customer and commits the paid order.
+export async function finalizeOwnerInternalDraft(order:Order,submit:(payload:ReturnType<typeof ownerInternalFinalizePayload>)=>Promise<unknown>):Promise<Order>{
+ const result=await submit(ownerInternalFinalizePayload(order)) as Order|undefined|null;
+ if(!result||result.id!==order.id||result.outletId!==order.outletId||result.isDraft||typeof result.number!=='string'||!result.number||result.number==='Draft pembayaran'||result.ownerInternal!==true||result.payment!=='PAID'||result.method!=='owner_internal'||result.paymentDeferred===true||!result.paidAt||!Number.isFinite(Date.parse(result.paidAt))||result.cashReceived!=null||result.evidence!=null)throw Error('Pembayaran Link Aja belum terkonfirmasi. Muat ulang nota sebelum mengulang.');
+ return result;
+}
 export function deferPayment(order:Order):Order{
- if(order.status!=='RECEIVED'||order.payment==='PAID'||order.payment==='PENDING')throw Error('Pembayaran tidak dapat ditunda.');
+ if(isOwnerInternalOrder(order)||order.status!=='RECEIVED'||order.payment==='PAID'||order.payment==='PENDING')throw Error('Pembayaran tidak dapat ditunda.');
  return {...order,paymentDeferred:true,payment:'UNPAID',method:null};
 }
 export function selectQrisPreview(order:Order):Order{
- if(order.payment==='PAID'||order.payment==='PENDING'||order.status==='CANCELLED'||order.status==='HANDED_OVER')throw Error('Pembayaran tidak dapat dimulai.');
+ if(isOwnerInternalOrder(order)||order.payment==='PAID'||order.payment==='PENDING'||order.status==='CANCELLED'||order.status==='HANDED_OVER')throw Error('Pembayaran tidak dapat dimulai.');
  return {...order,payment:'PENDING',method:'qris'};
 }
 // Local sandbox only, this MUST NOT be used to mark a real provider payment settled.
 export function confirmQrisPreview(order:Order,at:string):Order{
- if(order.payment!=='PENDING'||order.method!=='qris')throw Error('QRIS belum dimulai.');
+ if(isOwnerInternalOrder(order)||order.payment!=='PENDING'||order.method!=='qris')throw Error('QRIS belum dimulai.');
  return {...order,payment:'PAID',paidAt:at};
 }
 export function qrisEvidenceReference(requestId:string){
@@ -120,7 +133,7 @@ export function qrisEvidenceReference(requestId:string){
 }
 export function normalizeQrisReference(value:string){return value.trim().replace(/\s+/g,'').toUpperCase()}
 export function staticQrisDetailsValid(order:Order,amount:number,reference:string,checked:boolean,evidence?:Evidence){
- return ['UNPAID','FAILED','EXPIRED'].includes(order.payment)&&!['CANCELLED','HANDED_OVER'].includes(order.status)&&Number.isSafeInteger(amount)&&amount===order.total&&amount>0&&/^[A-Z0-9./_-]{4,80}$/.test(normalizeQrisReference(reference))&&checked&&!!evidence?.verified&&!!evidence.uri;
+ return !isOwnerInternalOrder(order)&&['UNPAID','FAILED','EXPIRED'].includes(order.payment)&&!['CANCELLED','HANDED_OVER'].includes(order.status)&&Number.isSafeInteger(amount)&&amount===order.total&&amount>0&&/^[A-Z0-9./_-]{4,80}$/.test(normalizeQrisReference(reference))&&checked&&!!evidence?.verified&&!!evidence.uri;
 }
 export function confirmStaticQrisPreview(order:Order,amount:number,reference:string,checked:boolean,evidence:Evidence,at:string):Order{
  if(!staticQrisDetailsValid(order,amount,reference,checked,evidence))throw Error('Periksa nominal, referensi dan bukti QRIS terlebih dahulu.');
@@ -132,7 +145,7 @@ export function recordReceiptPreview(order:Order,event:'receipt'|'completion',at
  if(order.notices.some(n=>n.event===event&&n.state==='preview'))return order;
  return {...order,notices:[...order.notices.filter(n=>n.event!==event),{event,state:order.phone&&order.consent?'preview':'skipped',at}]};
 }
-export function cashPayment(order:Order,received:number,shift:Shift|undefined,at:string):Order {if(order.payment==='PAID'||order.payment==='PENDING')throw Error('Pembayaran sudah lunas atau QRIS masih pending.');if(order.status==='CANCELLED'||order.status==='HANDED_OVER')throw Error('Order tidak aktif.');if(shift&&(shift.closedAt||shift.outletId!==order.outletId))throw Error('Shift tidak valid.');if(!Number.isSafeInteger(received)||received<order.total)throw Error('Uang diterima kurang dari tagihan.');return {...order,payment:'PAID',method:'cash',paidAt:at,cashReceived:received,shiftId:shift?.id}}
+export function cashPayment(order:Order,received:number,shift:Shift|undefined,at:string):Order {if(isOwnerInternalOrder(order))throw Error('Gunakan Link Aja untuk nota ini.');if(order.payment==='PAID'||order.payment==='PENDING')throw Error('Pembayaran sudah lunas atau QRIS masih pending.');if(order.status==='CANCELLED'||order.status==='HANDED_OVER')throw Error('Order tidak aktif.');if(shift&&(shift.closedAt||shift.outletId!==order.outletId))throw Error('Shift tidak valid.');if(!Number.isSafeInteger(received)||received<order.total)throw Error('Uang diterima kurang dari tagihan.');return {...order,payment:'PAID',method:'cash',paidAt:at,cashReceived:received,shiftId:shift?.id}}
 export type PettyEntry={kind:'fund';id:string;at:string;amount:number;fund:Fund}|{kind:'expense';id:string;at:string;amount:number;expense:Expense};
 export function pettySummary(book:Book,outletId:string){
  const funds=[...new Map(book.funds.filter(f=>f.outletId===outletId).map(f=>[f.id,f])).values()];
@@ -145,7 +158,7 @@ export const fundBalance=(book:Book,outletId:string)=>pettySummary(book,outletId
 // No automatic allocation. This records a real/explicitly simulated grant of cash, not an expense.
 export function addFund(book:Book,f:Fund):Book{if(book.funds.some(x=>x.id===f.id))return book;if(!Number.isSafeInteger(f.amount)||f.amount<=0||!f.outletId)throw Error('Nominal dana tidak valid.');return {...book,funds:[f,...book.funds]}}
 export function addExpense(book:Book,e:Expense,now:string):Book{if(book.expenses.some(x=>x.id===e.id))return book;if(!categories.includes(e.category)||!Number.isSafeInteger(e.amount)||e.amount<=0||!e.note.trim()||!e.evidence?.verified||!e.evidence.uri||e.evidence.expiresAt<=now)throw Error('Lengkapi keperluan, nominal, dan foto bukti.');if(e.amount>fundBalance(book,e.outletId))throw Error('Saldo petty cash tidak cukup.');return {...book,expenses:[{...e,note:e.note.trim()},...book.expenses]}}
-export function cashExpected(book:Book,shift:Shift){return shift.opening+book.orders.filter(o=>o.shiftId===shift.id&&o.payment==='PAID'&&o.method==='cash').reduce((sum,o)=>sum+o.total,0)-book.funds.filter(f=>f.shiftId===shift.id&&f.source==='drawer').reduce((sum,f)=>sum+f.amount,0)}
+export function cashExpected(book:Book,shift:Shift){return shift.opening+book.orders.filter(o=>!isOwnerInternalOrder(o)&&o.shiftId===shift.id&&o.payment==='PAID'&&o.method==='cash').reduce((sum,o)=>sum+o.total,0)-book.funds.filter(f=>f.shiftId===shift.id&&f.source==='drawer').reduce((sum,f)=>sum+f.amount,0)}
 export function closeShift(book:Book,shift:Shift,counted:number,reason:string,at:string):Book{const exp=cashExpected(book,shift),variance=counted-exp;if(shift.closedAt||!Number.isSafeInteger(counted)||counted<0||variance!==0&&!reason.trim())throw Error('Hitung uang fisik dan isi alasan jika terdapat selisih.');return {...book,shifts:book.shifts.map(s=>s.id===shift.id?{...s,closedAt:at,counted,expected:exp,variance,reason}:s)}}
 export const eNotaHeader='========\n*E-NOTA*\n========';
 const eNotaSignature='Jadiwangi Laundry Team';
@@ -163,7 +176,7 @@ export function receiptText(o:Order,outlet:Outlet,identity:ReceiptIdentity=o.rec
   ];
  });
  if((o.shippingFee??0)>0)items.push('• Ongkir '+deliveryOption(o.deliveryMode).label+' • '+rupiah(o.shippingFee!));
- const payment=o.payment==='PAID'?(o.method==='qris'?'QRIS • *LUNAS*':o.method==='cash'?'Tunai • *LUNAS*':'*LUNAS*'):'BELUM LUNAS';
+ const method=paymentMethodLabel(o.method);const payment=o.payment==='PAID'?(method?method+' • *LUNAS*':'*LUNAS*'):'BELUM LUNAS';
  const summary=[`*Total: ${rupiah(o.total)}*`,`Pembayaran: ${payment}`,...(completion&&o.handedAt?['Status order: *Sudah Selesai*',`Serah terima: ${fmtDate(o.handedAt)} WIB`]:[])].join('\n');
  return [eNotaHeader,header,info,'*ORDER*\n'+items.join('\n'),summary,identity.terms?.trim()?'*KETENTUAN*\n'+identity.terms.trim():'',!completion&&!requiresDeliveryNotice(o)?'Untuk pengambilan, harap menunjukkan e-nota pada WhatsApp ini kepada pegawai kami.':'',includeThanks?'Terima kasih 😊\n#besoksudahwangi':'',includeThanks?eNotaSignature:''].filter(Boolean).join('\n\n');
 }
@@ -171,7 +184,7 @@ export function readyText(o:Order,outlet:Outlet,settings:MessageSettings=o.messa
  const delivery=requiresDeliveryNotice(o);
  const ready=delivery?'*Sudah Selesai dan Siap Diantar*':'*Sudah Selesai dan Siap Diambil*';
  const pickup=delivery?'':'Untuk pengambilan, harap menunjukkan e-nota pada WhatsApp ini kepada pegawai kami.';
- return [eNotaHeader,`Halo Kak ${o.customer} 👋`,`Cucian Kakak dengan nomor nota *${o.number}* di Jadiwangi Laundry ${outlet.name}.\n\n${ready}`,`Total: ${rupiah(o.total)}\nStatus pembayaran: ${o.payment==='PAID'?'*LUNAS*':'BELUM LUNAS'}`,pickup,settings.readyIntro?.trim()||'Terima kasih sudah mempercayakan cucian Kakak kepada kami. 💜','#besoksudahwangi',eNotaSignature].filter(Boolean).join('\n\n');
+ return [eNotaHeader,`Halo Kak ${o.customer} 👋`,`Cucian Kakak dengan nomor nota *${o.number}* di Jadiwangi Laundry ${outlet.name}.\n\n${ready}`,`Total: ${rupiah(o.total)}\nStatus pembayaran: ${o.payment==='PAID'?(o.method==='owner_internal'?'Link Aja • *LUNAS*':'*LUNAS*'):'BELUM LUNAS'}`,pickup,settings.readyIntro?.trim()||'Terima kasih sudah mempercayakan cucian Kakak kepada kami. 💜','#besoksudahwangi',eNotaSignature].filter(Boolean).join('\n\n');
 }
 export function followupText(o:Order,outlet:Outlet,settings:MessageSettings=o.messageSettings??{}){
  if(o.status!=='HANDED_OVER'||o.payment!=='PAID')throw Error('Order belum selesai dan lunas.');
@@ -196,14 +209,14 @@ export const overdueMinutes=(o:Order,at:string)=>isOverdueOrder(o,at)?Math.max(1
 export function paidCustomerSpend(book:Book,phone:string):number {
   let normalized:string;try{normalized=phoneNumber(phone)}catch{return 0}if(!normalized)return 0;
   // No inferred history and no name matching. Preview only: real unified customer identity/paid net history is required in the live backend.
-  return [...new Map(book.orders.map(o=>[o.id,o])).values()].filter(o=>o.phone===normalized&&o.payment==='PAID'&&o.paidAt&&o.status!=='CANCELLED').reduce((sum,o)=>sum+o.total,0);
+  return [...new Map(book.orders.map(o=>[o.id,o])).values()].filter(o=>!isOwnerInternalOrder(o)&&o.phone===normalized&&o.payment==='PAID'&&o.paidAt&&o.status!=='CANCELLED').reduce((sum,o)=>sum+o.total,0);
 }
 export const isLoyalCustomer=(book:Book,phone:string)=>paidCustomerSpend(book,phone)>LOYAL_CUSTOMER_SPEND;
 export function selectOrders(book:Book,outletId:string,filter:OrderFilter,at:string,search=''):Order[]{
  const day=localDay(at),needle=search.trim().toLowerCase(),digits=needle.replace(/\D/g,'');
  const matching=[...new Map(book.orders.map(o=>[o.id,o])).values()].filter(o=>o.outletId===outletId&&(
    filter==='ACTIVE'?isActiveOrder(o):filter==='TODAY_ACTIVE'?isActiveOrder(o)&&localDay(o.createdAt)===day:filter==='TODAY'?o.status!=='CANCELLED'&&localDay(o.createdAt)===day:
-   filter==='INCOME_TODAY'?o.status!=='CANCELLED'&&o.payment==='PAID'&&Boolean(o.paidAt&&localDay(o.paidAt)===day):
+   filter==='INCOME_TODAY'?!isOwnerInternalOrder(o)&&o.status!=='CANCELLED'&&o.payment==='PAID'&&Boolean(o.paidAt&&localDay(o.paidAt)===day):
    filter==='PROCESSING'?isAwaitingProduction(o):filter==='OVERDUE'?isOverdueOrder(o,at):o.status===filter
  )&&(!needle||`${o.customer} ${o.number} ${o.phone}`.toLowerCase().includes(needle)||(digits.length>=3&&o.phone.includes(digits.replace(/^0/,'62')))));
  return matching.sort((a,b)=>{
@@ -215,7 +228,7 @@ export function selectOrders(book:Book,outletId:string,filter:OrderFilter,at:str
 }
 export function dashboardOrders(book:Book,outletId:string,at:string){
  const todayOrders=selectOrders(book,outletId,'TODAY',at),paid=selectOrders(book,outletId,'INCOME_TODAY',at);
- return {income:paid.reduce((a,o)=>a+o.total,0),turnover:todayOrders.reduce((a,o)=>a+o.total,0),today:todayOrders.length,todayActive:selectOrders(book,outletId,'TODAY_ACTIVE',at).length,processing:selectOrders(book,outletId,'PROCESSING',at).length,ready:selectOrders(book,outletId,'READY',at).length,overdue:selectOrders(book,outletId,'OVERDUE',at).length};
+ return {income:paid.reduce((a,o)=>a+o.total,0),turnover:todayOrders.filter(o=>!isOwnerInternalOrder(o)).reduce((a,o)=>a+o.total,0),today:todayOrders.length,todayActive:selectOrders(book,outletId,'TODAY_ACTIVE',at).length,processing:selectOrders(book,outletId,'PROCESSING',at).length,ready:selectOrders(book,outletId,'READY',at).length,overdue:selectOrders(book,outletId,'OVERDUE',at).length};
 }
 
 // Daily closing uses the outlet's Indonesian business day and actual laundry quantities.
@@ -226,7 +239,7 @@ export function dailyTotals(book:Book,outletId:string,at:string):DailyTotals{
  const day=localDay(at),orders=selectOrders(book,outletId,'TODAY',at),paid=selectOrders(book,outletId,'INCOME_TODAY',at);
  const items=orders.flatMap(o=>o.items),qty=(unit:Item['unit'])=>Math.round(items.filter(i=>i.unit===unit).reduce((n,i)=>n+i.actual,0)*1000)/1000;
  const petty=pettySummary(book,outletId),cash=paid.filter(o=>o.method==='cash').reduce((n,o)=>n+o.total,0),qris=paid.filter(o=>o.method==='qris').reduce((n,o)=>n+o.total,0);
- return {transactions:orders.length,kg:qty('kg'),pcs:qty('pcs'),meters:qty('m'),pettyBalance:petty.balance,income:cash+qris,turnover:orders.reduce((n,o)=>n+o.total,0),cash,qris,pettySpent:petty.entries.filter(e=>e.kind==='expense'&&localDay(e.at)===day).reduce((n,e)=>n+e.amount,0)};
+ return {transactions:orders.length,kg:qty('kg'),pcs:qty('pcs'),meters:qty('m'),pettyBalance:petty.balance,income:cash+qris,turnover:orders.filter(o=>!isOwnerInternalOrder(o)).reduce((n,o)=>n+o.total,0),cash,qris,pettySpent:petty.entries.filter(e=>e.kind==='expense'&&localDay(e.at)===day).reduce((n,e)=>n+e.amount,0)};
 }
 export function closingState(book:Book,outletId:string,at:string){
  const day=localDay(at),totals=dailyTotals(book,outletId,at),saved=(book.closings??[]).find(s=>s.outletId===outletId&&s.day===day);
