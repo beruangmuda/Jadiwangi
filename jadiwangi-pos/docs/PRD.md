@@ -1,5 +1,5 @@
 # PRD Jadiwangi POS — Kasir & Operasional Outlet
-**Revisi dokumen 2.24 | 27 Desember 2026 | Kandidat v0.3.6 build 10 untuk uji perangkat**
+**Revisi dokumen 2.25 | 27 Desember 2026 | Kandidat v0.3.7 build 11 untuk uji perangkat**
 Status: kandidat APK internal terhubung ke Supabase; fitur yang dinonaktifkan dan keterbatasan UAT di bawah wajib diperhatikan. Menggantikan rancangan v1.2 (foto order wajib, shift, WhatsApp otomatis dan skema staging lama).
 
 Versi aplikasi ditampilkan kecil di halaman login, Beranda dan pemilih outlet; bersumber dari konfigurasi build. Password login dapat ditampilkan sementara melalui Lihat/Sembunyi, kembali tersembunyi saat login atau aplikasi di latar belakang.
@@ -90,3 +90,6 @@ Rekap Top Pelanggan Pulomas per bulan disimpan terpisah dalam tabel privat agreg
 
 ### Identitas induk pelanggan (v17c aktif)
 ID induk adalah nomor HP Indonesia ternormalisasi dalam cakupan pemilik (owner_id + phone_id), dengan nama/kontak outlet sebagai child ber-FK. Nomor review tidak memiliki induk fiktif. Order live menjadi child berdasarkan phone_id dan outlet setelah v22 (rilis terkoordinasi setelah v21); jika nomor pada order dikoreksi secara sah, hubungan diperbarui. Rekap historis yang tidak membawa HP memiliki tabel hubungan kandidat berdasarkan kesamaan nama unik; nama ganda/satu nama dengan beberapa nomor ambigu dan tidak dipaksa. Kandidat tidak menambah pemasukan, spend atau loyal crown. Konfirmasi tautan historis oleh Owner memerlukan nomor terdaftar dan identifikasi baris sumber. RPC detail pelanggan hanya Owner, menampilkan alias/outlet, ringkasan order terhubung, histori terverifikasi dan kandidat secara terpisah.
+
+#### Loyal customer dan nota historis (v23, release candidate)
+Crown pada nama hanya berdasarkan flag loyal server untuk nomor WhatsApp ternormalisasi yang tepat. Pembayaran bersih historis yang terekam (bayar dikurangi kembalian) serta pembayaran uang aktual POS yang terkonfirmasi dijumlahkan tanpa mencampurkan nominal laporan pelanggan atau order internal. Batas ketat lebih dari Rp10 juta; Owner internal tidak memperoleh crown. Pegawai melihat simbol crown saja, bukan total pengeluaran pelanggan. Hasil terasosiasi berdasarkan nomor, bukan tebakan dari nama; tidak ada perubahan data historis atau order aktif oleh klien. Jika metadata belum tersedia, fallback hanya pembayaran POS yang sudah terkonfirmasi untuk nomor tepat.

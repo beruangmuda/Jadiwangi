@@ -1,5 +1,5 @@
-import {customerNaturalKey,formatCustomerContactName,phoneNumber,type RegisteredCustomer} from './domain.ts';
-export type DirectoryCustomer={id:string;name:string;phone:string;ownerInternal?:boolean};
+import {customerNaturalKey,formatCustomerContactName,phoneNumber,loyaltyFlag,type RegisteredCustomer} from './domain.ts';
+export type DirectoryCustomer={id:string;name:string;phone:string;ownerInternal?:boolean;loyal?:boolean;lifetimePaid?:number};
 export type CustomerLookupQuery={kind:'name'|'phone';value:string};
 export const CUSTOMER_SEARCH_DELAY_MS=250;
 const phoneCharacters=/^[+\d().\s-]+$/;
@@ -23,12 +23,12 @@ export const customerLookupKey=(outletId:string,query:CustomerLookupQuery)=>outl
 export function validateDirectoryResults(value:unknown,query?:CustomerLookupQuery):DirectoryCustomer[]{
  if(!Array.isArray(value)||value.length>25)throw Error('Hasil pencarian pelanggan tidak valid.');
  return value.map(row=>{
-  if(!row||typeof row!=='object'||typeof row.id!=='string'||!row.id.trim()||typeof row.name!=='string'||!row.name.trim()||typeof row.phone!=='string'||exactCustomerPhone(row.phone)!==row.phone||(query?.kind==='phone'&&row.phone!==query.value)||(row.ownerInternal!==undefined&&typeof row.ownerInternal!=='boolean'))throw Error('Hasil pencarian pelanggan tidak valid.');
-  return {id:row.id,name:row.name.trim(),phone:row.phone,...(typeof row.ownerInternal==='boolean'?{ownerInternal:row.ownerInternal}:{})};
+  if(!row||typeof row!=='object'||typeof row.id!=='string'||!row.id.trim()||typeof row.name!=='string'||!row.name.trim()||typeof row.phone!=='string'||exactCustomerPhone(row.phone)!==row.phone||(query?.kind==='phone'&&row.phone!==query.value)||(row.ownerInternal!==undefined&&typeof row.ownerInternal!=='boolean')||(row.loyal!==undefined&&typeof row.loyal!=='boolean')||(row.lifetimePaid!==undefined&&(!Number.isSafeInteger(row.lifetimePaid)||row.lifetimePaid<0)))throw Error('Hasil pencarian pelanggan tidak valid.');
+  return {id:row.id,name:row.name.trim(),phone:row.phone,...(typeof row.ownerInternal==='boolean'?{ownerInternal:row.ownerInternal}:{}),...(typeof row.loyal==='boolean'?{loyal:row.loyal}:{}),...(row.lifetimePaid===undefined?{}:{lifetimePaid:row.lifetimePaid})};
  });
 }
 export function mergeDirectoryCustomers(history:RegisteredCustomer[],directory:DirectoryCustomer[],outletName:string):RegisteredCustomer[]{
- const rows=new Map<string,RegisteredCustomer>(),verifiedPhoneFlags=new Map<string,boolean>();
+ const rows=new Map<string,RegisteredCustomer>(),verifiedPhoneFlags=new Map<string,boolean>(),historyLoyalty=new Map<string,{loyal:boolean;lifetimePaid?:number}>(),serverLoyalty=new Map<string,{loyal:boolean;lifetimePaid?:number}>();
  // History is already recent-first and scoped to this outlet.
  for(const row of history){
   const name=formatCustomerContactName(outletName,row.name);
@@ -36,14 +36,21 @@ export function mergeDirectoryCustomers(history:RegisteredCustomer[],directory:D
   const key=customerNaturalKey(name,row.phone);
   if(!rows.has(key))rows.set(key,{...row,name});
   if(typeof row.ownerInternal==='boolean'&&!verifiedPhoneFlags.has(row.phone))verifiedPhoneFlags.set(row.phone,row.ownerInternal);
+  const flag=loyaltyFlag(row);if(flag!==undefined&&!historyLoyalty.has(row.phone))historyLoyalty.set(row.phone,{loyal:flag,...(row.lifetimePaid===undefined?{}:{lifetimePaid:row.lifetimePaid})});
  }
  for(const remote of directory){
   // Preserve the authorized directory spelling; canonical prefix never duplicates.
   const name=formatCustomerContactName(outletName,remote.name),key=customerNaturalKey(name,remote.phone),prior=rows.get(key);
   const ownerInternal=typeof remote.ownerInternal==='boolean'?remote.ownerInternal:prior?.ownerInternal??verifiedPhoneFlags.get(remote.phone);
   rows.set(key,{name,phone:remote.phone,directoryId:remote.id,lastOrderAt:prior?.lastOrderAt??'',...(ownerInternal===undefined?{}:{ownerInternal})});
+  const flag=loyaltyFlag(remote);
+  if(flag!==undefined){const priorFlag=serverLoyalty.get(remote.phone);serverLoyalty.set(remote.phone,{loyal:flag&&(priorFlag?.loyal??true),...(remote.lifetimePaid===undefined?{}:{lifetimePaid:remote.lifetimePaid})});}
  }
- return [...rows.values()];
+ return [...rows.values()].map(row=>{
+  const meta=serverLoyalty.get(row.phone)??historyLoyalty.get(row.phone);
+  if(!meta)return row;
+  return {...row,...meta,lifetimePaid:meta.lifetimePaid,loyal:row.ownerInternal===true?false:meta.loyal};
+ });
 }
 export function filterDirectoryCustomers(rows:RegisteredCustomer[],query:CustomerLookupQuery):RegisteredCustomer[]{
  if(query.kind==='phone')return rows.filter(row=>row.phone===query.value);

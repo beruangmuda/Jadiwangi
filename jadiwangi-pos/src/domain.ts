@@ -22,7 +22,7 @@ const allStages:ProductionStage[]=['WASHING','DRYER','IRON_QUEUE','PACKING','REA
 export type StageEvent={stage:ProductionStage;at:string;worker?:string};
 export type ReceiptIdentity={phone?:string;address?:string;terms?:string};
 export type MessageSettings={readyIntro?:string;thankYou?:string;reviewUrl?:string;promoEnabled?:boolean;promoText?:string;ownerPhone?:string};
-export type Order={ironingWorker?:string;ironingStartedAt?:string;handedBy?:string;isDraft?:boolean;rowVersion?:number;paymentSource?:'qris_static'|'midtrans';ownerInternal?:boolean;cashReceived?:number;receiptIdentity?:ReceiptIdentity;messageSettings?:MessageSettings;marketingConsent?:boolean;id:string;outletId:string;number:string;customer:string;phone:string;consent:boolean;items:Item[];total:number;createdAt:string;dueAt:string;status:OrderStatus;payment:PaymentStatus;method:'cash'|'qris'|'owner_internal'|null;paidAt?:string;evidence?:Evidence;notices:Notice[];notes:string;shiftId?:string;readyAt?:string;handedAt?:string;deliveryMode?:DeliveryMode;shippingFee?:number;deliveryRadiusConfirmed?:boolean;paymentDeferred?:boolean;stage?:ProductionStage;stageHistory?:StageEvent[]};
+export type Order={ironingWorker?:string;ironingStartedAt?:string;handedBy?:string;isDraft?:boolean;rowVersion?:number;paymentSource?:'qris_static'|'midtrans';ownerInternal?:boolean;loyal?:boolean;lifetimePaid?:number;cashReceived?:number;receiptIdentity?:ReceiptIdentity;messageSettings?:MessageSettings;marketingConsent?:boolean;id:string;outletId:string;number:string;customer:string;phone:string;consent:boolean;items:Item[];total:number;createdAt:string;dueAt:string;status:OrderStatus;payment:PaymentStatus;method:'cash'|'qris'|'owner_internal'|null;paidAt?:string;evidence?:Evidence;notices:Notice[];notes:string;shiftId?:string;readyAt?:string;handedAt?:string;deliveryMode?:DeliveryMode;shippingFee?:number;deliveryRadiusConfirmed?:boolean;paymentDeferred?:boolean;stage?:ProductionStage;stageHistory?:StageEvent[]};
 export const requiresDeliveryNotice=(order:Pick<Order,'deliveryMode'>)=>order.deliveryMode==='pickup'||order.deliveryMode==='delivery'||order.deliveryMode==='roundtrip';
 export const readyStageLabel=(order:Pick<Order,'deliveryMode'>)=>requiresDeliveryNotice(order)?'Siap Diantar':'Siap Diambil';
 export type Expense={id:string;outletId:string;category:Category;amount:number;vendor?:string;note:string;createdAt:string;date:string;evidence:Evidence;status:'SUBMITTED'|'APPROVED'|'NEEDS_REVISION';quantity?:number;unit?:string};
@@ -211,7 +211,26 @@ export function paidCustomerSpend(book:Book,phone:string):number {
   // No inferred history and no name matching. Preview only: real unified customer identity/paid net history is required in the live backend.
   return [...new Map(book.orders.map(o=>[o.id,o])).values()].filter(o=>!isOwnerInternalOrder(o)&&o.phone===normalized&&o.payment==='PAID'&&o.paidAt&&o.status!=='CANCELLED').reduce((sum,o)=>sum+o.total,0);
 }
-export const isLoyalCustomer=(book:Book,phone:string)=>paidCustomerSpend(book,phone)>LOYAL_CUSTOMER_SPEND;
+export type LoyaltyMetadata={loyal?:boolean;lifetimePaid?:number;ownerInternal?:boolean;method?:Order['method']};
+// The server sends a boolean crown flag; exact recorded paid amount is optional for
+// authorized roles. Staff never see the amount in POS. A conflicting/invalid amount
+// cannot turn a false/unknown flag into a crown.
+export function loyaltyFlag(value:LoyaltyMetadata):boolean|undefined{
+ if(value.ownerInternal===true||value.method==='owner_internal')return false;
+ const amountValid=Number.isSafeInteger(value.lifetimePaid)&&Number(value.lifetimePaid)>=0;
+ if(typeof value.loyal==='boolean')return value.loyal&&(value.lifetimePaid===undefined||amountValid&&Number(value.lifetimePaid)>LOYAL_CUSTOMER_SPEND);
+ if(value.lifetimePaid!==undefined)return amountValid&&Number(value.lifetimePaid)>LOYAL_CUSTOMER_SPEND;
+ return undefined;
+}
+export function isLoyalCustomer(book:Book,phone:string,order?:Order):boolean{
+ let normalized='';try{normalized=phoneNumber(phone)}catch{return false;}if(!normalized)return false;
+ if(order){let same=false;try{same=phoneNumber(order.phone)===normalized}catch{}if(same){const authoritative=loyaltyFlag(order);if(authoritative!==undefined)return authoritative;}}
+ // Legacy/pre-migration result has no server metadata: only confirmed matching
+ // phone's actual live payments may supply a conservative fallback.
+ const recent=book.orders.filter(o=>{try{return phoneNumber(o.phone)===normalized&&o.status!=='CANCELLED'}catch{return false}}).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||b.id.localeCompare(a.id));
+ for(const o of recent){const flag=loyaltyFlag(o);if(flag!==undefined)return flag;}
+ return paidCustomerSpend(book,normalized)>LOYAL_CUSTOMER_SPEND;
+}
 export function selectOrders(book:Book,outletId:string,filter:OrderFilter,at:string,search=''):Order[]{
  const day=localDay(at),needle=search.trim().toLowerCase(),digits=needle.replace(/\D/g,'');
  const matching=[...new Map(book.orders.map(o=>[o.id,o])).values()].filter(o=>o.outletId===outletId&&(
@@ -257,7 +276,7 @@ export function closeDayPreview(book:Book,outletId:string,at:string):Book{
 
 // Local fallback derives only from active-outlet order history. A customer identity
 // is a natural pair of name and normalized phone, not name or phone alone.
-export type RegisteredCustomer={name:string;phone:string;lastOrderAt:string;ownerInternal?:boolean;directoryId?:string};
+export type RegisteredCustomer={name:string;phone:string;lastOrderAt:string;ownerInternal?:boolean;directoryId?:string;loyal?:boolean;lifetimePaid?:number};
 export function formatCustomerContactName(outletName:string,name:string){
  const value=name.trim();if(!value||outletName.trim().toLocaleLowerCase('id-ID')!=='pulomas')return value;
  const bare=value.replace(/^pulomas\s*-\s*/i,'').trim();return bare?'Pulomas-'+bare:'';
@@ -278,17 +297,24 @@ export function customerMessagePermissions(previous:Order[],outletId:string,inpu
  return {consent,marketingConsent:consent&&latest?.marketingConsent===true};
 }
 export function registeredCustomers(previous:Order[],outletId:string,outletName=''):RegisteredCustomer[]{
- const byIdentity=new Map<string,RegisteredCustomer>(),recentFlags=new Map<string,boolean>();
+ const byIdentity=new Map<string,RegisteredCustomer>(),recentFlags=new Map<string,boolean>(),recentLoyalty=new Map<string,{loyal:boolean;lifetimePaid?:number}>(),paidByPhone=new Map<string,number>(),counted=new Set<string>();
  for(const o of [...previous].filter(o=>o.outletId===outletId&&o.status!=='CANCELLED').sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||a.id.localeCompare(b.id))){
   let phone='';try{phone=phoneNumber(o.phone)}catch{continue}
   const name=formatCustomerContactName(outletName,o.customer),identity=customerNaturalKey(name,phone);
   if(!phone||!name)continue;
   const ownerInternal=typeof o.ownerInternal==='boolean'?o.ownerInternal:o.method==='owner_internal'?true:undefined;
   if(typeof ownerInternal==='boolean'&&!recentFlags.has(phone))recentFlags.set(phone,ownerInternal);
+  const flag=loyaltyFlag(o);
+  if(flag!==undefined&&!recentLoyalty.has(phone))recentLoyalty.set(phone,{loyal:flag,...(Number.isSafeInteger(o.lifetimePaid)&&Number(o.lifetimePaid)>=0?{lifetimePaid:o.lifetimePaid}:{})});
+  if(!counted.has(o.id)&&!isOwnerInternalOrder(o)&&o.payment==='PAID'&&o.paidAt){counted.add(o.id);paidByPhone.set(phone,(paidByPhone.get(phone)??0)+o.total);}
   if(byIdentity.has(identity))continue;
   byIdentity.set(identity,{name,phone,lastOrderAt:o.createdAt,...(ownerInternal===undefined?{}:{ownerInternal})});
  }
- return [...byIdentity.values()].map(row=>row.ownerInternal===undefined&&recentFlags.has(row.phone)?{...row,ownerInternal:recentFlags.get(row.phone)}:row);
+ return [...byIdentity.values()].map(row=>{
+  const ownerInternal=row.ownerInternal??recentFlags.get(row.phone),metadata=recentLoyalty.get(row.phone);
+  const loyal=ownerInternal===true?false:metadata?.loyal??((paidByPhone.get(row.phone)??0)>LOYAL_CUSTOMER_SPEND?true:undefined);
+  return {...row,...(ownerInternal===undefined?{}:{ownerInternal}),...(loyal===undefined?{}:{loyal}),...(metadata?.lifetimePaid===undefined?{}:{lifetimePaid:metadata.lifetimePaid})};
+ });
 }
 export function findRegisteredCustomers(previous:Order[],outletId:string,name:string):RegisteredCustomer[]{
  const key=name.trim().toLocaleLowerCase('id-ID');if(key.length<2)return [];
