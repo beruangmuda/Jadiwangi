@@ -1,5 +1,5 @@
 # PRD Jadiwangi POS — Kasir & Operasional Outlet
-**Revisi dokumen 2.23 | 27 Desember 2026 | Kandidat v0.3.6 build 10 untuk uji perangkat**
+**Revisi dokumen 2.24 | 27 Desember 2026 | Kandidat v0.3.6 build 10 untuk uji perangkat**
 Status: kandidat APK internal terhubung ke Supabase; fitur yang dinonaktifkan dan keterbatasan UAT di bawah wajib diperhatikan. Menggantikan rancangan v1.2 (foto order wajib, shift, WhatsApp otomatis dan skema staging lama).
 
 Versi aplikasi ditampilkan kecil di halaman login, Beranda dan pemilih outlet; bersumber dari konfigurasi build. Password login dapat ditampilkan sementara melalui Lihat/Sembunyi, kembali tersembunyi saat login atau aplikasi di latar belakang.
@@ -87,3 +87,6 @@ Login/resume membuka sesi pegawai dan outlet per tanggal WIB. Closing menyimpan 
 
 ### Histori pelanggan sebelum POS live (v17b aktif)
 Rekap Top Pelanggan Pulomas per bulan disimpan terpisah dalam tabel privat agregat pelanggan historis, tanpa membuat order POS, tanpa menduplikasi omzet/ringkasan tahunan, dan tanpa penetapan pelanggan loyal dari nama saja. Laporan mencatat cakupan bulan (termasuk laporan kosong), jumlah baris, jumlah transaksi dan nominal order dari sumber; bulan yang tidak tersedia tetap tidak tersedia. RPC hanya Owner untuk periode bulan inklusif; daftar top nama dikelompokkan sebagai label sumber, bukan ID pelanggan terverifikasi.
+
+### Identitas induk pelanggan (v17c aktif)
+ID induk adalah nomor HP Indonesia ternormalisasi dalam cakupan pemilik (owner_id + phone_id), dengan nama/kontak outlet sebagai child ber-FK. Nomor review tidak memiliki induk fiktif. Order live menjadi child berdasarkan phone_id dan outlet setelah v22 (rilis terkoordinasi setelah v21); jika nomor pada order dikoreksi secara sah, hubungan diperbarui. Rekap historis yang tidak membawa HP memiliki tabel hubungan kandidat berdasarkan kesamaan nama unik; nama ganda/satu nama dengan beberapa nomor ambigu dan tidak dipaksa. Kandidat tidak menambah pemasukan, spend atau loyal crown. Konfirmasi tautan historis oleh Owner memerlukan nomor terdaftar dan identifikasi baris sumber. RPC detail pelanggan hanya Owner, menampilkan alias/outlet, ringkasan order terhubung, histori terverifikasi dan kandidat secara terpisah.
