@@ -36,3 +36,12 @@ test('empty closed shift is valid and never estimates missing historical data',(
  const [s]=validateShiftClosings([{...shift,report:{...shift.report,orderCount:0,newPaid:{cash:0,qris:0,other:0},totalPayment:0,cash:0,qris:0,unpaid:[],payments:[],handovers:[]}}],outlet,day);
  assert.equal(shiftPaymentBreakdown(s.report!).priorSettlement,0);
 });
+test('Link Aja is a closed internal note, not cash or other real funds',()=>{
+ const internal={...paid,id:'internal-1',method:'owner_internal',paymentSource:null,ownerInternal:true,total:88000,paymentTiming:null};
+ const r={...shift.report,orderCount:7,newPaid:{...shift.report.newPaid,ownerInternal:1},internalOrders:[internal],handovers:[...shift.report.handovers,{...internal,status:'HANDED_OVER',handedAt:closedAt}]};
+ const [s]=validateShiftClosings([{...shift,report:r}],outlet,day);
+ const breakdown=shiftPaymentBreakdown(s.report!);
+ assert.equal(breakdown.newPaidTotal,5);assert.equal(breakdown.groups.other.length,0);assert.equal(s.report!.totalPayment,500000);assert.equal(s.report!.internalOrders![0].method,'owner_internal');assert.equal(s.report!.handovers.at(-1)!.ownerInternal,true);
+ assert.throws(()=>validateShiftClosings([{...shift,report:{...r,payments:[...r.payments,{...internal,createdInShift:true}]}}],outlet,day));
+ assert.throws(()=>validateShiftClosings([{...shift,report:{...r,internalOrders:[]}}],outlet,day));
+});

@@ -16,3 +16,9 @@ test('legacy snapshot unavailable is null; invalid scope, mismatched counts and 
  assert.throws(()=>validateDailyClosing({...base,handovers:[{...base.handovers[0],paid:'true'}]},'outlet-a','2026-12-26'));
  assert.equal(validateDailyClosing({...base,customerCount:null},'outlet-a','2026-12-26')!.customerCount,null);
 });
+test('Link Aja paid-internal count is separate from other real payments and legacy defaults zero',()=>{
+ const r=validateDailyClosing({...base,orderCount:4,paidCount:3,ownerInternalCount:1,handovers:[{...base.handovers[0],method:'owner_internal'}]},'outlet-a','2026-12-26')!;
+ assert.equal(r.ownerInternalCount,1);assert.equal(r.otherPaidCount,0);assert.equal(r.handovers[0].method,'owner_internal');
+ assert.equal(validateDailyClosing(base,'outlet-a','2026-12-26')!.ownerInternalCount,0);
+ assert.throws(()=>validateDailyClosing({...base,ownerInternalCount:1},'outlet-a','2026-12-26'));
+});

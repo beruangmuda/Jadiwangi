@@ -13,7 +13,7 @@ export function posReportFilters(kind:PosReportKind){
 
 export const POS_PAYMENT_OPTIONS:ReadonlyArray<{value:PaymentFilter;label:string}>=[{value:'all',label:'Semua'},{value:'cash',label:'Cash'},{value:'qris',label:'QRIS'}];
 export type PeriodSelection={mode:PeriodMode;start?:string;end?:string};
-export type PosPeriod={outletId:string;start:string;end:string;checkedAt:string;offset:number;financial:{turnover:number;received:number;outstanding:number;cash:number;qris:number;pettySpent:number;payments:number};counts:{orders:number;kg:number;pcs:number;meters:number};transactions:PosTransaction[];financeTransactions?:PosTransaction[];financeTransactionCount?:number;paymentMethod?:PaymentFilter};
+export type PosPeriod={outletId:string;start:string;end:string;checkedAt:string;offset:number;financial:{turnover:number;received:number;outstanding:number;cash:number;qris:number;pettySpent:number;payments:number;ownerInternalCount?:number;ownerInternalValue?:number};counts:{orders:number;kg:number;pcs:number;meters:number};transactions:PosTransaction[];financeTransactions?:PosTransaction[];financeTransactionCount?:number;paymentMethod?:PaymentFilter};
 export function resolvePosPeriod(today:string,selection:PeriodSelection){
  const monday=shiftReportDate(today,-((new Date(today+'T12:00:00Z').getUTCDay()+6)%7));
  let start=today.slice(0,7)+'-01',end=today;
