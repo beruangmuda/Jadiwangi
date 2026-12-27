@@ -73,3 +73,6 @@ Nota Link Aja tampil Lunas dengan nilai tarif sebagai referensi, bukan penerimaa
 
 ### Histori pelanggan (agregat laporan lama)
 Laporan Pelanggan menampilkan Top pelanggan POS berdasarkan pembayaran secara terpisah dari Histori pelanggan. Histori dapat dibuka dengan pilihan bulanan atau tahunan sesuai outlet, bulan/tahun aktif. Nama dikelompokkan sebagaimana tercatat pada sumber lama, belum ID pelanggan terverifikasi; nama berulang tidak berarti pelanggan yang pasti sama. Nominal historis merupakan nominal order pada sumber, bukan penerimaan kas, tidak digabungkan ke omzet, pemasukan, loyal crown atau data pelanggan POS. Cakupan laporan tercatat ditampilkan, bulan yang belum ada tidak dihitung sebagai nol. Data diambil lewat RPC khusus Owner, bukan disimpan sebagai PII dalam kode.
+
+### Arsip nota lama
+Di Laporan Pelanggan, Produk, dan Transaksi ditambahkan bagian Arsip nota lama yang terpisah dari POS dan agregat histori bulanan. Arsip menggunakan periode/outlet aktif dan RPC khusus Owner; identitas pelanggan terkait berdasarkan nomor WA yang tersedia, tanpa pemaksaan pencocokan nama. Order tanpa WA dilaporkan terpisah. Statistik nominal dan pembayaran arsip tidak dijumlahkan lagi ke ringkasan keuangan bulanan/tahunan. Detail bersifat pilihan buka/tutup.

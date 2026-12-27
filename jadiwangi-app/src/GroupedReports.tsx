@@ -15,9 +15,10 @@ import {posOwnerReport,watchPosOwnerToday,readOrWrite,listMonthlyLedger,listExpe
 import {annualRecorded,yoyPercent,type PosReport} from './liveReports';
 import {PosPeriodReport} from './PosPeriodReport';
 import {ClosingReport} from './ClosingReport';
+import {ArchiveSummaryReport} from './ArchiveSummaryReport';
 import {HistoricalCustomerReport} from './HistoricalCustomerReport';
 import {detailColors as d,detailSurface} from './detailTheme';
-import type {PeriodSelection} from './posPeriod';
+import {resolvePosPeriod,type PeriodSelection} from './posPeriod';
 import {ProductionPayrollPull} from './ProductionPayrollPull';
 import {FilterDropdown} from './FilterDropdown';
 import type {ProductionWorker} from './supabase';
@@ -85,6 +86,11 @@ export function GroupedReports({connection,outlet,year,onYearChange,book,refresh
  }
  function amountBox(label:string,value:number|null,color?:string,full=false){return <View style={[s.metric,full&&{flexGrow:0,flexBasis:'auto',minHeight:70}]}><Text style={s.hint}>{label}</Text><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.65} style={[s.big,{color:color??c.text}]}>{rupiah(value)}</Text></View>}
  function period(){return <MonthSelector month={month} onChange={nextMonth}/>}
+ function archive(kind:'customers'|'products'|'transactions'){
+  if(!connection||!outlet||demo)return null;
+  const range=kind==='transactions'?resolvePosPeriod(jakartaDate(),transactionSelection):{start:month+'-01',end:shiftReportDate(moveMonth(month,1)+'-01',-1)};
+  return <ArchiveSummaryReport connection={connection} outletId={outlet.id} kind={kind} start={range.start} end={range.end>jakartaDate()?jakartaDate():range.end} refreshKey={refreshKey}/>;
+ }
  function noPos(message:string){return <Text style={s.muted}>{message}</Text>}
  function compareLabel(){return <Text style={s.hint}>YoY: {pos?date(pos.priorStart)+' – '+date(pos.priorEnd):'—'}</Text>}
 
@@ -108,9 +114,9 @@ export function GroupedReports({connection,outlet,year,onYearChange,book,refresh
 
  {g.id==='cogs'&&<>{period()}{hasData||demo?<BusinessOverview cogsOnly row={cogsRow} book={actualBook} outletId={outlet?.id} demo={demo} refreshKey={refreshKey+(pos?.checkedAt??'')} load={loadYearLedger}/>:noPos('Menunggu data pengeluaran dan gaji.')}</>}
  {g.id==='finance'&&<><PosPeriodReport kind="finance" selection={financeSelection} onSelection={setFinanceSelection} connection={connection} outlet={outlet} demo={demo} refreshKey={refreshKey}/>{saveMonth&&<><View style={s.sep}/><Text style={s.hint}>Target sewa tahunan</Text>{period()}<Text style={s.hint}>Nominal (Rp)</Text><LocalizedNumberInput accessibilityLabel="Target sewa ruko per tahun" value={rent} onChangeText={setRent} style={s.input}/><Btn label="Simpan target sewa" disabled={saving||!rent.trim()||!Number.isSafeInteger(parseLocalizedNumber(rent))} onPress={()=>void changeMonthly(monthRow.payrollComplete,parseLocalizedNumber(rent))}/></>}</>}
- {g.id==='transactions'&&<PosPeriodReport kind="transactions" selection={transactionSelection} onSelection={setTransactionSelection} connection={connection} outlet={outlet} demo={demo} refreshKey={refreshKey}/>}
- {g.id==='products'&&<>{period()}{compareLabel()}{pos?.products.length?pos.products.map((p,i)=><View key={p.key} style={[s.block,detailSurface]}><View style={s.row}><View style={{flex:1,gap:3}}><Text style={[s.value,{color:d.text}]}>{i+1}. {p.label}</Text><Text style={[s.hint,{color:d.muted}]}>{qty(p.quantity)} {p.unit} · {rp(p.amount)}</Text></View><Text style={[s.value,{color:d.text}]}>{qty(p.orders)} order</Text></View><YoY current={p.orders} previous={p.priorOrders}/></View>):noPos('Belum ada order bulan ini.')}{pos&&!pos.hasPriorOrders&&noPos('YoY: data tahun lalu belum ada.')}</>}
- {g.id==='customers'&&<>{period()}<Text style={s.value}>Top pelanggan POS · pembayaran</Text>{compareLabel()}{pos?.customers.length?pos.customers.map((p,i)=><View key={p.key} style={[s.block,detailSurface]}><View style={s.row}><View style={{flex:1,gap:3}}><Text style={[s.value,{color:d.text}]}>{i+1}. {p.name}</Text><Text style={[s.hint,{color:d.muted}]}>WA •••• {p.lastFour} · {qty(p.orders)} lunas</Text></View><Text style={[s.value,{color:d.text}]}>{rp(p.spend)}</Text></View><YoY current={p.spend} previous={p.priorSpend} money/></View>):noPos('Belum ada pembayaran bulan ini.')}{pos&&!pos.hasPriorPaid&&noPos('YoY: data tahun lalu belum ada.')}{connection&&outlet&&!demo&&<HistoricalCustomerReport connection={connection} outletId={outlet.id} month={month} year={year} todayMonth={todayMonth} refreshKey={refreshKey}/>}</>}
+ {g.id==='transactions'&&<><PosPeriodReport kind="transactions" selection={transactionSelection} onSelection={setTransactionSelection} connection={connection} outlet={outlet} demo={demo} refreshKey={refreshKey}/>{archive('transactions')}</>}
+ {g.id==='products'&&<>{period()}{compareLabel()}{pos?.products.length?pos.products.map((p,i)=><View key={p.key} style={[s.block,detailSurface]}><View style={s.row}><View style={{flex:1,gap:3}}><Text style={[s.value,{color:d.text}]}>{i+1}. {p.label}</Text><Text style={[s.hint,{color:d.muted}]}>{qty(p.quantity)} {p.unit} · {rp(p.amount)}</Text></View><Text style={[s.value,{color:d.text}]}>{qty(p.orders)} order</Text></View><YoY current={p.orders} previous={p.priorOrders}/></View>):noPos('Belum ada order bulan ini.')}{pos&&!pos.hasPriorOrders&&noPos('YoY: data tahun lalu belum ada.')}{archive('products')}</>}
+ {g.id==='customers'&&<>{period()}<Text style={s.value}>Top pelanggan POS · pembayaran</Text>{compareLabel()}{pos?.customers.length?pos.customers.map((p,i)=><View key={p.key} style={[s.block,detailSurface]}><View style={s.row}><View style={{flex:1,gap:3}}><Text style={[s.value,{color:d.text}]}>{i+1}. {p.name}</Text><Text style={[s.hint,{color:d.muted}]}>WA •••• {p.lastFour} · {qty(p.orders)} lunas</Text></View><Text style={[s.value,{color:d.text}]}>{rp(p.spend)}</Text></View><YoY current={p.spend} previous={p.priorSpend} money/></View>):noPos('Belum ada pembayaran bulan ini.')}{pos&&!pos.hasPriorPaid&&noPos('YoY: data tahun lalu belum ada.')}{connection&&outlet&&!demo&&<HistoricalCustomerReport connection={connection} outletId={outlet.id} month={month} year={year} todayMonth={todayMonth} refreshKey={refreshKey}/>}{archive('customers')}</>}
  {g.id==='closing'&&<ClosingReport key={outlet?.id??'none'} connection={connection} outlet={outlet} demo={demo} refreshKey={refreshKey+(pos?.checkedAt??'')}/>}
  {!!saveNotice&&['salary','finance'].includes(g.id)&&<Text style={s.hint}>{saveNotice}</Text>}
  </View>}</View>)}

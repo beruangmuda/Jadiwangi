@@ -1,3 +1,4 @@
+import {validateArchiveSummary,type ArchiveSummary} from './archiveSummary';
 import {validateHistoricalCustomers,type HistoricalCustomerSummary} from './historicalCustomers';
 import {validateShiftClosings,type ShiftClosing} from './shiftClosing';
 import {validateDailyClosing,type DailyClosing} from './dailyClosing';
@@ -227,6 +228,11 @@ export async function posOwnerReport(c:Connection,outlet:string,year:number,mont
 export async function posOwnerHistoricalCustomers(c:Connection,outlet:string,start:string,end:string):Promise<HistoricalCustomerSummary>{
  const db=ensure(c);const res=await db.rpc('jwpos_owner_historical_customer_summary',{p_outlet:outlet,p_start:start+'-01',p_end:end+'-01'});fail(res.error);
  return validateHistoricalCustomers(res.data,outlet,start,end);
+}
+
+export async function posOwnerArchiveSummary(c:Connection,outlet:string,start:string,end:string):Promise<ArchiveSummary>{
+ const db=ensure(c);const res=await db.rpc('jwpos_owner_archive_summary',{p_outlet:outlet,p_start:start,p_end:end});fail(res.error);
+ return validateArchiveSummary(res.data,outlet,start,end);
 }
 
 export async function posOwnerPeriod(c:Connection,outlet:string,start:string,end:string,offset=0,method:import('./posPeriod').PaymentFilter='all',paymentsOnly=false):Promise<import('./posPeriod').PosPeriod>{
