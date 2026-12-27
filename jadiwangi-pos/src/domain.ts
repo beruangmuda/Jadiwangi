@@ -165,7 +165,7 @@ const eNotaSignature='Jadiwangi Laundry Team';
 export function receiptText(o:Order,outlet:Outlet,identity:ReceiptIdentity=o.receiptIdentity??{},completion=false,includeThanks=true){
  const title=`*JADIWANGI LAUNDRY | ${outlet.name.toUpperCase()}*`;
  const header=[title,identity.phone?.trim()?'WA: '+identity.phone.trim():'',identity.address?.trim()??''].filter(Boolean).join('\n');
- const info=[`*${completion?'NOTA PENYELESAIAN':'NOTA'} ${o.number}*`,`Pelanggan: ${o.customer}`,`Masuk: ${fmtDate(o.createdAt)} WIB`,`Rencana selesai: ${fmtDate(o.dueAt)} WIB`].join('\n');
+ const info=[`*${completion?'NOTA PENYELESAIAN':'NOTA'} ${o.number}*`,`Pelanggan: ${customerFacingName(outlet.name,o.customer)}`,`Masuk: ${fmtDate(o.createdAt)} WIB`,`Rencana selesai: ${fmtDate(o.dueAt)} WIB`].join('\n');
  const items=o.items.flatMap(i=>{
   const dettol=Math.round((i.dettol?i.addonPrice??0:0)*i.billable);
   const softener=Math.round((i.softener?i.softenerPrice??0:0)*i.billable);
@@ -184,7 +184,7 @@ export function readyText(o:Order,outlet:Outlet,settings:MessageSettings=o.messa
  const delivery=requiresDeliveryNotice(o);
  const ready=delivery?'*Sudah Selesai dan Siap Diantar*':'*Sudah Selesai dan Siap Diambil*';
  const pickup=delivery?'':'Untuk pengambilan, harap menunjukkan e-nota pada WhatsApp ini kepada pegawai kami.';
- return [eNotaHeader,`Halo Kak ${o.customer} 👋`,`Cucian Kakak dengan nomor nota *${o.number}* di Jadiwangi Laundry ${outlet.name}.\n\n${ready}`,`Total: ${rupiah(o.total)}\nStatus pembayaran: ${o.payment==='PAID'?(o.method==='owner_internal'?'Link Aja • *LUNAS*':'*LUNAS*'):'BELUM LUNAS'}`,pickup,settings.readyIntro?.trim()||'Terima kasih sudah mempercayakan cucian Kakak kepada kami. 💜','#besoksudahwangi',eNotaSignature].filter(Boolean).join('\n\n');
+ return [eNotaHeader,`Halo Kak ${customerFacingName(outlet.name,o.customer)} 👋`,`Cucian Kakak dengan nomor nota *${o.number}* di Jadiwangi Laundry ${outlet.name}.\n\n${ready}`,`Total: ${rupiah(o.total)}\nStatus pembayaran: ${o.payment==='PAID'?(o.method==='owner_internal'?'Link Aja • *LUNAS*':'*LUNAS*'):'BELUM LUNAS'}`,pickup,settings.readyIntro?.trim()||'Terima kasih sudah mempercayakan cucian Kakak kepada kami. 💜','#besoksudahwangi',eNotaSignature].filter(Boolean).join('\n\n');
 }
 export function followupText(o:Order,outlet:Outlet,settings:MessageSettings=o.messageSettings??{}){
  if(o.status!=='HANDED_OVER'||o.payment!=='PAID')throw Error('Order belum selesai dan lunas.');
@@ -193,7 +193,7 @@ export function followupText(o:Order,outlet:Outlet,settings:MessageSettings=o.me
  const promo=o.marketingConsent===true&&settings.promoEnabled===true&&settings.promoText?.trim()?`🎁 *PROMO KHUSUS PELANGGAN*\n${settings.promoText.trim()}`:'';
  let owner='';try{owner=phoneNumber(settings.ownerPhone??'')}catch{}
  const feedback=owner?`Punya saran atau kendala terkait hasil laundry? Hubungi langsung *Owner Jadiwangi Laundry* melalui WhatsApp:\nhttps://wa.me/${owner}\n\nMasukan Kakak akan dibaca langsung oleh pemilik.`:'';
- return [`Terima kasih sudah laundry di Jadiwangi, Kak ${o.customer}! 💜`,settings.thankYou?.trim()||'Semoga puas dengan hasil laundry kami.',reviewBlock,promo,feedback,'Sampai jumpa di order berikutnya!\n#besoksudahwangi',eNotaSignature].filter(Boolean).join('\n\n');
+ return [`Terima kasih sudah laundry di Jadiwangi, Kak ${customerFacingName(outlet.name,o.customer)}! 💜`,settings.thankYou?.trim()||'Semoga puas dengan hasil laundry kami.',reviewBlock,promo,feedback,'Sampai jumpa di order berikutnya!\n#besoksudahwangi',eNotaSignature].filter(Boolean).join('\n\n');
 }
 export function completionReceiptText(o:Order,outlet:Outlet,includeThanks=true){if(o.status!=='HANDED_OVER'||o.payment!=='PAID'||!o.handedAt)throw Error('Order belum selesai.');return receiptText(o,outlet,o.receiptIdentity,true,includeThanks)}
 export function purgePreview(book:Book,at:string){const uris:string[]=[];const expire=(e?:Evidence)=>{if(e?.uri&&e.expiresAt<=at){uris.push(e.uri);return {...e,uri:''}}return e};return {book:{...book,orders:book.orders.map(o=>({...o,evidence:expire(o.evidence)})),expenses:book.expenses.map(e=>({...e,evidence:expire(e.evidence)!}))},uris}}
@@ -255,9 +255,19 @@ export function closeDayPreview(book:Book,outletId:string,at:string):Book{
  return {...book,closings:[closing,...(book.closings??[]).filter(s=>s.outletId!==outletId||s.day!==day)]};
 }
 
-// The local customer directory is derived only from orders in the active outlet.
-// A name alone is not an identity: matching customers are disambiguated by normalized WhatsApp.
-export type RegisteredCustomer={name:string;phone:string;lastOrderAt:string;ownerInternal?:boolean};
+// Local fallback derives only from active-outlet order history. A customer identity
+// is a natural pair of name and normalized phone, not name or phone alone.
+export type RegisteredCustomer={name:string;phone:string;lastOrderAt:string;ownerInternal?:boolean;directoryId?:string};
+export function formatCustomerContactName(outletName:string,name:string){
+ const value=name.trim();if(!value||outletName.trim().toLocaleLowerCase('id-ID')!=='pulomas')return value;
+ const bare=value.replace(/^pulomas\s*-\s*/i,'').trim();return bare?'Pulomas-'+bare:'';
+}
+// Prefix is internal to the directory/order lookup; customer-facing messages stay natural.
+export function customerFacingName(outletName:string,name:string){
+ const value=name.trim();if(outletName.trim().toLocaleLowerCase('id-ID')!=='pulomas')return value;
+ return value.replace(/^pulomas\s*-\s*/i,'').trim()||value;
+}
+export const customerNaturalKey=(name:string,phone:string)=>name.trim().replace(/\s+/g,' ').toLocaleLowerCase('id-ID')+'|'+phone;
 // This checkout opens a manual WA composer for order-specific notifications; it never sends automatically.
 // Keep the latest explicitly recorded permission for a matching phone and outlet (including cancelled orders).
 // A new number enables manual transaction handoff, never marketing. Do not infer permission from name.
@@ -267,14 +277,18 @@ export function customerMessagePermissions(previous:Order[],outletId:string,inpu
  const consent=latest?latest.consent===true:true;
  return {consent,marketingConsent:consent&&latest?.marketingConsent===true};
 }
-export function registeredCustomers(previous:Order[],outletId:string):RegisteredCustomer[]{
- const byPhone=new Map<string,RegisteredCustomer>();
+export function registeredCustomers(previous:Order[],outletId:string,outletName=''):RegisteredCustomer[]{
+ const byIdentity=new Map<string,RegisteredCustomer>(),recentFlags=new Map<string,boolean>();
  for(const o of [...previous].filter(o=>o.outletId===outletId&&o.status!=='CANCELLED').sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||a.id.localeCompare(b.id))){
   let phone='';try{phone=phoneNumber(o.phone)}catch{continue}
-  if(!phone||!o.customer.trim()||byPhone.has(phone))continue;
-  byPhone.set(phone,{name:o.customer.trim(),phone,lastOrderAt:o.createdAt,...(isOwnerInternalOrder(o)?{ownerInternal:true}:{})});
+  const name=formatCustomerContactName(outletName,o.customer),identity=customerNaturalKey(name,phone);
+  if(!phone||!name)continue;
+  const ownerInternal=typeof o.ownerInternal==='boolean'?o.ownerInternal:o.method==='owner_internal'?true:undefined;
+  if(typeof ownerInternal==='boolean'&&!recentFlags.has(phone))recentFlags.set(phone,ownerInternal);
+  if(byIdentity.has(identity))continue;
+  byIdentity.set(identity,{name,phone,lastOrderAt:o.createdAt,...(ownerInternal===undefined?{}:{ownerInternal})});
  }
- return [...byPhone.values()];
+ return [...byIdentity.values()].map(row=>row.ownerInternal===undefined&&recentFlags.has(row.phone)?{...row,ownerInternal:recentFlags.get(row.phone)}:row);
 }
 export function findRegisteredCustomers(previous:Order[],outletId:string,name:string):RegisteredCustomer[]{
  const key=name.trim().toLocaleLowerCase('id-ID');if(key.length<2)return [];

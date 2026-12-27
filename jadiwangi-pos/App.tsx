@@ -9,12 +9,13 @@ import * as ImagePicker from 'expo-image-picker';import * as ImageManipulator fr
 import {c,radius} from './src/theme';
 import {Icon,type IconName} from './src/icon';
 import {WorkerClosingSummary} from './src/WorkerClosingSummary';
-import {categories,outlets,servicesForOutlet,dettolFor,softenerFor,phoneNumber,customerMessagePermissions,emptyBook,priceItem,nextOrder,nextReceiptNumber,readyStageLabel,requiresDeliveryNotice,cashPayment,activeShift,findRegisteredCustomers,registeredCustomers,type RegisteredCustomer,fundBalance,pettySummary,addFund,addExpense,closingState,closeDayPreview,expiry,fmtDate,localDay,millisecondsUntilWibMidnight,rupiah,receiptText,purgePreview,totalOf,selectOrders,dashboardOrders,isExpressOrder,isOverdueOrder,overdueMinutes,isLoyalCustomer,deliveryOptions,deliveryOption,advanceProduction,productionLabels,productionRoute,currentProductionStage,nextProductionStage,stageLabel,deferPayment,selectQrisPreview,confirmQrisPreview,staticQrisDetailsValid,qrisEvidenceReference,confirmStaticQrisPreview,completionReceiptText,isOwnerInternalOrder,isOwnerInternalDraft,finalizeOwnerInternalDraft,paymentMethodLabel,type DeliveryMode,type OrderFilter,type Book,type Order,type Item,type Evidence,type Expense,type Category,type Shift,type Service} from './src/domain';
+import {categories,outlets,servicesForOutlet,dettolFor,softenerFor,phoneNumber,customerMessagePermissions,emptyBook,priceItem,nextOrder,nextReceiptNumber,readyStageLabel,requiresDeliveryNotice,cashPayment,activeShift,registeredCustomers,customerNaturalKey,formatCustomerContactName,type RegisteredCustomer,fundBalance,pettySummary,addFund,addExpense,closingState,closeDayPreview,expiry,fmtDate,localDay,millisecondsUntilWibMidnight,rupiah,receiptText,purgePreview,totalOf,selectOrders,dashboardOrders,isExpressOrder,isOverdueOrder,overdueMinutes,isLoyalCustomer,deliveryOptions,deliveryOption,advanceProduction,productionLabels,productionRoute,currentProductionStage,nextProductionStage,stageLabel,deferPayment,selectQrisPreview,confirmQrisPreview,staticQrisDetailsValid,qrisEvidenceReference,confirmStaticQrisPreview,completionReceiptText,isOwnerInternalOrder,isOwnerInternalDraft,finalizeOwnerInternalDraft,paymentMethodLabel,type DeliveryMode,type OrderFilter,type Book,type Order,type Item,type Evidence,type Expense,type Category,type Shift,type Service} from './src/domain';
 import {ensureCustomerContact} from './src/phoneContacts';
+import {CUSTOMER_SEARCH_DELAY_MS,canCreateCustomer,createCustomerLookupGate,customerLookupKey,customerLookupQuery,exactCustomerPhone,filterDirectoryCustomers,mergeDirectoryCustomers,type DirectoryCustomer} from './src/customerDirectory';
 import {validateJpeg,verifyEvidenceCopy} from './src/evidence';
 import {evidenceCompressionSteps,evidenceResize,MAX_COMPRESSED_EVIDENCE_BYTES} from './src/evidenceCompression';
 import {openWhatsApp,prepareWhatsApp,recordWhatsAppOpened,showReadyNotification,canNotifyViaWhatsApp,canFinishReadyOrder,readyWhatsAppOpened,notifyReadyFromDevice,completeOrderFromDevice,type WhatsAppEvent} from './src/whatsapp';
-import {connectedMode,posRestore,posSignIn,posSignOut,posSessionUserId,posBook,posCommand,posUploadExpense,posConfirmStaticQris,posStaticQrisCard,posStartShift,posCloseShift,type LiveOutlet} from './src/live';
+import {connectedMode,posRestore,posSignIn,posSignOut,posSessionUserId,posBook,posCommand,posUploadExpense,posConfirmStaticQris,posStaticQrisCard,posStartShift,posCloseShift,posCustomerSearch,type LiveOutlet} from './src/live';
 import {assertShiftDay,createShiftLifecycle,requiresShift,type OperationalShift,type ShiftGuard} from './src/shiftLifecycle';
 const logo=require('./assets/logo.png');const appMetadata:{version:string;android:{versionCode:number};ios:{buildNumber:string}}=require('./app.json').expo;const appVersionLabel='Jadiwangi POS · v'+appMetadata.version+' (build '+(Platform.OS==='ios'?appMetadata.ios.buildNumber:appMetadata.android.versionCode)+')';const KEY='jwpos-preview-book-v1';const tabs=['Beranda','Order','Petty Cash','Closing'] as const;type Tab=typeof tabs[number];const now=()=>new Date().toISOString();const uid=()=>Crypto.randomUUID();const num=(s:string)=>s.trim()?parseLocalizedNumber(s):0;const money=(s:string)=>{const n=num(s);return Number.isSafeInteger(n)?n:NaN};
 const CAMERA_DRAFT_KEY='jwpos.expense.camera-draft.v1';
@@ -194,7 +195,7 @@ function finalizePreview(o:Order):Order{
 function acceptFinalized(result:Order){
  if(activeRef.current!==result.outletId)return;
  setBook(b=>({...b,checkoutDrafts:(b.checkoutDrafts??[]).filter(x=>x.id!==result.id),orders:[result,...b.orders.filter(x=>x.id!==result.id)]}));
- if(result.phone&&!book.orders.some(o=>o.phone===result.phone))void ensureCustomerContact(result.customer,result.phone).catch(()=>{});
+ if(result.phone&&!book.orders.some(o=>o.phone===result.phone))void ensureCustomerContact(formatCustomerContactName(outlet.name,result.customer),result.phone).catch(()=>{});
 }
 async function persistStaticQris(o:Order,requestId:string,amount:number,reference:string,checked:boolean,evidence:Evidence){
  if(remoteLock.current)throw Error('Tunggu sinkronisasi sebelumnya.');
@@ -249,7 +250,7 @@ return <SafeAreaView style={s.root} edges={['top','bottom']}><StatusBar barStyle
 
 </ScrollView></View><View style={s.bottom}><View style={s.bottomInner}>{[tabs[0],tabs[1],'CREATE',tabs[2],tabs[3]].map((t,i)=>t==='CREATE'?<Pressable key={t} accessibilityRole="button" accessibilityLabel="Buat Order Baru" onPress={()=>setModal('new')} style={s.createNav}><View style={s.createCircle}><Icon name="plus" size={27} color={c.white}/></View><Text style={s.createLabel}>Buat Order</Text></Pressable>:<Pressable key={t} accessibilityRole="tab" accessibilityState={{selected:tab===t}} onPress={()=>openTab(t as Tab)} style={s.nav}><View style={[s.navIconWrap,tab===t&&{backgroundColor:c.brandSoft}]}><Icon name={(['home','order','plus','wallet','clock'] as const)[i]} size={22} color={tab===t?c.brandDeep:c.muted}/></View><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[s.navText,tab===t&&{color:c.brandDeep,fontWeight:'800'}]}>{t}</Text></Pressable>)}</View></View>{toast!==''&&<View style={s.toast}><Text style={{fontWeight:'700',color:c.white}}>{toast}</Text></View>}
 {modal==='outlet'&&<Dialog title={live?"Pilih outlet":"Pilih outlet uji"} onClose={()=>setModal(null)}>{available.map(o=><Button key={o.id} label={o.name+(o.id===outletId?' ✓':'')} kind={o.id===outletId?'soft':'outline'} onPress={()=>{if(live&&remoteLock.current){notify('Tunggu sinkronisasi selesai.');return;}setOutletId(o.id);setCheckout(null);setSelected(null);setSearch('');setFilter('ACTIVE');setModal(null)}}/>)}{live&&<><Button label="Muat ulang data" onPress={()=>{setModal(null);void readLive().then(()=>notify("Data diperbarui")).catch(e=>notify(String(e.message??e)))}}/><Button label="Keluar akun" kind="outline" onPress={()=>{if(remoteLock.current){notify('Tunggu sinkronisasi selesai.');return;}onLogout?.();}}/></>}<AppVersion/></Dialog>}
-{modal==='new'&&<NewOrder outlet={outlet} servicesOverride={live?liveCatalog:undefined} previous={book.orders} close={()=>setModal(null)} onSubmit={async(name,phone,consent,items,note,delivery,marketingConsent,requestId)=>{
+{modal==='new'&&<NewOrder outlet={outlet} live={!!live} servicesOverride={live?liveCatalog:undefined} previous={book.orders} close={()=>setModal(null)} onSubmit={async(name,phone,consent,items,note,delivery,marketingConsent,requestId)=>{
  let order={...nextOrder(book,outlet,name,phone,consent,items,note,requestId,now(),delivery),marketingConsent,isDraft:true,number:'Draft pembayaran'};
  if(live){order=await command('checkout_prepare',order);if(order.isDraft)setBook(b=>({...b,checkoutDrafts:[order,...(b.checkoutDrafts??[]).filter(x=>x.id!==order.id)]}));else acceptFinalized(order);}
  else{const updated={...book,checkoutDrafts:[order,...(book.checkoutDrafts??[]).filter(x=>x.id!==order.id)]};await AsyncStorage.setItem(KEY,JSON.stringify(updated));setBook(updated);}
@@ -284,14 +285,35 @@ type PremiumSelection={service:Service;qty:string;dettol:boolean;softener:boolea
 type KiloSelection=PremiumSelection & {actual:string};
 const catalogKey=(x:Service)=>x.group+'|'+x.item;
 function AddonCheck({label,checked,onPress}:{label:string;checked:boolean;onPress:()=>void}){return <Pressable accessibilityRole="checkbox" accessibilityState={{checked}} onPress={onPress} style={s.addonCheck}><View style={[s.checkSquare,checked&&{backgroundColor:c.brandDeep,borderColor:c.brandDeep}]}>{checked&&<Text style={{color:c.white,fontWeight:'900',fontSize:13}}>✓</Text>}</View><Text style={s.small}>{label}</Text></Pressable>}
-function NewOrder({outlet,servicesOverride,previous,close,onSubmit}:{outlet:typeof outlets[number];servicesOverride?:Service[];previous:Order[];close:()=>void;onSubmit:(name:string,phone:string,consent:boolean,items:Item[],note:string,delivery:DeliveryMode,marketingConsent:boolean,requestId:string)=>Promise<void>}){
+function NewOrder({outlet,live,servicesOverride,previous,close,onSubmit}:{outlet:typeof outlets[number];live?:boolean;servicesOverride?:Service[];previous:Order[];close:()=>void;onSubmit:(name:string,phone:string,consent:boolean,items:Item[],note:string,delivery:DeliveryMode,marketingConsent:boolean,requestId:string)=>Promise<void>}){
  const requestId=useRef(uid());const catalog=servicesOverride??servicesForOutlet(outlet.id), kilo=catalog.filter(x=>x.group==='Kiloan'),premium=catalog.filter(x=>x.group!=='Kiloan');
  const [step,setStep]=useState<1|2>(1),[name,setName]=useState(''),[phone,setPhone]=useState(''),[kind,setKind]=useState<'Kiloan'|'Premium'>('Kiloan'),[query,setQuery]=useState(''),[kiloSelected,setKiloSelected]=useState<Record<string,KiloSelection>>({}),[selected,setSelected]=useState<Record<string,PremiumSelection>>({}),[note,setNote]=useState(''),[showNote,setShowNote]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false),[delivery,setDelivery]=useState<DeliveryMode>('none'),[deliveryDraft,setDeliveryDraft]=useState<DeliveryMode>('none'),[showDelivery,setShowDelivery]=useState(false);
  const [customer,setCustomer]=useState<RegisteredCustomer|null>(null),[newCustomer,setNewCustomer]=useState(false),[discardOpen,setDiscardOpen]=useState(false);
  const names=[...new Set(kilo.map(x=>x.item))];
- const matches=customer||newCustomer?[]:findRegisteredCustomers(previous,outlet.id,name);
- let norm='';try{norm=phoneNumber(phone)}catch{}
- const known=norm?registeredCustomers(previous,outlet.id).find(x=>x.phone===norm):undefined;
+ const history=useMemo(()=>registeredCustomers(previous,outlet.id,outlet.name),[previous,outlet.id,outlet.name]);
+ const lookup=step===1&&!customer?customerLookupQuery(name,phone,newCustomer):undefined;
+ const lookupKey=lookup?customerLookupKey(outlet.id,lookup):'';
+ const [lookupState,setLookupState]=useState<{key:string;status:'loading'|'success'|'error';entries:DirectoryCustomer[]}>(),[lookupRetry,setLookupRetry]=useState(0);
+ const lookupGate=useRef(createCustomerLookupGate()).current;
+ useEffect(()=>{
+  const ticket=lookupGate.begin();
+  if(!live||!lookup){setLookupState(undefined);return()=>lookupGate.cancel();}
+  setLookupState({key:lookupKey,status:'loading',entries:[]});
+  const timer=setTimeout(()=>{void posCustomerSearch(outlet.id,lookup).then(entries=>{
+   if(lookupGate.current(ticket))setLookupState({key:lookupKey,status:'success',entries});
+  }).catch(()=>{if(lookupGate.current(ticket))setLookupState({key:lookupKey,status:'error',entries:[]});});},CUSTOMER_SEARCH_DELAY_MS);
+  return()=>{clearTimeout(timer);lookupGate.cancel();};
+ },[!!live,lookupKey,lookupRetry]);
+ const result=lookupState?.key===lookupKey?lookupState:undefined;
+ const lookupPending=!!live&&!!lookup&&(!result||result.status==='loading');
+ const lookupFailed=!!live&&!!lookup&&result?.status==='error';
+ const merged=useMemo(()=>mergeDirectoryCustomers(history,result?.status==='success'?result.entries:[],outlet.name),[history,result,outlet.name]);
+ const allMatches=!customer&&lookup?filterDirectoryCustomers(merged,lookup):[];
+ const matches=lookup?.kind==='name'?allMatches.slice(0,25):allMatches;
+ const norm=exactCustomerPhone(phone);
+ const known=norm?merged.filter(x=>x.phone===norm):[];
+ const exactLookupSucceeded=lookup?.kind==='phone'&&lookup.value===norm&&result?.status==='success';
+ const newAllowed=canCreateCustomer(!!live,norm,known,exactLookupSucceeded);
  const chooseCustomer=(entry:RegisteredCustomer)=>{setName(entry.name);setPhone(entry.phone);setCustomer(entry);setNewCustomer(false);setError('')};
  const editCustomerName=(value:string)=>{setName(value);if(customer){setPhone('')}setCustomer(null);setNewCustomer(false);setError('')};
  const backStep=()=>{setStep(1);setError('')};
@@ -308,7 +330,14 @@ function NewOrder({outlet,servicesOverride,previous,close,onSubmit}:{outlet:type
  function removeItem(item:Item){if(item.unit==='kg'){setKiloSelected(old=>{const next={...old};delete next[item.serviceId];return next})}else{setSelected(old=>Object.fromEntries(Object.entries(old).filter(([,v])=>v.service.id!==item.serviceId)))}}
  function togglePremium(base:Service){const key=catalogKey(base);setSelected(old=>{const next={...old};if(next[key])delete next[key];else next[key]={service:base,qty:base.unit==='m'?'':'1',dettol:false,softener:false};return next})}
  function patchPremium(key:string,patch:Partial<PremiumSelection>){setSelected(old=>({...old,[key]:{...old[key],...patch}}))}
- function continueOrder(){try{if(!name.trim())throw Error('Masukkan nama pelanggan.');if(!phoneNumber(phone))throw Error('Masukkan nomor WhatsApp pelanggan.');if(known&&!customer)throw Error('Nomor ini sudah terdaftar. Pilih pelanggan yang sesuai dahulu.');setError('');setStep(2)}catch(e){setError((e as Error).message)}}
+ function continueOrder(){try{
+  const normalizedName=formatCustomerContactName(outlet.name,name);
+  if(!normalizedName||!customer&&/^[+\d().\s-]+$/.test(name.trim()))throw Error('Masukkan nama pelanggan.');
+  if(!norm)throw Error('Masukkan nomor WhatsApp pelanggan yang valid.');
+  if(!customer&&known.length)throw Error('Nomor ini sudah terdaftar. Pilih pelanggan yang sesuai dahulu.');
+  if(!customer&&!newAllowed)throw Error('Pencarian nomor belum berhasil. Coba lagi sebelum menambahkan pelanggan.');
+  setName(normalizedName);setPhone(norm);setError('');setStep(2);
+ }catch(e){setError((e as Error).message)}}
  async function submit(){if(busy)return;setBusy(true);try{if(!withDraft.length||invalidDraft||invalidPremium)throw Error('Lengkapi layanan dan jumlah.');const permissions=customerMessagePermissions(previous,outlet.id,phone);await onSubmit(name,phone,permissions.consent,withDraft,note,delivery,permissions.marketingConsent,requestId.current)}catch(e){setError((e as Error).message);setBusy(false)}}
  const groups=[...new Set(premium.map(x=>x.group))];
  return <Modal visible animationType="slide" onRequestClose={hardwareBack}><SafeAreaView style={s.wizard} edges={['top','bottom']}>
@@ -316,16 +345,17 @@ function NewOrder({outlet,servicesOverride,previous,close,onSubmit}:{outlet:type
  <ScrollView key={step} keyboardShouldPersistTaps="handled" style={{flex:1}} contentContainerStyle={s.wizardContent}>
  <View style={s.steps}><Pressable disabled={busy||step===1} onPress={backStep} style={{flex:1}}><Text style={[s.label,{color:step===1?c.brandDeep:c.muted}]}>{step===2?'✓':'1.'}  Pelanggan</Text></Pressable><Text style={s.small}>—</Text><Text style={[s.label,{flex:1,textAlign:'right',color:step===2?c.brandDeep:c.muted}]}>2. Layanan laundry</Text></View>
  {step===1?<><Text style={s.h1}>Data pelanggan</Text>
- <Field label="Nama pelanggan" value={name} ownerName={customer?.ownerInternal===true} onChangeText={editCustomerName} placeholder="Ketik nama pelanggan"/>
+ <Field label="Nama pelanggan" value={name} ownerName={customer?.ownerInternal===true} onChangeText={editCustomerName} placeholder="Ketik nama atau nomor WhatsApp"/>
  {customer?<Card style={{backgroundColor:c.greenSoft,borderColor:c.green}}><View style={s.line}><Icon name="check" size={20} color={c.green}/><View style={{flex:1,gap:4}}><Text style={{fontWeight:'800',color:c.green}}>Pelanggan terdaftar</Text><Text style={s.small}>WhatsApp +{customer.phone}</Text></View><Pressable accessibilityRole="button" onPress={()=>{setCustomer(null);setPhone('');setError('')}}><Text style={s.link}>Ubah</Text></Pressable></View></Card>:<>
- {matches.length>0&&<Card><Text style={s.label}>Pilih pelanggan terdaftar</Text>{matches.map(o=><Pressable key={o.phone} accessibilityRole="button" accessibilityLabel={o.name+', WhatsApp akhir '+o.phone.slice(-4)} style={[s.filter,s.line,{minHeight:48}]} onPress={()=>chooseCustomer(o)}><View style={{flex:1,gap:3}}><Text style={[s.label,o.ownerInternal===true&&{color:c.ownerName,fontWeight:'800'}]}>{o.name}</Text><Text style={s.small}>WA •••• {o.phone.slice(-4)}</Text></View><Icon name="chevron" size={16}/></Pressable>)}<Button label="+ Pelanggan baru" kind="outline" onPress={()=>{setNewCustomer(true);setPhone('')}}/></Card>}
- {(!matches.length||newCustomer)&&<View style={s.fieldWrap}><Label>Nomor WhatsApp</Label><TextInput accessibilityLabel="Nomor WhatsApp" keyboardType="phone-pad" style={s.input} value={phone} onChangeText={v=>{setPhone(v);setError('')}} placeholder="08…" placeholderTextColor={c.muted}/></View>}
- {known&&<Card style={{backgroundColor:c.greenSoft}}><Text style={{fontWeight:'800',color:c.green}}>Nomor sudah terdaftar</Text><Text style={[s.small,known.ownerInternal===true&&{color:c.ownerName,fontWeight:'800'}]}>{known.name}</Text><Button label="Pilih pelanggan ini" kind="outline" onPress={()=>chooseCustomer(known)}/></Card>}
- {norm&&!known&&<Card style={{backgroundColor:c.brandSoft}}><Text style={{fontWeight:'800',color:c.brandDeep}}>Pelanggan baru</Text><Text style={s.small}>Kontak HP dibuat setelah order disimpan jika izin kontak diberikan.</Text></Card>}
+ {lookupPending&&<View style={{flexDirection:'row',alignItems:'center',gap:8}}><ActivityIndicator size="small" color={c.brandDeep}/><Text style={s.small}>Mencari pelanggan terdaftar…</Text></View>}
+ {lookupFailed&&<Card><Text style={{color:c.red,fontWeight:'700'}}>Pencarian pelanggan belum berhasil.</Text><Text style={s.small}>Periksa koneksi dan coba lagi. Hasil ini bukan berarti pelanggan belum terdaftar.</Text><Button label="Coba lagi" kind="outline" onPress={()=>{setLookupState({key:lookupKey,status:'loading',entries:[]});setLookupRetry(n=>n+1)}}/></Card>}
+ {matches.length>0&&<Card><Text style={s.label}>{lookup?.kind==='phone'?'Nomor sudah terdaftar':'Pilih pelanggan terdaftar'}</Text>{matches.map(o=><Pressable key={customerNaturalKey(o.name,o.phone)} accessibilityRole="button" accessibilityLabel={o.name+', WhatsApp akhir '+o.phone.slice(-4)} style={[s.filter,s.line,{minHeight:48}]} onPress={()=>chooseCustomer(o)}><View style={{flex:1,gap:3}}><Text style={[s.label,o.ownerInternal===true&&{color:c.ownerName,fontWeight:'800'}]}>{o.name}</Text><Text style={s.small}>WA •••• {o.phone.slice(-4)}</Text></View><Icon name="chevron" size={16}/></Pressable>)}{allMatches.length>matches.length&&<Text style={s.small}>Perjelas nama untuk melihat hasil lainnya.</Text>}{lookup?.kind==='name'&&<Button label="+ Pelanggan baru" kind="outline" onPress={()=>{setNewCustomer(true);setPhone('');setError('')}}/>}</Card>}
+ {(!matches.length||newCustomer||lookup?.kind==='phone')&&<View style={s.fieldWrap}><Label>Nomor WhatsApp</Label><TextInput accessibilityLabel="Nomor WhatsApp" keyboardType="phone-pad" style={s.input} value={phone} onChangeText={v=>{setPhone(v);setError('')}} placeholder="08…" placeholderTextColor={c.muted}/></View>}
+ {newAllowed&&<Card style={{backgroundColor:c.brandSoft}}><Text style={{fontWeight:'800',color:c.brandDeep}}>Pelanggan baru</Text><Text style={s.small}>Kontak HP dibuat setelah order disimpan jika izin kontak diberikan.</Text></Card>}
  </>}
 
 
- {error&&<Text style={{color:c.red}}>{error}</Text>}<Button label="Lanjut ke layanan ›" disabled={!catalog.length||(!customer&&matches.length>0&&!newCustomer)} onPress={continueOrder}/>
+ {error&&<Text style={{color:c.red}}>{error}</Text>}<Button label="Lanjut ke layanan ›" disabled={!catalog.length||(!customer&&(matches.length>0||!!norm&&!newAllowed))} onPress={continueOrder}/>
  </>:<>
  <Card><View style={s.line}><View style={{flex:1}}><Text style={[s.h2,customer?.ownerInternal===true&&{color:c.ownerName}]}>{name}</Text><Text style={s.small}>{phone}</Text></View><Pressable disabled={busy} onPress={backStep}><Text style={s.link}>Ubah</Text></Pressable></View></Card>
  <Label>Kategori layanan</Label><View style={s.dashboardGrid}>{(['Kiloan','Premium'] as const).map(k=>{const count=k==='Kiloan'?Object.keys(kiloSelected).length:Object.keys(selected).length;const color=kind===k?c.white:c.muted;return <Pressable key={k} accessibilityRole="button" accessibilityLabel={k==='Premium'?'Satuan Premium Care':'Kiloan'} accessibilityState={{selected:kind===k}} onPress={()=>{setKind(k);setError('')}} style={[s.wizardCategory,{minHeight:70,minWidth:0,paddingHorizontal:6,gap:1},kind===k&&{backgroundColor:c.brandDeep,borderColor:c.brandDeep}]}><Text style={[s.label,{textAlign:'center',color}]}>{k==='Premium'?'Satuan':'Kiloan'}</Text>{k==='Premium'&&<Text style={[s.small,{textAlign:'center',color,fontWeight:'600'}]}>Premium Care</Text>}{count>0&&<Text style={[s.small,{color}]}>{count} dipilih</Text>}</Pressable>})}</View>

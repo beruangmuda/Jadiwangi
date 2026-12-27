@@ -4,6 +4,7 @@ import {AppState,Platform} from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import {File} from 'expo-file-system';
 import {validateJpeg} from './evidence';
+import {validateDirectoryResults,type CustomerLookupQuery,type DirectoryCustomer} from './customerDirectory';
 import {guardedMutationData,validateShiftMetadata,type ShiftGuard,type OperationalShift} from './shiftLifecycle';
 import {validateMyProduction,type MyProduction} from './myProduction';
 import {MAX_COMPRESSED_EVIDENCE_BYTES} from './evidenceCompression';
@@ -45,6 +46,9 @@ export async function posSignOut(){clearQrisCards();const {error}=await db().aut
 export async function posCommand<T=any>(outletId:string|null,action:string,data:object={},guard?:ShiftGuard):Promise<T>{const payload=guardedMutationData(action,data,guard);const r=await db().rpc('jwpos_sync',{p_outlet:outletId,p_action:action,p_data:payload});fail(r.error);return r.data as T;}
 export async function posStartShift(outletId:string,expectedDay:string):Promise<OperationalShift>{const r=await db().rpc('jwpos_shift_start',{p_outlet:outletId});fail(r.error);return validateShiftMetadata(r.data,expectedDay);}
 export async function posCloseShift(outletId:string,shiftId:string,expectedDay:string):Promise<OperationalShift>{const r=await db().rpc('jwpos_shift_close',{p_outlet:outletId,p_shift:shiftId,p_expected_day:expectedDay});fail(r.error);return validateShiftMetadata(r.data,expectedDay,true,shiftId);}
+export async function posCustomerSearch(outletId:string,query:CustomerLookupQuery):Promise<DirectoryCustomer[]>{
+ const r=await db().rpc('jwpos_customer_search',{p_outlet:outletId,p_query:query.value});fail(r.error);return validateDirectoryResults(r.data,query);
+}
 export async function posOutlets():Promise<LiveOutlet[]>{const rows=await posCommand<{id:string;name:string;role:LiveOutlet['role']}[]>(null,'outlets');return rows.map(o=>({...o,code:({pulomas:'JWPUL',kalimulya:'JWKAL',ujungberung:'JWUBE'} as Record<string,string>)[o.name.toLowerCase().replace(/\s/g,'')]??'JW'}))}
 const purged=new Map<string,string>();
 function purgeDaily(id:string){const d=new Date().toISOString().slice(0,10);if(purged.get(id)===d)return;purged.set(id,d);void db().functions.invoke("pos-shared-purge",{body:{outletId:id}}).then(r=>{if(r.error)purged.delete(id)}).catch(()=>purged.delete(id));}
