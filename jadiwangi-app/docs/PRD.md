@@ -1,6 +1,6 @@
 # PRD Jadiwangi App — Owner / Operasional & Keuangan
-**Revisi dokumen 2.23 | 29 Desember 2026 | Kandidat halaman laporan baru (APK belum dibangun)**
-Status: rilis Android Owner v1.6.4 build 31 dan migrasi v20–v24 sudah aktif; perubahan halaman laporan dan RPC v25 untuk Laporan Keuangan, v26 untuk Laporan Produk, dan v27 untuk Laporan Pelanggan, dan v28 untuk Shift/Closing, dan v29 untuk Laporan Pengeluaran, dan v30 untuk profitabilitas COGS dan v31 untuk arsip transaksi pada branch review, belum diterapkan pada Supabase produksi atau APK.
+**Revisi dokumen 2.24 | 29 Desember 2026 | Kandidat halaman laporan dan Setelan (APK belum dibangun)**
+Status: rilis Android Owner v1.6.4 build 31; migrasi v20–v32 sudah aktif pada Supabase produksi. Halaman Laporan dan Setelan baru berada pada branch review, APK belum dibangun.
 
 ## 1. Tujuan dan batas produk
 Jadiwangi App adalah aplikasi khusus Owner untuk memantau bisnis, gaji, pengeluaran, COGS, serta mengelola POS. Jadiwangi POS adalah aplikasi terpisah untuk pegawai outlet. Keduanya berbagi Supabase PostgreSQL/Auth/Storage sebagai satu sumber data; tidak ada Emergent, Google Sheets, atau database bisnis duplikat. Android dan web iPhone tetap memakai akun dan data yang sama; APK ini hanya rilis Android internal. Pilot awal Pulomas; outlet lain aktif setelah data dan tarif dikonfirmasi.
@@ -8,6 +8,12 @@ Jadiwangi App adalah aplikasi khusus Owner untuk memantau bisnis, gaji, pengelua
 ## 2. Pengguna, akses & navigasi
 - Form buat/reset akun POS: tombol Lihat/Sembunyi pada password yang sedang diketik; tersembunyi secara bawaan dan saat aplikasi di latar belakang. Password tersimpan tidak dapat dibaca kembali. Validasi username/password tampil sebelum simpan.
 Owner disahkan melalui Supabase Auth dan allowlist; pilih outlet aktif di Beranda. Seluruh laporan, gaji, pengeluaran dan pengelolaan POS mengikuti outlet terpilih. Pegawai tidak mendapat login Owner; Super Admin hanya berwenang dalam outlet yang ditugaskan, bukan payroll atau akses lintas outlet. Menu Beranda, Gaji, Laporan dan Setelan. Setelah login masuk Beranda. Tampilan Indonesia, rupiah, tanggal Asia/Jakarta, pink sebagai aksen, tanpa teks demo atau filter berulang; ikon Owner putih dengan logo kupu-kupu ungu-pink, tulisan Laundry gradasi dan label APP pink sesuai gambar pilihan Owner; area aman launcher Android agar logo utuh, ikon POS tetap lavender; Beranda responsif dengan tombol suara utama, kartu uang tanpa potongan nominal; gunakan data aktual dengan state kosong yang jujur.
+
+### Setelan — kandidat navigasi 29 Desember 2026
+- Empat menu utama: Kelola POS, Kelola Outlet, Kelola Transaksi, Kelola Pegawai. Setiap menu membuka halaman tersendiri (bukan expand pada halaman utama), tombol kembali dan back Android kembali ke menu Setelan. Outlet aktif mengikuti Beranda; tidak ada selector ganda.
+- Kelola POS: Format Nota & Pesan WA, Petty Cash, Akun & Hak Akses (termasuk reset password), Harga Layanan, Riwayat Aktivitas. Data POS dimuat ketika halaman dibuka.
+- Kelola Outlet: daftar outlet, tanda outlet aktif, tambah outlet dan muat ulang. Kelola Transaksi: transaksi manual (revisi/hapus dengan konfirmasi), Order & Pelanggan POS (koreksi pelanggan/tahapan dan batalkan hanya belum lunas, alasan audit), data ringkasan bulanan. Kelola Pegawai: tambah dan edit profil/tarif, preservasi slip tersimpan.
+- Menu akun Owner (status koneksi, Keluar, versi/build kecil) tetap di halaman utama; akses login terpisah ketika belum terhubung. Tidak mengubah data, otorisasi, atau skema Supabase.
 
 ## 3. Beranda real-time dan pencatatan
 - Filter Beranda mengikuti outlet aktif: Hari ini (default), Bulan ini (tanggal 1 sampai hari ini), Rentang waktu (kalender animasi mulai–sampai, konfirmasi Terapkan, inklusif WIB tanpa tanggal mendatang). Filter berlaku untuk Pemasukan (tanggal pembayaran termasuk pelunasan order lama), Omzet dan Jumlah Order (tanggal order tidak batal), Pengeluaran manual dan Riwayat Pengeluaran. Saldo Petty Cash adalah saldo aktual saat ini, tidak dihitung sebagai penjumlahan periode. Form input manual tetap mencatat tanggal hari ini; pengaturan filter tidak mengubah tanggal transaksi. Data pengeluaran historis dimuat sesuai periode, bukan memakai cache hari ini.
