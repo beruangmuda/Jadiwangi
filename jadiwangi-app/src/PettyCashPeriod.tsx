@@ -6,11 +6,11 @@ import {expensesForPeriod,type ClosingExpense} from './closingEvidence';
 import {ExpenseEvidenceRows} from './ClosingEvidence';
 import {detailColors as d,detailSurface} from './detailTheme';
 const accent='#F6ACD2';
-type Props={connection:Connection;outletId:string;start:string;end:string;total:number;refreshKey:string};
+type Props={connection:Connection;outletId:string;start:string;end:string;total:number;count?:number;refreshKey:string};
 type Result={role:string;expenses:ClosingExpense[]};
 // This section is outlet and date scoped. Fetch detail only on expansion,
 // using the existing authenticated command; no top-up or ledger writes.
-export function PettyCashPeriod({connection,outletId,start,end,total,refreshKey}:Props){
+export function PettyCashPeriod({connection,outletId,start,end,total,count,refreshKey}:Props){
  const [open,setOpen]=useState(false),[rows,setRows]=useState<ClosingExpense[]|null>(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[retry,setRetry]=useState(0);
  useEffect(()=>{
   if(!open)return;
@@ -27,8 +27,8 @@ export function PettyCashPeriod({connection,outletId,start,end,total,refreshKey}
  const detailTotal=rows?.reduce((sum,row)=>sum+row.amount,0);
  return <View style={s.block}>
   <Pressable accessibilityRole="button" accessibilityLabel="Penggunaan petty cash" accessibilityState={{expanded:open}} style={s.heading} onPress={()=>setOpen(v=>!v)}>
-   <View style={{flex:1,minWidth:0,gap:3}}><Text style={s.title}>Penggunaan Petty Cash</Text></View>
-   <View style={{alignItems:'flex-end',gap:3}}><Text style={s.amount}>{rp(total)}</Text><Text style={{color:accent,fontWeight:'800',fontSize:18}}>{open?'⌃':'⌄'}</Text></View>
+   <View style={{flex:1,minWidth:0,gap:3}}><Text style={s.title}>Penggunaan Petty Cash</Text>{count!==undefined&&<Text style={s.muted}>{count} pengeluaran</Text>}</View>
+   <View style={{flexDirection:'row',alignItems:'center',gap:8}}><Text style={s.amount}>{rp(total)}</Text><Text style={{color:accent,fontWeight:'800',fontSize:18}}>{open?'⌃':'⌄'}</Text></View>
   </Pressable>
   {open&&<View style={s.detailPanel}>
    {loading&&<ActivityIndicator color={accent}/>}

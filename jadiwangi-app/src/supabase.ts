@@ -1,3 +1,4 @@
+import {validateFinancePeriod} from './financePeriodValidation';
 import {validateArchiveSummary,type ArchiveSummary} from './archiveSummary';
 import {validateHistoricalCustomers,type HistoricalCustomerSummary} from './historicalCustomers';
 import {validateShiftClosings,type ShiftClosing} from './shiftClosing';
@@ -240,6 +241,12 @@ export async function posOwnerPeriod(c:Connection,outlet:string,start:string,end
  const v=r.data as import('./posPeriod').PosPeriod;
  if(!v||v.outletId!==outlet||v.start!==start||v.end!==end||v.offset!==offset||((method!=='all'||paymentsOnly)&&v.paymentMethod!==method)||!Array.isArray(v.transactions)||!v.financial||!v.counts||Object.values(v.financial).some(n=>!Number.isFinite(n))||Object.values(v.counts).some(n=>!Number.isFinite(n))||(v.financeTransactions!==undefined&&(!Array.isArray(v.financeTransactions)||!Number.isSafeInteger(v.financeTransactionCount)||(v.financeTransactionCount??-1)<0)))throw Error('Laporan periode POS belum valid.');
  return v;
+}
+
+// Owner finance has a distinct paid/internal notes endpoint. No changes to Home/transaction RPCs.
+export async function posOwnerFinancePeriod(c:Connection,outlet:string,start:string,end:string,offset=0,method:import('./posPeriod').FinancePaymentFilter='all'):Promise<import('./posPeriod').PosPeriod>{
+ const db=ensure(c);const r=await db.rpc('jwpos_owner_finance_period',{p_outlet:outlet,p_start:start,p_end:end,p_offset:offset,p_method:method});fail(r.error);
+ return validateFinancePeriod(r.data,outlet,start,end,offset,method);
 }
 
 export type PosStaffAccount={userId:string;username:string|null;legacy:boolean;role:'pegawai'|'super_admin';active:boolean};
