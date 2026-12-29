@@ -1,5 +1,5 @@
 # PRD Jadiwangi POS — Kasir & Operasional Outlet
-**Revisi dokumen 2.25 | 27 Desember 2026 | Kandidat v0.3.7 build 11 untuk uji perangkat**
+**Revisi dokumen 2.26 | 27 Desember 2026 | Kandidat v0.3.7 build 11 untuk uji perangkat**
 Status: kandidat APK internal terhubung ke Supabase; fitur yang dinonaktifkan dan keterbatasan UAT di bawah wajib diperhatikan. Menggantikan rancangan v1.2 (foto order wajib, shift, WhatsApp otomatis dan skema staging lama).
 
 Versi aplikasi ditampilkan kecil di halaman login, Beranda dan pemilih outlet; bersumber dari konfigurasi build. Password login dapat ditampilkan sementara melalui Lihat/Sembunyi, kembali tersembunyi saat login atau aplikasi di latar belakang.
@@ -93,3 +93,7 @@ ID induk adalah nomor HP Indonesia ternormalisasi dalam cakupan pemilik (owner_i
 
 #### Loyal customer dan nota historis (v23, release candidate)
 Crown pada nama hanya berdasarkan flag loyal server untuk nomor WhatsApp ternormalisasi yang tepat. Pembayaran bersih historis yang terekam (bayar dikurangi kembalian) serta pembayaran uang aktual POS yang terkonfirmasi dijumlahkan tanpa mencampurkan nominal laporan pelanggan atau order internal. Batas ketat lebih dari Rp10 juta; Owner internal tidak memperoleh crown. Pegawai melihat simbol crown saja, bukan total pengeluaran pelanggan. Hasil terasosiasi berdasarkan nomor, bukan tebakan dari nama; tidak ada perubahan data historis atau order aktif oleh klien. Jika metadata belum tersedia, fallback hanya pembayaran POS yang sudah terkonfirmasi untuk nomor tepat.
+
+
+### Pemilihan shift — kandidat 29 Desember 2026
+Shift 1 ☀ 07.00–15.00 WIB; Shift 2 ☾ 14.00–21.00 WIB. Setelah login/resume, server memeriksa sesi aktif milik akun dan outlet; jika belum ada slot pegawai memilih shift. Sesi yang sudah dipilih dipulihkan, bukan dibuka lagi otomatis. Untuk lembur, lakukan Closing lalu Mulai Shift Baru dengan akun yang sama dan pilih slot berikutnya. Tidak ada penentuan shift berdasarkan jam overlap. Mutasi operasional memerlukan ID sesi aktif dan WIB hari yang benar. Identitas pegawai dari server/auth, tidak dapat diketik atau diubah. Closing bersifat idempotent dan tidak membuka shift baru sampai pilihan eksplisit. Tidak ada penghapusan histori atau reset saldo petty cash. Kandidat review ini membutuhkan migrasi v28 pada branch Owner; belum APK produksi.

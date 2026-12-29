@@ -5,7 +5,7 @@ import * as SecureStore from 'expo-secure-store';
 import {File} from 'expo-file-system';
 import {validateJpeg} from './evidence';
 import {validateDirectoryResults,type CustomerLookupQuery,type DirectoryCustomer} from './customerDirectory';
-import {guardedMutationData,validateShiftMetadata,type ShiftGuard,type OperationalShift} from './shiftLifecycle';
+import {guardedMutationData,validateShiftMetadata,type ShiftGuard,type OperationalShift,type ShiftSlot} from './shiftLifecycle';
 import {validateMyProduction,type MyProduction} from './myProduction';
 import {MAX_COMPRESSED_EVIDENCE_BYTES} from './evidenceCompression';
 import {normalizeQrisReference,staticQrisDetailsValid,type Book,type Order,type Outlet,type Service,type Evidence,type ReceiptIdentity,type MessageSettings} from './domain';
@@ -87,4 +87,13 @@ export async function posConfirmStaticQris(order:Order,requestId:string,amount:n
  if(result?.id!==order.id||result.payment!=='PAID'||result.method!=='qris'||result.paymentSource!=='qris_static')throw Error('Pembayaran belum dikonfirmasi. Muat ulang nota.');
  if(Platform.OS!=='web'&&evidence.uri.includes('/pos-preview-evidence/'))try{new File(evidence.uri).delete()}catch{}
  return result;
+}
+
+// Null slot is a read/resume; a new session requires an explicit employee choice.
+export async function posSelectShift(outletId:string,expectedDay:string,slot:ShiftSlot|null):Promise<OperationalShift|null>{
+ const r=await db().rpc('jwpos_shift_select',{p_outlet:outletId,p_slot:slot,p_expected_day:expectedDay});fail(r.error);
+ if(r.data===null&&slot===null)return null;
+ const value=validateShiftMetadata(r.data,expectedDay);
+ if(slot!==null&&value.slot!==slot)throw Error('Pilihan shift belum terkonfirmasi.');
+ return value;
 }

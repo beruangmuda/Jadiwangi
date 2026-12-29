@@ -66,3 +66,13 @@ test('malformed shift metadata rejected and owner report values never retained b
  assert.deepEqual(validateShiftMetadata({...first,paymentQRIS:100000,employee:'private'},day),first);
  assert.deepEqual(validateShiftMetadata({...closed,totalCash:200000},day,true,id),closed);
 });
+test('explicit choice refuses operation until selected, records two shifts for one employee without reopening',async()=>{
+ const session=createShiftLifecycle({start:async()=>{throw Error('must never auto start')},close:async()=>closed,clock});
+ assert.throws(()=>session.active('pulomas',day),/Pilih shift/);
+ session.adopt('pulomas',day,{...first,slot:1});assert.equal(session.active('pulomas',day).slot,1);
+ const closedShift=await session.end('pulomas',day,id);assert.equal(closedShift.slot,1);
+ assert.throws(()=>session.active('pulomas',day),/Pilih shift/);
+ session.adopt('pulomas',day,{...next,slot:2});assert.equal(session.active('pulomas',day).slot,2);assert.equal(session.active('pulomas',day).shiftId,id2);
+ assert.throws(()=>session.active('other',day),/Pilih shift/);
+ assert.throws(()=>validateShiftMetadata({...first,slot:3},day),/Pilihan shift/);
+});
