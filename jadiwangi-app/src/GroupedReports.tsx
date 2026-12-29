@@ -5,13 +5,14 @@ import {ActivityIndicator,AppState,BackHandler,Platform,Pressable,StyleSheet,Tex
 import {payrollColors as c,formatPayrollRupiah as rp} from './PayrollScreen';
 import {jakartaMonth,summarizeYear,type Book,type MonthRecord} from './data';
 import type {Outlet,LedgerEntry} from './finance';
-import {ExpenseReportScreen} from './ExpenseReportScreen';
+import {ExpensePeriodReport} from './ExpensePeriodReport';
+import type {ExpensePeriod,ExpenseNotes,PatternMonths} from './expensePeriod';
 import {EmployeeSalaryTrend} from './EmployeeSalaryTrend';
 import {BusinessOverview} from './BusinessOverview';
 import {moveMonth,shiftReportDate,formatReportDate} from './expenseReport';
 import {jakartaDate} from './finance';
 import {ReportCalendar,ReportDateField} from './ReportCalendar';
-import {posOwnerReport,watchPosOwnerToday,readOrWrite,listMonthlyLedger,listExpenseReport,type Connection} from './supabase';
+import {posOwnerReport,watchPosOwnerToday,readOrWrite,listMonthlyLedger,type Connection} from './supabase';
 import {annualRecorded,yoyPercent,type PosReport} from './liveReports';
 import {PosPeriodReport} from './PosPeriodReport';
 import {ProductPeriodReport} from './ProductPeriodReport';
@@ -51,14 +52,14 @@ type Bundle={scope:string;pos:PosReport;book:Book;rows:LedgerEntry[]};
 export function GroupedReports({page:open,onPageChange,connection,outlet,year,onYearChange,book,refreshKey,saveMonth,demo,onPullPayroll}:Props){
  const [workMode,setWorkMode]=useState<'month'|'range'>('month'),[workRange,setWorkRange]=useState({start:jakartaMonth()+'-01',end:jakartaDate()}),[draftStart,setDraftStart]=useState(jakartaMonth()+'-01'),[draftEnd,setDraftEnd]=useState(jakartaDate()),[workCalendar,setWorkCalendar]=useState<'start'|'end'|null>(null);
  const [employee,setEmployee]=useState(''),[employeeOpen,setEmployeeOpen]=useState(false);
- const [financeSelection,setFinanceSelection]=useState<PeriodSelection>({mode:'today'}),[transactionSelection,setTransactionSelection]=useState<PeriodSelection>({mode:'today'}),[productSelection,setProductSelection]=useState<PeriodSelection>({mode:'month'}),[customerSelection,setCustomerSelection]=useState<PeriodSelection>({mode:'month'}),[closingSelection,setClosingSelection]=useState<PeriodSelection>({mode:'today'});
+ const [financeSelection,setFinanceSelection]=useState<PeriodSelection>({mode:'today'}),[transactionSelection,setTransactionSelection]=useState<PeriodSelection>({mode:'today'}),[productSelection,setProductSelection]=useState<PeriodSelection>({mode:'month'}),[customerSelection,setCustomerSelection]=useState<PeriodSelection>({mode:'month'}),[closingSelection,setClosingSelection]=useState<PeriodSelection>({mode:'today'}),[expenseSelection,setExpenseSelection]=useState<PeriodSelection>({mode:'month'}),[expenseMonths,setExpenseMonths]=useState<PatternMonths>(3);
  const todayMonth=jakartaMonth(),currentYear=Number(todayMonth.slice(0,4)),[chosenMonth,setChosenMonth]=useState(todayMonth),[result,setResult]=useState<Bundle|null>(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[online,setOnline]=useState(false),[retry,setRetry]=useState(0);
  const month=chosenMonth.startsWith(String(year)+'-')?chosenMonth:year===currentYear?todayMonth:year+'-12';
  const scope=JSON.stringify([connection?.endpoint,connection?.token,outlet?.id,year,month]);
  const bundleCache=useRef(new ReportCache<Bundle>(8));
  const posCache=useRef(new ReportCache<PosPeriod>(16)),archiveCache=useRef(new ReportCache<ArchiveSummary>(8)),historyCache=useRef(new ReportCache<HistoricalCustomerSummary>(8));
  const [financePayment,setFinancePayment]=useState<FinancePaymentFilter>('all');
- const closingCache=useRef(new ReportCache<ClosingPage>(8));
+ const closingCache=useRef(new ReportCache<ClosingPage>(8)),expenseCache=useRef(new ReportCache<ExpensePeriod>(8)),expenseNotesCache=useRef(new ReportCache<ExpenseNotes>(12));
  const productCache=useRef(new ReportCache<ProductPeriod>(8)),customerCache=useRef(new ReportCache<CustomerPeriod>(8)),customerNotesCache=useRef(new ReportCache<CustomerNotesPage>(12));
  const activeGroup=groups.find(g=>g.id===open);
  const needsBundle=!open||['salary','cogs'].includes(open);
@@ -98,7 +99,6 @@ export function GroupedReports({page:open,onPageChange,connection,outlet,year,on
  },[connection?.endpoint,connection?.token,outlet?.id,year,month,refreshKey,retry,demo,needsBundle]);
  const nextMonth=(m:string)=>{setChosenMonth(m);const y=Number(m.slice(0,4));if(y!==year)onYearChange(y)};
  const loadYearLedger=useCallback(async(_id:string,start:string,end:string)=>rows.filter(r=>r.business_date>=start&&r.business_date<end),[rows]);
- const expenseLoad=useCallback((ids:string[],start:string,end:string)=>{if(!connection)throw Error('Hubungkan Supabase');return listExpenseReport(connection,ids,start,end)},[connection]);
  const hasData=!!valid;
  async function changeMonthly(complete:boolean,newRent?:number|null){
   if(!saveMonth||saving)return;setSaving(true);setSaveNotice('');
@@ -135,10 +135,11 @@ export function GroupedReports({page:open,onPageChange,connection,outlet,year,on
  {groups.map(g=><Pressable key={g.id} accessibilityRole="button" accessibilityLabel={g.name} style={[s.group,s.groupHead]} onPress={()=>onPageChange(g.id)}><View style={s.icon}><Text style={{color:pink,fontWeight:'800',fontSize:12}}>{g.icon}</Text></View><Text style={[s.groupTitle,{flex:1}]}>{g.name}</Text><Text style={s.chevron}>›</Text></Pressable>)}
  </>:<><View style={s.detailHeader}>
  <Pressable accessibilityRole="button" accessibilityLabel="Kembali ke Laporan" onPress={()=>onPageChange(null)} style={s.back}><Text style={s.backArrow}>‹</Text><Text style={s.backText}>Laporan</Text></Pressable>
- <View style={s.row}><Text accessibilityRole="header" style={[s.title,{flex:1}]}>{activeGroup.name}</Text><Text style={s.muted}>{outlet?.name??''}</Text></View>
+ <View style={s.row}><Text accessibilityRole="header" style={[s.title,{flex:1}]}>{activeGroup.id==='expenses'?'Laporan Pengeluaran':activeGroup.name}</Text><Text style={s.muted}>{outlet?.name??''}</Text></View>
  </View>
  {[activeGroup].map(g=><View key={g.id} style={s.reportPage}>
- {g.id==='expenses'&&<><Text style={s.hint}>Pengeluaran manual · Petty cash POS di Keuangan.</Text><ExpenseReportScreen embedded externalRefreshKey={pos?.checkedAt} demo={demo} outlet={outlet} demoRows={(book.ledger??[]).map(r=>({...r,outlet_id:outlet?.id??''}))} load={connection&&!demo?expenseLoad:undefined}/></>}
+ {g.id==='expenses'&&<ExpensePeriodReport key={outlet?.id??'none'} connection={connection} outlet={outlet} demo={demo} demoRows={(book.ledger??[]).map(r=>({...r,outlet_id:outlet?.id??''}))} selection={expenseSelection} onSelection={setExpenseSelection} months={expenseMonths} onMonths={setExpenseMonths} cache={expenseCache.current} notesCache={expenseNotesCache.current} refreshKey={refreshKey}/>}
+
  {g.id==='salary'&&<>
  <Text style={s.value}>Periode produktivitas</Text><View style={{flexDirection:'row',gap:6}}>{([{mode:'month',label:'Bulanan'},{mode:'range',label:'Rentang Tanggal'}] as const).map(opt=><Pressable key={opt.mode} accessibilityRole="button" accessibilityState={{selected:workMode===opt.mode}} onPress={()=>chooseWorkMode(opt.mode)} style={[s.button,{flex:1,minHeight:42},workMode===opt.mode&&{backgroundColor:pink,borderColor:pink}]}><Text style={[s.btnText,workMode===opt.mode&&{color:'#18111C'}]}>{opt.label}</Text></Pressable>)}</View>
  {workMode==='month'?period():<View style={s.block}><ReportDateField target="start" date={draftStart} onPress={()=>setWorkCalendar('start')}/><ReportDateField target="end" date={draftEnd} onPress={()=>setWorkCalendar('end')}/><Btn label="Terapkan periode" disabled={draftStart>draftEnd||draftEnd>jakartaDate()} onPress={()=>setWorkRange({start:draftStart,end:draftEnd})}/><Text style={s.hint}>{formatReportDate(workRange.start)} – {formatReportDate(workRange.end)} · WIB</Text><ReportCalendar visible={workCalendar!==null} target={workCalendar??'start'} start={draftStart} end={draftEnd} today={jakartaDate()} onSelect={pickWorkDate} onClose={()=>setWorkCalendar(null)}/></View>}

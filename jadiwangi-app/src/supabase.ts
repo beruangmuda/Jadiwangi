@@ -1,3 +1,4 @@
+import {validateExpensePeriod,validateExpenseNotes,type ExpenseCategoryKey,type ExpensePeriod,type ExpenseNotes,type PatternMonths} from './expensePeriod';
 import {validateClosingPage,validateClosingDetail,type ClosingPage,type ClosingDetail} from './closingPeriod';
 import {validateCustomerPeriod,validateCustomerNotes,validateCustomerNoteDetail,type CustomerPeriod,type CustomerNotesPage,type CustomerNoteDetail} from './customerPeriod';
 import {validateProductPeriod,type ProductPeriod} from './productPeriod';
@@ -314,4 +315,11 @@ export async function posOwnerClosingPeriod(c:Connection,outlet:string,start:str
 }
 export async function posOwnerClosingDetail(c:Connection,outlet:string,day:string,shiftId:string|null):Promise<ClosingDetail>{
  const r=await ensure(c).rpc('jwpos_owner_closing_detail',{p_outlet:outlet,p_day:day,p_shift:shiftId});fail(r.error);return validateClosingDetail(r.data,outlet,day,shiftId);
+}
+
+export async function ownerExpensePeriod(c:Connection,outlet:string,start:string,end:string,months:PatternMonths):Promise<ExpensePeriod>{
+ const {db}=await auth(c);const r=await db.rpc('jw2_expense_report',{p_outlet:outlet,p_start:start,p_end:end,p_months:months});fail(r.error);return validateExpensePeriod(r.data,outlet,start,end,months);
+}
+export async function ownerExpenseNotes(c:Connection,outlet:string,start:string,end:string,category:ExpenseCategoryKey,offset:number):Promise<ExpenseNotes>{
+ const {db}=await auth(c);const r=await db.rpc('jw2_expense_report_notes',{p_outlet:outlet,p_start:start,p_end:end,p_category:category,p_offset:offset});fail(r.error);return validateExpenseNotes(r.data,outlet,start,end,category,offset);
 }
