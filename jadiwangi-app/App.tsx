@@ -40,7 +40,7 @@ const width=useWindowDimensions().width,desktop=Platform.OS==='web'&&width>=1100
 const businessDay=useJakartaDay(),attemptedDay=useRef(businessDay);
 const [databaseOpen,setDatabaseOpen]=useState(false),[employeeOpen,setEmployeeOpen]=useState(false);
 const [voiceBusy,setVoiceBusy]=useState(false),[outletOpen,setOutletOpen]=useState(false);
-const [tab,setTab]=useState<Tab>(livePilot?'Setelan':'Beranda'),[book,setBook]=useState<Book>(emptyBook),[demoBooks,setDemoBooks]=useState<Record<string,Book>>(makeDemoBooks),[demoOutletId,setDemoOutletId]=useState(demoOutlets[0].id);
+const [tab,setTab]=useState<Tab>(livePilot?'Setelan':'Beranda'),[book,setBook]=useState<Book>(emptyBook),[demoBooks,setDemoBooks]=useState<Record<string,Book>>(()=>livePilot?{}:makeDemoBooks()),[demoOutletId,setDemoOutletId]=useState(demoOutlets[0].id);
 const [connection,setConnection]=useState<Connection|null>(null),[field,setField]=useState<Connection>(defaultConnection),[email,setEmail]=useState(''),[password,setPassword]=useState('');
 const [outlets,setOutlets]=useState<Outlet[]>([]),[outlet,setOutlet]=useState<Outlet|undefined>(),[outletName,setOutletName]=useState('');
 const [demo,setDemo]=useState(false),[initializing,setInitializing]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[updated,setUpdated]=useState('');

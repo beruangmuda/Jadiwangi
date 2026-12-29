@@ -5,9 +5,11 @@ import {ReportCalendar,ReportDateField} from './ReportCalendar';
 import {FilterDropdown} from './FilterDropdown';
 import {NotaTransactionRow} from './NotaTransactionRow';
 import {PettyCashPeriod} from './PettyCashPeriod';
+import {ArchivePeriodReport} from './ArchivePeriodReport';
+import type {ArchivePeriod} from './archivePeriod';
 import {detailColors as d,detailSurface} from './detailTheme';
 import {jakartaDate,type Outlet} from './finance';
-import {posOwnerPeriod,posOwnerFinancePeriod,watchPosOwnerToday,type Connection} from './supabase';
+import {posOwnerPeriod,posOwnerFinancePeriod,ownerArchivePeriod,watchPosOwnerToday,type Connection} from './supabase';
 import type {ReportCache} from './reportCache';
 import {resolvePosPeriod,POS_PERIOD_OPTIONS,POS_PAYMENT_OPTIONS,POS_REPORT_FILTER_FLEX,FINANCE_PAYMENT_OPTIONS,financeNoteCount,posReportFilters,type PosReportKind,type PaymentFilter,type FinancePaymentFilter,type PeriodSelection,type PeriodMode,type PosPeriod} from './posPeriod';
 import {paymentTimingLabel} from './shiftClosing';
@@ -18,8 +20,8 @@ function Row({label,value,detail=false}:{label:string;value:string;detail?:boole
 function ReceiptIcon(){return <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={s.receiptBadge}><View style={s.receiptOutline}><View style={s.receiptLine}/><View style={s.receiptLine}/><View style={[s.receiptLine,{width:6}]}/></View></View>}
 function Volume({label,value,unit,stacked}:{label:string;value:number;unit:string;stacked:boolean}){return <View style={[s.volume,stacked&&{flexGrow:0,flexBasis:'auto'}]}><Text style={s.volumeLabel}>{label}</Text><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.65} style={s.volumeNumber}>{qty(value)} <Text style={s.volumeUnit}>{unit}</Text></Text></View>}
 function Metric({label,value,caption,highlight=false,full=false}:{label:string;value:string;caption?:string;highlight?:boolean;full?:boolean}){return <View style={[s.metric,highlight&&s.highlight,full&&{flexGrow:0,flexBasis:"auto"}]}><Text style={s.label}>{label}</Text><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.65} style={[s.big,highlight&&{color:accent}]}>{value}</Text>{caption&&<Text style={s.muted}>{caption}</Text>}</View>}
-type Props={kind:PosReportKind;archive?:React.ReactNode;cache?:ReportCache<PosPeriod>;paymentOverride?:FinancePaymentFilter;onPaymentChange?:(value:FinancePaymentFilter)=>void;selection:PeriodSelection;onSelection:(p:PeriodSelection)=>void;connection?:Connection;outlet?:Outlet;demo:boolean;refreshKey:string};
-export function PosPeriodReport({kind,archive,selection,onSelection,connection,outlet,demo,refreshKey,cache,paymentOverride,onPaymentChange}:Props){
+type Props={kind:PosReportKind;archiveCache?:ReportCache<ArchivePeriod>;cache?:ReportCache<PosPeriod>;paymentOverride?:FinancePaymentFilter;onPaymentChange?:(value:FinancePaymentFilter)=>void;selection:PeriodSelection;onSelection:(p:PeriodSelection)=>void;connection?:Connection;outlet?:Outlet;demo:boolean;refreshKey:string};
+export function PosPeriodReport({kind,archiveCache,selection,onSelection,connection,outlet,demo,refreshKey,cache,paymentOverride,onPaymentChange}:Props){
  const [today,setToday]=useState(jakartaDate),period=resolvePosPeriod(today,selection),[expanded,setExpanded]=useState(false),[calendar,setCalendar]=useState<'start'|'end'|null>(null),[start,setStart]=useState(period.start),[end,setEnd]=useState(period.end),[offset,setOffset]=useState(0),[detail,setDetail]=useState<string|null>(null),[notesOpen,setNotesOpen]=useState(false),[retry,setRetry]=useState(0),[error,setError]=useState(''),[loading,setLoading]=useState(false),[result,setResult]=useState<{scope:string;data:PosPeriod}|null>(null);
  const [localPayment,setLocalPayment]=useState<FinancePaymentFilter>('all'),[paymentExpanded,setPaymentExpanded]=useState(false);
  const payment=paymentOverride??localPayment;function setPayment(value:FinancePaymentFilter){setLocalPayment(value);onPaymentChange?.(value)}
@@ -40,7 +42,13 @@ export function PosPeriodReport({kind,archive,selection,onSelection,connection,o
   async function load(){if(!live)return;setToday(jakartaDate());if(busy){pending=true;return}busy=true;setLoading(true);try{const data=dedicated?await posOwnerFinancePeriod(connection!,outlet!.id,period.start,period.end,offset,method):await posOwnerPeriod(connection!,outlet!.id,period.start,period.end,offset,method==='owner_internal'?'all':method,paymentsOnly);if(live){cache?.set(scope,data);if(keepSummary){cache?.set(summaryScope,data);setLastSummary({scope:summaryScope,data})}setResult({scope,data});setError('')}}catch(e){if(live)setError(e instanceof Error?e.message:'Laporan gagal dimuat.')}finally{busy=false;if(live)setLoading(false);if(pending&&live){pending=false;void load()}}}
   void load();let unsub=()=>{};try{unsub=watchPosOwnerToday(connection,outlet.id,()=>void load(),()=>{})}catch{};const timer=setInterval(()=>void load(),30000),app=AppState.addEventListener('change',st=>{if(st==='active')void load()});return()=>{live=false;unsub();clearInterval(timer);app.remove()};
  },[connection?.endpoint,connection?.token,outlet?.id,period.start,period.end,offset,method,paymentsOnly,retry,refreshKey,demo]);
+ const [archiveResult,setArchiveResult]=useState<{scope:string;data:ArchivePeriod}|null>(null),[archiveError,setArchiveError]=useState<{scope:string;msg:string}|null>(null),[archiveRetry,setArchiveRetry]=useState(0);
+ const aScope=JSON.stringify([connection?.endpoint,connection?.token,outlet?.id,period.start,period.end]),archiveData=archiveResult?.scope===aScope?archiveResult.data:archiveCache?.get(aScope)??null;
+ const archiveFailure=archiveError?.scope===aScope?archiveError.msg:'';
+ useEffect(()=>{if(!connection||!outlet||demo||(!dedicated&&!transactions))return;let live=true;setArchiveError(null);void ownerArchivePeriod(connection,outlet.id,period.start,period.end,null).then(v=>{if(live){archiveCache?.set(aScope,v);setArchiveResult({scope:aScope,data:v})}}).catch(e=>{if(live)setArchiveError({scope:aScope,msg:e instanceof Error?e.message:'Histori belum dimuat.'})});return()=>{live=false}},[aScope,dedicated,transactions,refreshKey,archiveRetry,demo,summary?.checkedAt]);
  const f=summary?.financial,n=summary?.counts;
+ const combined=n&&archiveData?{orders:n.orders+archiveData.count,kg:n.kg+archiveData.kg,pcs:n.pcs+archiveData.pcs,meters:n.meters+archiveData.meters}:null;
+
  const stacked=width<350||fontScale>1.25;
  // Dedicated finance lists paid receipts by payment date and internal notes by order date.
  const list=isFinance?(data?.financeTransactions??data?.transactions??[]):(data?.transactions??[]);
@@ -58,29 +66,32 @@ export function PosPeriodReport({kind,archive,selection,onSelection,connection,o
  <Text style={[s.muted,{color:accent,fontWeight:'700'}]}>{period.label} · WIB</Text>
  {!connection||!outlet||demo?<Text style={s.muted}>Pilih outlet terhubung untuk melihat transaksi POS asli.</Text>:!summary&&!error?<><ActivityIndicator color={accent}/><Text style={s.muted}>Memuat data periode ini…</Text></>:null}
  {!!error&&<View style={{gap:6}}><Text accessibilityRole="alert" style={{color:c.danger,fontSize:12}}>{data?'Data terakhir · ':''}{error}</Text><Button label="Muat ulang" onPress={()=>setRetry(v=>v+1)}/></View>}
- {dedicated&&summary&&f&&<><View style={[s.grid,stacked&&s.stack]}><Metric label="Omzet" caption="Berdasarkan tanggal order" value={rp(f.turnover)} full={stacked}/><Metric label="Pemasukan Bersih" caption="QRIS + Tunai diterima" value={rp(f.received)} highlight full={stacked}/></View>
+ {dedicated&&summary&&f&&<><View style={[s.grid,stacked&&s.stack]}><Metric label="Omzet POS" caption="Berdasarkan tanggal order" value={rp(f.turnover)} full={stacked}/><Metric label="Pemasukan Bersih POS" caption="QRIS + Tunai diterima" value={rp(f.received)} highlight full={stacked}/></View>
  <View style={{gap:6}}><Text style={s.label}>Metode Pembayaran</Text><View style={[s.methodRow,stacked&&{flexWrap:'wrap'}]}>{FINANCE_PAYMENT_OPTIONS.map(opt=><Pressable key={opt.value} accessibilityRole="button" accessibilityLabel={'Filter '+opt.label} accessibilityState={{selected:method===opt.value}} style={[s.method,stacked&&{flexBasis:'47%'},method===opt.value&&s.methodActive]} onPress={()=>{if(method!==opt.value){setPayment(opt.value);setOffset(0);setDetail(null)}}}><Text style={[s.methodLabel,method===opt.value&&{color:'#DDCCFF'}]}>{opt.label}</Text><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.7} style={[s.methodValue,method===opt.value&&{color:'#DDCCFF'}]}>{opt.value==='all'?qty(financeNoteCount(f,'all'))+' nota':opt.value==='qris'?rp(f.qris):opt.value==='cash'?rp(f.cash):qty(f.ownerInternalCount??0)+' internal'}</Text></Pressable>)}</View></View>
  </>}
- {transactions&&<Text style={s.muted}>Transaksi POS · berdasarkan tanggal order</Text>}
- {transactions&&summary&&n&&<>
+ {transactions&&<Text style={s.muted}>{archiveData?'Transaksi POS + arsip · tanggal order':archiveFailure?'POS saja · arsip belum dimuat':'Memuat histori nota…'}</Text>}
+ {(transactions||dedicated)&&!!archiveFailure&&<Pressable accessibilityRole="button" onPress={()=>setArchiveRetry(v=>v+1)}><Text style={{color:c.danger,fontSize:12}}>Arsip belum dimuat · coba lagi</Text></Pressable>}
+ {transactions&&archiveData&&archiveData.withheld>0&&<Text style={{fontSize:12,color:c.danger}}>{qty(archiveData.withheld)} nota arsip overlap, tidak dijumlahkan.</Text>}
+ {transactions&&summary&&n&&(combined||archiveFailure)&&<>
  <Pressable accessibilityRole="button" accessibilityLabel="Jumlah Nota Transaksi, Detail" accessibilityState={{expanded:notesOpen}} onPress={()=>{setNotesOpen(v=>!v);setDetail(null)}} style={s.transactionHero}>
  <ReceiptIcon/><View style={{flex:1,minWidth:0,gap:4}}><Text style={s.label}>Jumlah Nota Transaksi</Text><Text style={s.heroDetail}>{notesOpen?'Tutup ⌃':'Detail ⌄'}</Text></View>
- <View style={s.heroCount}><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.6} style={s.heroNumber}>{qty(n.orders)} <Text style={s.heroUnit}>nota</Text></Text></View>
+ <View style={s.heroCount}><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.6} style={s.heroNumber}>{qty((combined??n).orders)} <Text style={s.heroUnit}>nota</Text></Text></View>
  </Pressable>
- <View style={[s.grid,stacked&&s.stack]}><Volume label={'Jumlah\nKiloan'} value={n.kg} unit="kg" stacked={stacked}/><Volume label={'Jumlah\nSatuan'} value={n.pcs} unit="pcs" stacked={stacked}/><Volume label={'Jumlah\nKarpet / Gorden'} value={n.meters} unit="m" stacked={stacked}/></View>
+ <View style={[s.grid,stacked&&s.stack]}><Volume label={'Jumlah\nKiloan'} value={(combined??n).kg} unit="kg" stacked={stacked}/><Volume label={'Jumlah\nSatuan'} value={(combined??n).pcs} unit="pcs" stacked={stacked}/><Volume label={'Jumlah\nKarpet / Gorden'} value={(combined??n).meters} unit="m" stacked={stacked}/></View>
  </>}
  {!dedicated&&data&&f&&n&&(isFinance?<><Metric label={method==='all'?('Pemasukan POS · tgl bayar'):method==='cash'?'Pemasukan Cash':'Pemasukan QRIS'} value={rp(f.received)} highlight full/>{method==='all'&&!paymentsOnly?<><View style={[s.grid,stacked&&s.stack]}><Metric label="Omzet POS · tgl order" value={rp(f.turnover)} full={stacked}/><Metric label="Belum lunas · tgl order" value={rp(f.outstanding)} full={stacked}/></View><Row label="Tunai" value={rp(f.cash)}/><Row label="QRIS" value={rp(f.qris)}/>{typeof f.ownerInternalCount==='number'&&f.ownerInternalCount>0&&<Row label={'Link Aja · '+qty(f.ownerInternalCount)+' order (bukan pemasukan)'} value={typeof f.ownerInternalValue==='number'?'Tarif '+rp(f.ownerInternalValue):'—'}/>}{connection&&outlet&&<PettyCashPeriod key={outlet.id+'|'+period.start+'|'+period.end} connection={connection} outletId={outlet.id} start={period.start} end={period.end} total={f.pettySpent} refreshKey={refreshKey+'|'+data.checkedAt}/>}</>:method==='all'&&paymentsOnly?<><Row label="Cash" value={rp(f.cash)}/><Row label="QRIS" value={rp(f.qris)}/></>:null}<Row label="Pembayaran" value={qty(f.payments)+' transaksi'}/></>:null)}
  {summary&&(!transactions||notesOpen)&&<View style={{gap:8}}>
  {!transactions&&<Pressable accessibilityRole="button" accessibilityLabel={dedicated?"Nota Pembayaran Transaksi":"Nota transaksi"} accessibilityState={{expanded:notesOpen}} onPress={()=>{setNotesOpen(v=>!v);setDetail(null)}} style={[s.block,s.row,{minHeight:dedicated?64:44}]}><View style={{flex:1,minWidth:0,gap:3}}><Text style={s.label}>{dedicated?"Nota Pembayaran Transaksi":"Nota transaksi"}</Text>{dedicated&&f&&<Text style={s.muted}>{method==='all'?qty(f.payments)+' lunas · '+qty(f.ownerInternalCount??0)+' internal':method==='owner_internal'?'Internal · tanpa pemasukan':qty(totalNotes)+' pembayaran'}</Text>}</View><Text style={[s.muted,{color:accent,fontWeight:'700'}]}>{qty(totalNotes)} nota</Text><Text style={{color:accent,fontWeight:'800',fontSize:18}}>{notesOpen?'⌃':'⌄'}</Text></Pressable>}
  {notesOpen&&<View style={s.detailPanel}>
  {isFinance&&!dedicated&&<Text style={[s.muted,s.detailMuted]}>{(method!=='all'||paymentsOnly)?'Tanggal bayar':hasFinanceUnion?'Tanggal order / bayar':'Tanggal order'}</Text>}
- {transactions&&<View style={s.row}><Text style={[s.label,s.detailValue]}>Nota Transaksi</Text><Text style={[s.muted,s.detailMuted]}>{qty(totalNotes)} nota</Text></View>}
+ {transactions&&<View style={s.row}><Text style={[s.label,s.detailValue]}>Nota Transaksi POS</Text><Text style={[s.muted,s.detailMuted]}>{qty(totalNotes)} nota</Text></View>}
  {!data?error?<Text style={[s.muted,s.detailMuted]}>Nota belum dapat dimuat. Coba muat ulang.</Text>:<><ActivityIndicator color={accent}/><Text style={[s.muted,s.detailMuted]}>Memuat nota…</Text></>:!list.length?<Text style={[s.muted,s.detailMuted]}>Belum ada transaksi POS pada periode ini.</Text>:list.map(o=><NotaTransactionRow key={o.id} o={o} expanded={detail===o.id} onToggle={()=>setDetail(detail===o.id?null:o.id)} connection={connection} outletId={outlet?.id} finance={isFinance} transactionReport={transactions} paymentTimingLabel={dedicated?paymentTimingLabel(o.paymentTiming??null):undefined}/>)}
  {data&&(totalNotes>25||offset>0)&&<View style={s.row}><Button label="‹ Sebelumnya" disabled={loading||offset===0} onPress={()=>{setOffset(Math.max(0,offset-25));setDetail(null)}}/><Text style={[s.muted,s.detailMuted]}>{list.length?offset+1+'–'+Math.min(offset+list.length,totalNotes):'0 nota'}</Text><Button label="Berikutnya ›" disabled={loading||offset+list.length>=totalNotes} onPress={()=>{setOffset(offset+25);setDetail(null)}}/></View>}
  </View>}
- {transactions&&notesOpen&&archive}
+ {transactions&&notesOpen&&archiveData&&connection&&outlet&&<ArchivePeriodReport key={aScope} connection={connection} outletId={outlet.id} summary={archiveData} finance={false} refreshKey={refreshKey}/>}
  </View>}
- {transactions&&!summary&&!!error&&archive}
+ {transactions&&!summary&&!!error&&archiveData&&connection&&outlet&&<ArchivePeriodReport key={aScope} connection={connection} outletId={outlet.id} summary={archiveData} finance={false} refreshKey={refreshKey}/>}
+ {dedicated&&archiveData&&connection&&outlet&&<ArchivePeriodReport key={aScope} connection={connection} outletId={outlet.id} summary={archiveData} finance refreshKey={refreshKey}/>}
  {dedicated&&summary&&f&&connection&&outlet&&<PettyCashPeriod key={outlet.id+'|'+period.start+'|'+period.end} connection={connection} outletId={outlet.id} start={period.start} end={period.end} total={f.pettySpent} count={f.pettyCount} refreshKey={refreshKey+'|'+summary.checkedAt}/> }
  {loading&&summary&&<Text style={s.muted}>Memperbarui data…</Text>}
  </View>

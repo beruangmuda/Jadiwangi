@@ -1,3 +1,4 @@
+import {validateArchivePeriod,validateArchiveNoteDetail,type ArchivePeriod,type ArchiveNoteDetail} from './archivePeriod';
 import {validateCogsMonth,type CogsMonth} from './cogsProfitability';
 import {validateExpensePeriod,validateExpenseNotes,type ExpenseCategoryKey,type ExpensePeriod,type ExpenseNotes,type PatternMonths} from './expensePeriod';
 import {validateClosingPage,validateClosingDetail,type ClosingPage,type ClosingDetail} from './closingPeriod';
@@ -333,4 +334,11 @@ export async function ownerReviewCogs(c:Connection,outlet:string,month:string,fi
 }
 export async function ownerSetCogsTarget(c:Connection,outlet:string,target:number):Promise<void>{
  const db=ensure(c);const r=await db.rpc('jwpos_owner_cogs_target',{p_outlet:outlet,p_target:target});fail(r.error);if(r.data!==true)throw Error('Target belum tersimpan.');
+}
+
+export async function ownerArchivePeriod(c:Connection,outlet:string,start:string,end:string,offset:number|null=null):Promise<ArchivePeriod>{
+ const db=ensure(c);const r=await db.rpc('jwpos_owner_archive_period',{p_outlet:outlet,p_start:start,p_end:end,p_offset:offset});fail(r.error);return validateArchivePeriod(r.data,outlet,start,end,offset);
+}
+export async function ownerArchiveNoteDetail(c:Connection,outlet:string,start:string,end:string,key:string):Promise<ArchiveNoteDetail>{
+ const db=ensure(c);const r=await db.rpc('jwpos_owner_archive_note_detail',{p_outlet:outlet,p_start:start,p_end:end,p_key:key});fail(r.error);return validateArchiveNoteDetail(r.data,outlet,key);
 }
