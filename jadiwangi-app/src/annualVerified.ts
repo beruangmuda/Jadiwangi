@@ -5,7 +5,7 @@ import type {PosReport} from './liveReports.ts';
 import type {ArchivePeriod} from './archivePeriod.ts';
 import {calcBusinessReport,classifyCost} from './businessReport.ts';
 /** Authoritative snapshot months are never silently overwritten by partial
- * order data. Archive-only months supplement missing omzet, not cash received. */
+ * order data. Archive-only months supplement missing omzet and Owner-classified cash by note date when expenses are complete. */
 export function annualVerified(year:number,months:readonly MonthlyReport[],book:Book,rows:readonly LedgerEntry[],todayMonth:string,pos:Pick<PosReport,'monthly'|'firstOrderDate'|'firstPettyDate'>,archive:ArchivePeriod){
  const prefix=String(year)+'-',end=prefix+'12'<todayMonth?prefix+'12':todayMonth;
  const history=new Map((book.summaries??[]).filter(h=>h.month.startsWith(prefix)&&h.month<=end).map(h=>[h.month,h]));
@@ -34,11 +34,12 @@ export function annualVerified(year:number,months:readonly MonthlyReport[],book:
   const currentExpenses=calc.expenses+(m.payrollNet??0)+(usesPetty?p?.pettySpent??0:0);
   if(manual.some(r=>r.kind==='expense')||m.payrollNet!==null||p?.pettyCount){expenses+=currentExpenses;expensesKnown=true;}
   if(archivePresent||financialPos||manual.length||m.payrollNet!==null||oldRevenue!==null)recorded++;
-  // Only matched, closed, verified months contribute to net; archived paid snapshots
-  // never substitute actual settlement dates. Current-month data remains recorded only.
+  // Only matched, closed, verified months contribute to net. Owner's archive
+  // reporting convention counts recorded payments as cash on the note date.
   const posFull=usesPos&&firstOrder!<=m.month+'-01';
-  if(m.month<todayMonth&&m.payrollComplete&&m.payrollNet!==null&&reviewed.has(m.month)&&!archivePresent&&!archiveOverlap&&(posFull||oldRevenue!==null)){
-   net+=(posFull?(p?.received??0)+(legacyIncome.length?oldRevenue??0:0):oldRevenue??0)-currentExpenses;netKnown=true;complete++;
+  if(m.month<todayMonth&&m.payrollComplete&&m.payrollNet!==null&&reviewed.has(m.month)&&!archiveOverlap&&!(archivePresent&&oldRevenue!==null)&&(posFull||oldRevenue!==null||archivePresent)){
+   const received=archivePresent?a!.paid+(p?.received??0):posFull?(p?.received??0)+(legacyIncome.length?oldRevenue??0:0):oldRevenue??0;
+   net+=received-currentExpenses;netKnown=true;complete++;
   }
  }
  const targets=[...(book.summaries??[]).map(h=>({month:h.month,rent:h.annualRent,priority:0})),...book.months.map(h=>({month:h.month,rent:h.annualRent,priority:1}))].filter(x=>x.month.startsWith(prefix)&&x.month<=end&&x.rent!=null).sort((a,b)=>b.month.localeCompare(a.month)||b.priority-a.priority);

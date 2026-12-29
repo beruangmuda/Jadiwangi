@@ -1,3 +1,4 @@
+import {validateUnifiedPeriod} from './unifiedPeriod';
 import {validateArchivePeriod,validateArchiveNoteDetail,type ArchivePeriod,type ArchiveNoteDetail} from './archivePeriod';
 import {validateCogsMonth,type CogsMonth} from './cogsProfitability';
 import {validateExpensePeriod,validateExpenseNotes,type ExpenseCategoryKey,type ExpensePeriod,type ExpenseNotes,type PatternMonths} from './expensePeriod';
@@ -341,4 +342,8 @@ export async function ownerArchivePeriod(c:Connection,outlet:string,start:string
 }
 export async function ownerArchiveNoteDetail(c:Connection,outlet:string,start:string,end:string,key:string):Promise<ArchiveNoteDetail>{
  const db=ensure(c);const r=await db.rpc('jwpos_owner_archive_note_detail',{p_outlet:outlet,p_start:start,p_end:end,p_key:key});fail(r.error);return validateArchiveNoteDetail(r.data,outlet,key);
+}
+
+export async function ownerUnifiedPeriod(c:Connection,outlet:string,start:string,end:string,kind:'finance'|'transactions',method:import('./posPeriod').FinancePaymentFilter,offset:number):Promise<import('./posPeriod').PosPeriod>{
+ const db=ensure(c);const r=await db.rpc('jwpos_owner_unified_period',{p_outlet:outlet,p_start:start,p_end:end,p_kind:kind,p_method:method,p_offset:offset});fail(r.error);return validateUnifiedPeriod(r.data,outlet,start,end,kind,method,offset);
 }

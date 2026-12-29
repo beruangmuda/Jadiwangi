@@ -1,5 +1,5 @@
 # PRD Jadiwangi App — Owner / Operasional & Keuangan
-**Revisi dokumen 2.22 | 29 Desember 2026 | Kandidat halaman laporan baru (APK belum dibangun)**
+**Revisi dokumen 2.23 | 29 Desember 2026 | Kandidat halaman laporan baru (APK belum dibangun)**
 Status: rilis Android Owner v1.6.4 build 31 dan migrasi v20–v24 sudah aktif; perubahan halaman laporan dan RPC v25 untuk Laporan Keuangan, v26 untuk Laporan Produk, dan v27 untuk Laporan Pelanggan, dan v28 untuk Shift/Closing, dan v29 untuk Laporan Pengeluaran, dan v30 untuk profitabilitas COGS dan v31 untuk arsip transaksi pada branch review, belum diterapkan pada Supabase produksi atau APK.
 
 ## 1. Tujuan dan batas produk
@@ -103,3 +103,10 @@ Di Laporan Pelanggan, Produk, dan Transaksi ditambahkan bagian Arsip nota lama y
 - Laporan Keuangan tetap menandai omzet/pemasukan POS sesuai tanggal order/pembayaran, arsip ditampilkan sebagai rekap berdasarkan tanggal nota (omzet net, pembayaran dan tunggakan tercatat) terpisah. Filter QRIS/Tunai/Link Aja hanya untuk POS. Jangan memasukkan pembayaran tercatat arsip sebagai uang aktual pada tanggal order.
 - Ringkasan Tahunan: ringkasan historis yang diinput Owner menjadi sumber bulan terverifikasi; omzet arsip melengkapi hanya bulan yang belum mempunyai ringkasan/omzet lain, tidak menimpa angka keuangan yang perlu rekonsiliasi. Overlap nota/tanggal POS ditahan. Biaya tercatat dapat parsial; pendapatan bersih dan setelah target sewa hanya dari bulan yang lengkap dan tidak overlap. Target sewa harus tahun yang dipilih, tanpa carry-over diam-diam. Cakupan 12 bulan ditampilkan. Tidak ada COGS, pola biaya, gaji atau closing fiktif bila data belum tersedia.
 - V31 menambah RPC arsip read-only yang bergantung pada v30 untuk konfirmasi kelengkapan biaya; review source dan migrasi harus dirilis bersama.
+
+
+### Koreksi Owner — 29 Desember 2026, pembayaran arsip digabung
+- Owner menetapkan nota lama tidak tampil sebagai histori tersendiri. Untuk metode bayar yang belum tersedia, klasifikasi laporan adalah Tunai; jika tanggal bayar tidak tersedia, tanggal nota WIB digunakan sebagai tanggal pencatatan. Ini konvensi laporan, bukan klaim metode/tanggal transaksi aktual. Data asli arsip tidak ditimpa. Rincian nota menjelaskan sumber dan batas data.
+- Laporan Keuangan/Transaksi menggunakan satu daftar urut tanggal gabungan POS dan arsip yang tidak overlap; paginasi 25 nota dari seluruh sumber. Filter Tunai mencakup pembayaran arsip tercatat, QRIS/Link Aja hanya nota POS yang sah. Pembayaran sebagian arsip dihitung sesuai nilai yang benar-benar tercatat, bukan total tagihan. Nota belum dibayar tetap masuk transaksi, tidak masuk pembayaran. Tanggal bayar sebenarnya, metode asli, bukti QRIS dan harga per item tidak direka.
+- Cakupan pendapatan bersih tahunan tetap hanya bulan lengkap/terverifikasi; untuk bulan arsip tanpa ringkasan lain dan biaya/gaji terverifikasi, gunakan pembayaran tercatat mengikuti konvensi Owner. Arsip tidak mengisi piutang POS aktif.
+- V25–V31 telah diterapkan schema aditif di Supabase tanpa menimpa nota atau pelanggan; V32 menambah RPC gabungan (metode/date fallback). APK belum dibangun.

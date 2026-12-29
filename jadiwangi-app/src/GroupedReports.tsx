@@ -58,7 +58,6 @@ export function GroupedReports({page:open,onPageChange,connection,outlet,year,on
  const month=chosenMonth.startsWith(String(year)+'-')?chosenMonth:year===currentYear?todayMonth:year+'-12';
  const scope=JSON.stringify([connection?.endpoint,connection?.token,outlet?.id,year,month]);
  const bundleCache=useRef(new ReportCache<Bundle>(8));
- const combinedArchiveCache=useRef(new ReportCache<ArchivePeriod>(16));
  const posCache=useRef(new ReportCache<PosPeriod>(16)),historyCache=useRef(new ReportCache<HistoricalCustomerSummary>(8));
  const [financePayment,setFinancePayment]=useState<FinancePaymentFilter>('all');
  const closingCache=useRef(new ReportCache<ClosingPage>(8)),expenseCache=useRef(new ReportCache<ExpensePeriod>(8)),expenseNotesCache=useRef(new ReportCache<ExpenseNotes>(12)),cogsCache=useRef(new ReportCache<CogsMonth>(8));
@@ -123,7 +122,7 @@ export function GroupedReports({page:open,onPageChange,connection,outlet,year,on
  <View style={s.grid}>{amountBox('Omzet',annual?.turnover??null)}{amountBox('Pengeluaran tercatat',annual?.expenses??null)}</View>
  {amountBox('Pendapatan bersih · bulan lengkap',annual?.net??null,undefined,true)}
  <View style={s.rent}><Text style={s.hint}>Pendapatan bulan lengkap setelah target sewa ruko</Text><Text style={[s.rentValue,{color:annual?.afterRent==null?c.muted:annual.afterRent>0?c.positive:c.danger}]}>{rupiah(annual?.afterRent)}</Text></View>
- {annual&&annual.archiveOnly>0&&<Text style={s.hint}>{annual.archiveOnly} bulan omzet arsip; biaya atau pemasukan belum lengkap.</Text>}
+ {annual&&annual.archiveOnly>0&&<Text style={s.hint}>{annual.archiveOnly} bulan omzet dari nota lama; gunakan aturan Tunai/tanggal nota.</Text>}
  {annual&&annual.annualRent===null&&<Text style={s.hint}>Target sewa tahun {year} belum tercatat.</Text>}
  {annual&&annual.overlap>0&&<Text style={{fontSize:11,color:c.danger}}>⚠ {annual.overlap} bulan histori tumpang tindih; perlu rekonsiliasi.</Text>}
  {loading&&!valid&&<ActivityIndicator color={pink}/>}
@@ -144,11 +143,11 @@ export function GroupedReports({page:open,onPageChange,connection,outlet,year,on
 
  {g.id==='cogs'&&<CogsProfitabilityReport key={outlet?.id??'none'} connection={connection} outlet={outlet} demo={demo} month={cogsMonth} onMonth={setCogsMonth} cache={cogsCache.current} refreshKey={refreshKey}/>}
 
- {g.id==='finance'&&<><PosPeriodReport kind="finance" cache={posCache.current} archiveCache={combinedArchiveCache.current} paymentOverride={financePayment} onPaymentChange={setFinancePayment} selection={financeSelection} onSelection={setFinanceSelection} connection={connection} outlet={outlet} demo={demo} refreshKey={refreshKey}/>
+ {g.id==='finance'&&<><PosPeriodReport kind="finance" cache={posCache.current} paymentOverride={financePayment} onPaymentChange={setFinancePayment} selection={financeSelection} onSelection={setFinanceSelection} connection={connection} outlet={outlet} demo={demo} refreshKey={refreshKey}/>
  {saveMonth&&<View style={s.targetCard}><Pressable accessibilityRole="button" accessibilityLabel="Target Sewa Ruko" accessibilityState={{expanded:rentOpen}} onPress={()=>setRentOpen(v=>!v)} style={s.targetHead}><View style={{flex:1,minWidth:0,gap:4}}><Text style={s.groupTitle}>Target Sewa Ruko</Text><Text style={s.hint}>Tahunan · {rentYear}</Text></View><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.65} style={{color:pink,fontSize:17,fontWeight:'800',flexShrink:1}}>{rupiah(savedRent)}</Text><Text style={{color:pink,fontSize:18,fontWeight:'800'}}>{rentOpen?'⌃':'⌄'}</Text></Pressable>
  {rentOpen&&<View style={[detailSurface,{padding:12,gap:9}]}><Text style={{color:d.muted,fontSize:12}}>Target sewa tahunan (Rp)</Text><LocalizedNumberInput accessibilityLabel="Target sewa ruko per tahun" value={rent} onChangeText={setRent} editable={!saving} style={[s.input,{color:d.text,borderColor:d.border,backgroundColor:d.fill}]}/><Btn label={saving?'Menyimpan…':'Simpan target sewa'} disabled={saving||!rent.trim()||!Number.isSafeInteger(parseLocalizedNumber(rent))} onPress={()=>void saveRent()}/></View>}
  {!!rentNotice&&<Text style={[s.hint,{paddingHorizontal:12,paddingBottom:8}]}>{rentNotice}</Text>}</View>}</>}
- {g.id==='transactions'&&<><PosPeriodReport kind="transactions" cache={posCache.current} archiveCache={combinedArchiveCache.current} selection={transactionSelection} onSelection={setTransactionSelection} connection={connection} outlet={outlet} demo={demo} refreshKey={refreshKey}/></>}
+ {g.id==='transactions'&&<><PosPeriodReport kind="transactions" cache={posCache.current} selection={transactionSelection} onSelection={setTransactionSelection} connection={connection} outlet={outlet} demo={demo} refreshKey={refreshKey}/></>}
  {g.id==='products'&&<ProductPeriodReport cache={productCache.current} connection={connection} outlet={outlet} demo={demo} refreshKey={refreshKey} selection={productSelection} onSelection={setProductSelection}/>}
  {g.id==='customers'&&<CustomerPeriodReport cache={customerCache.current} noteCache={customerNotesCache.current} connection={connection} outlet={outlet} demo={demo} refreshKey={refreshKey} selection={customerSelection} onSelection={setCustomerSelection}/>}
  {g.id==='closing'&&<ClosingReport key={outlet?.id??'none'} connection={connection} outlet={outlet} demo={demo} refreshKey={refreshKey+(pos?.checkedAt??'')} selection={closingSelection} onSelection={setClosingSelection} cache={closingCache.current}/>}
