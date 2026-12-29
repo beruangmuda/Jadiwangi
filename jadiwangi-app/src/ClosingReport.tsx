@@ -1,63 +1,58 @@
-import React,{useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
+import React,{useEffect,useState,useRef} from 'react';
+import {ActivityIndicator,AppState,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
 import type {Outlet} from './finance';
 import {useJakartaDay} from './useJakartaDay';
-import {ReportCalendar} from './ReportCalendar';
+import {ReportCalendar,ReportDateField} from './ReportCalendar';
 import {formatReportDate} from './expenseReport';
+import {FilterDropdown} from './FilterDropdown';
+import {POS_PERIOD_OPTIONS,resolvePosPeriod,type PeriodMode,type PeriodSelection} from './posPeriod';
 import {payrollColors as c,formatPayrollRupiah as rp} from './PayrollScreen';
-import {posOwnerAdmin,posOwnerCommand,posOwnerShiftReports,type Connection} from './supabase';
-import {ClosingEvidence} from './ClosingEvidence';
+import {detailColors as d,detailSurface} from './detailTheme';
+import {posOwnerAdmin,posOwnerClosingPeriod,posOwnerClosingDetail,watchPosOwnerToday,type Connection} from './supabase';
+import {ExpenseEvidenceRows} from './ClosingEvidence';
 import {ShiftClosingSummary} from './ShiftClosingSummary';
-import type {ShiftClosing} from './shiftClosing';
-import {expensesForClosing,type ClosingExpense} from './closingEvidence';
+import {closingPageSize,shiftSchedule,type ClosingPage,type ClosingHeader,type ClosingDetail} from './closingPeriod';
+import type {ReportCache} from './reportCache';
 const accent='#F6ACD2';
-type Totals={turnover:number;income:number;cash:number;qris:number;transactions:number;kg:number;pcs:number;meters:number;pettySpent:number;pettyBalance:number};
-type Closing={outletId:string;day:string;closedAt:string;revision:number;totals:Totals};
-type Result={role:string;closings:Closing[];expenses:ClosingExpense[]};
 const qty=(n:number)=>new Intl.NumberFormat('id-ID',{maximumFractionDigits:3}).format(n);
-const amount=(n:number|undefined)=>typeof n==='number'&&Number.isFinite(n)?rp(n):'—';
-const number=(n:number|undefined,unit='')=>typeof n==='number'&&Number.isFinite(n)?qty(n)+unit:'—';
-const errorText=(e:unknown)=>e instanceof Error?e.message:'Closing gagal dimuat. Coba lagi.';
-function Btn({label,onPress,disabled=false,primary=false,accessibilityLabel}:{label:string;onPress:()=>void;disabled?:boolean;primary?:boolean;accessibilityLabel?:string}){return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel??label} accessibilityState={{disabled}} disabled={disabled} onPress={onPress} style={[s.button,primary&&{backgroundColor:accent,borderColor:accent},disabled&&{opacity:.45}]}><Text style={[s.btn,primary&&{color:'#321C34'}]}>{label}</Text></Pressable>}
-function Row({label,value}:{label:string;value:string}){return <View style={s.row}><Text style={[s.muted,{flex:1}]}>{label}</Text><Text style={[s.value,{textAlign:'right',flexShrink:1}]}>{value}</Text></View>}
-export function ClosingReport({connection,outlet,demo,refreshKey}:{connection?:Connection;outlet?:Outlet;demo:boolean;refreshKey?:string}){
- const today=useJakartaDay(),[date,setDate]=useState(today),[calendar,setCalendar]=useState(false),[loaded,setLoaded]=useState<{outletId:string;rows:Closing[];expenses:ClosingExpense[]}|null>(null),[retry,setRetry]=useState(0),[loading,setLoading]=useState(false),[saving,setSaving]=useState(false),[editing,setEditing]=useState(false),[reason,setReason]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState('');
- const [snapshot,setSnapshot]=useState<{scope:string;data:ShiftClosing[]|null;error:string;loading:boolean}|null>(null);
- const [dailyOpen,setDailyOpen]=useState(false);
- const serial=useRef(0),alive=useRef(true),writeLock=useRef(false),previousToday=useRef(today);
- useEffect(()=>{if(previousToday.current!==today){const prior=previousToday.current;previousToday.current=today;setDate(d=>d===prior?today:d)}},[today]);
- useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
- useEffect(()=>{
-  if(!connection||!outlet||demo||writeLock.current)return;
-  let active=true;const ticket=++serial.current;setLoading(true);setError('');
-  (async()=>{try{const r=await posOwnerCommand<Result>(connection,outlet.id,'get');if(r.role!=='owner'||!Array.isArray(r.closings)||!Array.isArray(r.expenses))throw Error('Akses laporan closing khusus Owner.');if(active&&ticket===serial.current)setLoaded({outletId:outlet.id,rows:r.closings.filter(x=>x.outletId===outlet.id),expenses:r.expenses.filter(x=>x.outletId===outlet.id)})}catch(e){if(active&&ticket===serial.current)setError(errorText(e))}finally{if(active&&ticket===serial.current)setLoading(false)}})();
-  return()=>{active=false};
- },[connection?.endpoint,connection?.token,outlet?.id,demo,refreshKey,retry,today]);
- const current=loaded?.outletId===outlet?.id?loaded:null,closing=current?.rows.find(x=>x.day===date);
- const scope=(outlet?.id??'')+'|'+date,savedSnapshot=snapshot?.scope===scope?snapshot:null;
- useEffect(()=>{
-  if(!connection||!outlet||demo||writeLock.current)return;
-  let active=true;
-  setSnapshot(prev=>({scope,data:prev?.scope===scope?prev.data:null,error:'',loading:true}));
-  void posOwnerShiftReports(connection,outlet.id,date).then(data=>{if(active)setSnapshot({scope,data,error:'',loading:false})})
-   .catch(e=>{if(active)setSnapshot(prev=>({scope,data:prev?.scope===scope?prev.data:null,error:errorText(e),loading:false}))});
-  return()=>{active=false};
- },[connection?.endpoint,connection?.token,outlet?.id,date,closing?.revision,closing?.day,demo,refreshKey,retry,today]);
-
- function choose(iso:string){setDate(iso);setDailyOpen(false);setCalendar(false);setEditing(false);setReason('');setNotice('')}
- async function reconcile(){if(!connection||!outlet||demo||!closing||reason.trim().length<3||writeLock.current)return;writeLock.current=true;++serial.current;setSaving(true);setLoading(false);setError('');setNotice('');let ok=false;try{await posOwnerAdmin(connection,outlet.id,'reclose',{day:closing.day,reason:reason.trim()});ok=true;if(alive.current){setEditing(false);setReason('');setNotice('Rekonsiliasi tersimpan dalam riwayat aktivitas.')}}catch(e){if(alive.current)setError(errorText(e))}finally{writeLock.current=false;if(alive.current){setSaving(false);if(ok)setRetry(x=>x+1)}}}
- if(!connection||!outlet||demo)return <Text style={s.muted}>Pilih outlet terhubung.</Text>;
- return <View style={{gap:10}}><Text style={s.muted}>{outlet.name} · WIB</Text><Btn label={formatReportDate(date)+' ▦'} accessibilityLabel="Pilih tanggal closing" disabled={saving} onPress={()=>setCalendar(true)}/><ReportCalendar visible={calendar} target="start" start={date} end={date} today={today} onSelect={choose} onClose={()=>setCalendar(false)}/><Btn label={loading?'Memuat…':'Muat ulang Closing'} disabled={loading||saving} onPress={()=>setRetry(x=>x+1)}/>
- {!!error&&<Text accessibilityRole="alert" style={{color:c.danger}}>{current?'Data terakhir · ':''}{error}</Text>}{!!notice&&<Text accessibilityLiveRegion="polite" style={{color:c.positive}}>{notice}</Text>}
- {loading&&!current?<ActivityIndicator color={accent}/>:null}
- {savedSnapshot?.data?.map(shift=><ShiftClosingSummary key={shift.shiftId} shift={shift} connection={connection}/>)}
- {(!savedSnapshot||savedSnapshot.loading)&&!savedSnapshot?.data&&<ActivityIndicator color={accent}/>}
- {!!savedSnapshot?.error&&<Text accessibilityRole="alert" style={{color:c.danger,fontSize:12}}>Rincian shift belum dapat dimuat.</Text>}
- {savedSnapshot&&!savedSnapshot.loading&&!savedSnapshot.error&&savedSnapshot.data?.length===0&&<Text style={s.muted}>Belum ada riwayat shift pada tanggal ini.</Text>}
- {current&&(closing?<>
-  <Btn label={'Rekap outlet harian '+(dailyOpen?'⌃':'⌄')} onPress={()=>setDailyOpen(v=>!v)}/>{dailyOpen&&<View style={s.block}><Text style={s.muted}>Omzet</Text><Text style={s.big}>{amount(closing.totals.turnover)}</Text><Text style={s.muted}>Pemasukan</Text><Text style={s.big}>{amount(closing.totals.income)}</Text><Row label="Tunai" value={amount(closing.totals.cash)}/><Row label="QRIS" value={amount(closing.totals.qris)}/><Row label="Jumlah transaksi" value={number(closing.totals.transactions)}/><Row label="Kiloan aktual" value={number(closing.totals.kg,' kg')}/><Row label="Satuan" value={number(closing.totals.pcs,' pcs')}/><Row label="Meter" value={number(closing.totals.meters,' m')}/><Row label="Belanja petty cash" value={amount(closing.totals.pettySpent)}/><Row label="Sisa petty cash" value={amount(closing.totals.pettyBalance)}/><Text style={s.muted}>Closing tersimpan · revisi {closing.revision}</Text>
- {!editing?<Btn label="Rekonsiliasi closing" disabled={saving||loading} onPress={()=>{setEditing(true);setReason('');setNotice('');setError('')}}/>:<View style={{gap:8}}><Text style={s.value}>Rekonsiliasi closing</Text><Text style={s.muted}>Hitung ulang closing · alasan wajib.</Text><TextInput accessibilityLabel="Alasan rekonsiliasi" placeholder="Alasan koreksi" placeholderTextColor={c.muted} value={reason} onChangeText={setReason} multiline editable={!saving} style={s.input}/><Btn primary label={saving?'Menyimpan…':'Konfirmasi rekonsiliasi'} disabled={saving||reason.trim().length<3} onPress={()=>void reconcile()}/><Btn label="Batal" disabled={saving} onPress={()=>{setEditing(false);setReason('')}}/></View>}</View>}</>:<Text style={s.muted}>Belum ada closing pada tanggal ini.</Text>)}
- {current&&<ClosingEvidence key={outlet.id+'|'+date} connection={connection} rows={expensesForClosing(current.expenses,outlet.id,date)}/>}
- </View>;
+const time=(iso:string)=>new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(iso));
+function Action({label,onPress,disabled=false}:{label:string;onPress:()=>void;disabled?:boolean}){return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.action,disabled&&{opacity:.4}]}><Text style={s.actionText}>{label}</Text></Pressable>}
+function Line({label,value}:{label:string;value:string}){return <View style={s.row}><Text style={[s.note,{flex:1}]}>{label}</Text><Text style={[s.detailValue,{textAlign:'right'}]}>{value}</Text></View>}
+function Detail({connection,outletId,day,shiftId,refreshKey,onReclose}:{connection:Connection;outletId:string;day:string;shiftId:string|null;refreshKey:string;onReclose:()=>void}){
+ const [data,setData]=useState<ClosingDetail|null>(null),[err,setErr]=useState(''),[retry,setRetry]=useState(0),[dailyOpen,setDailyOpen]=useState(false),[evidenceOpen,setEvidenceOpen]=useState(false),[editing,setEditing]=useState(false),[reason,setReason]=useState(''),[saving,setSaving]=useState(false),[notice,setNotice]=useState('');
+ const lock=useRef(false);
+ useEffect(()=>{let live=true;setErr('');void posOwnerClosingDetail(connection,outletId,day,shiftId).then(v=>{if(live)setData(v)}).catch(e=>{if(live)setErr(e instanceof Error?e.message:'Detail gagal dimuat.')});return()=>{live=false}},[connection.endpoint,connection.token,outletId,day,shiftId,refreshKey,retry]);
+ async function reconcile(){if(lock.current||reason.trim().length<3)return;lock.current=true;setSaving(true);setNotice('');try{await posOwnerAdmin(connection,outletId,'reclose',{day,reason:reason.trim()});setEditing(false);setReason('');setNotice('Rekonsiliasi tersimpan.');setRetry(v=>v+1);onReclose()}catch(e){setNotice(e instanceof Error?e.message:'Rekonsiliasi belum tersimpan.')}finally{lock.current=false;setSaving(false)}}
+ const t=data?.daily?.totals;
+ return <View style={[detailSurface,{padding:10,gap:9}]}>{!data&&!err&&<ActivityIndicator color={accent}/>}{!!err&&<><Text style={s.note}>{err}</Text><Action label="Muat ulang detail" onPress={()=>setRetry(v=>v+1)}/></>}
+ {data&&<>
+ {data.shift&&(data.shift.report?<ShiftClosingSummary shift={data.shift} connection={connection} hideHeader/>:<Text style={s.note}>Shift belum closing. Rekap belum tersimpan.</Text>)}
+ {t&&<><Text style={s.detailValue}>Rekap outlet harian</Text><Line label="Omzet" value={rp(t.turnover)}/><Line label="Pemasukan" value={rp(t.income)}/><Line label="QRIS" value={rp(t.qris)}/><Line label="Tunai" value={rp(t.cash)}/><Line label="Jumlah order" value={qty(t.transactions)}/><Line label="Kiloan" value={qty(t.kg)+' kg'}/><Line label="Satuan" value={qty(t.pcs)+' pcs'}/><Line label="Karpet / Gorden" value={qty(t.meters)+' m'}/><Line label="Belanja petty cash" value={rp(t.pettySpent)}/><Line label="Sisa petty cash" value={rp(t.pettyBalance)}/><Text style={s.note}>Revisi {data.daily?.revision} · rekap harian, bukan rekap per shift.</Text>
+ {!editing?<Action label="Rekonsiliasi closing" onPress={()=>{setEditing(true);setReason('')}}/>:<><TextInput accessibilityLabel="Alasan rekonsiliasi" value={reason} onChangeText={setReason} editable={!saving} placeholder="Alasan koreksi" placeholderTextColor={d.muted} style={s.input}/><Action label={saving?'Menyimpan…':'Konfirmasi rekonsiliasi'} disabled={saving||reason.trim().length<3} onPress={()=>void reconcile()}/><Action label="Batal" disabled={saving} onPress={()=>setEditing(false)}/></>}{!!notice&&<Text style={s.note}>{notice}</Text>}</>}
+ {shiftId===null&&!t&&<Text style={s.note}>Belum ada rekap outlet harian.</Text>}
+ {(shiftId===null||data.shift?.report)&&<><Pressable accessibilityRole="button" accessibilityState={{expanded:evidenceOpen}} onPress={()=>setEvidenceOpen(v=>!v)} style={s.row}><Text style={s.detailValue}>{shiftId?'Belanja petty cash tercatat di shift':'Bukti petty cash harian'}</Text><Text style={s.detailValue}>{qty(data.expenses.length)} · {rp(data.expenses.reduce((sum,e)=>sum+e.amount,0))} {evidenceOpen?'⌃':'⌄'}</Text></Pressable>{evidenceOpen&&<><ExpenseEvidenceRows rows={data.expenses} connection={connection}/>{shiftId&&<Text style={s.note}>Bukti lama yang belum terhubung ke shift tersedia di rekap harian.</Text>}</>}</>}
+ {shiftId&&<><Action label={'Rekap outlet harian '+(dailyOpen?'⌃':'⌄')} onPress={()=>setDailyOpen(v=>!v)}/>{dailyOpen&&<Detail connection={connection} outletId={outletId} day={day} shiftId={null} refreshKey={refreshKey} onReclose={onReclose}/>}</>}
+ </>}</View>
 }
-const s=StyleSheet.create({muted:{fontSize:12,color:c.muted,lineHeight:18},value:{fontSize:13,color:c.text,fontWeight:'800'},big:{color:accent,fontSize:27,fontWeight:'900'},row:{flexDirection:'row',gap:8,alignItems:'center',justifyContent:'space-between'},block:{backgroundColor:c.input,borderRadius:12,padding:12,gap:8,borderWidth:1,borderColor:c.border},button:{minHeight:44,alignItems:'center',justifyContent:'center',padding:10,backgroundColor:'#251C3A',borderWidth:1,borderColor:'#65518C',borderRadius:9},btn:{color:'#DDCCFF',fontSize:13,fontWeight:'800'},input:{backgroundColor:c.surface,color:c.text,borderColor:c.border,borderWidth:1,borderRadius:9,minHeight:76,padding:10,textAlignVertical:'top'}});
+function Card({row,connection,outletId,refreshKey,onReclose}:{row:ClosingHeader;connection:Connection;outletId:string;refreshKey:string;onReclose:()=>void}){
+ const [open,setOpen]=useState(false),schedule=shiftSchedule(row.slot);
+ const label=row.kind==='daily'?'Rekap outlet harian':row.slot?'Shift '+row.slot+' · '+row.staffLabel:row.staffLabel;
+ return <View style={s.card}><Pressable accessibilityRole="button" accessibilityLabel={label+' '+formatReportDate(row.day)} accessibilityState={{expanded:open}} onPress={()=>setOpen(v=>!v)} style={s.header}><View style={{flex:1,minWidth:0,gap:5}}><View style={{flexDirection:'row',alignItems:'center',gap:6}}><Text accessibilityElementsHidden style={{color:row.slot===1?'#FFD166':row.slot===2?'#C8A7FF':c.muted,fontSize:21,width:26,textAlign:'center'}}>{row.slot===1?'☀︎':row.slot===2?'☾':'◷'}</Text><Text style={[s.title,{flex:1}]}>{label}</Text></View><Text style={s.small}>{formatReportDate(row.day)}{schedule?' · '+schedule+' WIB':row.kind==='shift'?' · Shift belum ditentukan':''}</Text></View><View style={{alignItems:'flex-end',gap:5,flexShrink:1}}><Text style={{color:row.closedAt?c.positive:c.muted,fontSize:12}}>{row.closedAt?'✓ Closing '+time(row.closedAt):'Belum closing'}</Text><Text style={{color:accent,fontSize:12}}>{row.orderCount===null?'—':qty(row.orderCount)+' order'}  {open?'⌃':'⌄'}</Text></View></Pressable>
+ {open&&<Detail connection={connection} outletId={outletId} day={row.day} shiftId={row.kind==='shift'?row.id:null} refreshKey={refreshKey} onReclose={onReclose}/>}</View>
+}
+export function ClosingReport({connection,outlet,demo,refreshKey='',selection,onSelection,cache}:{connection?:Connection;outlet?:Outlet;demo:boolean;refreshKey?:string;selection:PeriodSelection;onSelection:(p:PeriodSelection)=>void;cache:ReportCache<ClosingPage>}){
+ const today=useJakartaDay(),period=resolvePosPeriod(today,selection),[menu,setMenu]=useState(false),[calendar,setCalendar]=useState<'start'|'end'|null>(null),[start,setStart]=useState(period.start),[end,setEnd]=useState(period.end),[offset,setOffset]=useState(0),[retry,setRetry]=useState(0),[result,setResult]=useState<{scope:string;data:ClosingPage}|null>(null),[state,setState]=useState<{scope:string;error:string;busy:boolean}|null>(null);
+ const base=JSON.stringify([connection?.endpoint,connection?.token,outlet?.id,period.start,period.end]), scope=base+'|'+offset,data=result?.scope===scope?result.data:cache.get(scope)??null,st=state?.scope===scope?state:null;
+ useEffect(()=>{setOffset(0);setStart(period.start);setEnd(period.end)},[base]);
+ function choose(mode:PeriodMode){setOffset(0);if(mode==='range'){setStart(period.start);setEnd(period.end);onSelection({mode,start:period.start,end:period.end});setCalendar('start')}else{setCalendar(null);onSelection({...selection,mode})}}
+ function pick(date:string){if(calendar==='start'){setStart(date);if(date>end)setEnd(date)}else setEnd(date);setCalendar(null)}
+ useEffect(()=>{if(!connection||!outlet||demo)return;let live=true,busy=false,pending=false;async function load(){if(!live)return;if(busy){pending=true;return}busy=true;setState({scope,error:'',busy:true});try{const response=await posOwnerClosingPeriod(connection!,outlet!.id,period.start,period.end,offset);if(live){cache.set(scope,response);setResult({scope,data:response});setState({scope,error:'',busy:false});if(offset>0&&response.count<=offset)setOffset(Math.max(0,Math.floor((response.count-1)/closingPageSize)*closingPageSize))}}catch(e){if(live)setState({scope,busy:false,error:e instanceof Error?e.message:'Closing gagal dimuat.'})}finally{busy=false;if(live&&pending){pending=false;void load()}}}void load();let unsub=()=>{};try{unsub=watchPosOwnerToday(connection,outlet.id,()=>void load(),()=>{})}catch{}const timer=setInterval(()=>void load(),30000),sub=AppState.addEventListener('change',v=>{if(v==='active')void load()});return()=>{live=false;unsub();clearInterval(timer);sub.remove()}},[scope,refreshKey,retry,demo]);
+ return <View style={{gap:10}}><Text style={s.title}>Periode Laporan</Text><FilterDropdown<PeriodMode> label="Sortir periode" value={selection.mode} options={POS_PERIOD_OPTIONS} expanded={menu} onExpandedChange={setMenu} onChange={choose}/>
+ {selection.mode==='range'&&<View style={s.card}><ReportDateField target="start" date={start} onPress={()=>setCalendar('start')}/><ReportDateField target="end" date={end} onPress={()=>setCalendar('end')}/><Action label="Terapkan periode" disabled={start>end||end>today} onPress={()=>{setOffset(0);onSelection({mode:'range',start,end})}}/><ReportCalendar visible={calendar!==null} target={calendar??'start'} start={start} end={end} today={today} onSelect={pick} onClose={()=>setCalendar(null)}/></View>}
+ <Text style={[s.small,{color:accent,fontWeight:'700'}]}>{period.label} · WIB</Text><View style={s.row}><Text style={s.title}>Format Closing</Text>{data&&<Text style={s.small}>{qty(data.closedCount)} closing</Text>}</View>
+ {!connection||!outlet||demo?<Text style={s.small}>Hubungkan outlet untuk melihat closing.</Text>:!data&&!st?.error?<ActivityIndicator color={accent}/>:null}
+ {!!st?.error&&<><Text accessibilityRole="alert" style={{color:c.danger,fontSize:12}}>{data?'Data terakhir · ':''}{st.error}</Text><Action label="Muat ulang" onPress={()=>setRetry(v=>v+1)}/></>}
+ {data&&connection&&outlet&&<>{data.rows.length?data.rows.map(row=><Card key={base+'|'+row.id} row={row} connection={connection} outletId={outlet.id} refreshKey={refreshKey+'|'+row.closedAt+'|'+retry} onReclose={()=>setRetry(v=>v+1)}/>):<Text style={s.small}>Belum ada riwayat closing pada periode ini.</Text>}{data.count>closingPageSize&&<View style={s.row}><Action label="‹ Sebelumnya" disabled={offset===0||st?.busy} onPress={()=>setOffset(x=>x-closingPageSize)}/><Text style={s.small}>{offset+1}–{Math.min(data.count,offset+data.rows.length)} / {qty(data.count)}</Text><Action label="Berikutnya ›" disabled={offset+closingPageSize>=data.count||st?.busy} onPress={()=>setOffset(x=>x+closingPageSize)}/></View>}</>}
+ </View>
+}
+const s=StyleSheet.create({card:{backgroundColor:c.input,borderWidth:1,borderColor:c.border,borderRadius:14,padding:12,gap:8},header:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,minHeight:50},row:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8},title:{fontSize:15,fontWeight:'800',color:c.text},small:{fontSize:12,color:c.muted},note:{fontSize:12,color:d.muted},detailValue:{fontSize:13,fontWeight:'800',color:d.text,flexShrink:1},action:{minHeight:40,justifyContent:'center',alignItems:'center',paddingHorizontal:8},actionText:{color:accent,fontSize:12,fontWeight:'800'},input:{color:d.text,borderWidth:1,borderColor:d.border,padding:10,borderRadius:9}});

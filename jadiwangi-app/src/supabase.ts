@@ -1,3 +1,4 @@
+import {validateClosingPage,validateClosingDetail,type ClosingPage,type ClosingDetail} from './closingPeriod';
 import {validateCustomerPeriod,validateCustomerNotes,validateCustomerNoteDetail,type CustomerPeriod,type CustomerNotesPage,type CustomerNoteDetail} from './customerPeriod';
 import {validateProductPeriod,type ProductPeriod} from './productPeriod';
 import {validateFinancePeriod} from './financePeriodValidation';
@@ -306,4 +307,11 @@ export async function posOwnerProduction(c:Connection,outlet:string,month:string
 }
 export async function posOwnerLinkWorker(c:Connection,outlet:string,employee:string,actorId:string){
  const db=ensure(c);const r=await db.rpc('jwpos_link_payroll_worker',{p_outlet:outlet,p_employee_key:employeeKey(employee),p_actor:actorId});fail(r.error);if(r.data?.ok!==true)throw Error('Hubungan akun belum tersimpan.');
+}
+
+export async function posOwnerClosingPeriod(c:Connection,outlet:string,start:string,end:string,offset:number):Promise<ClosingPage>{
+ const r=await ensure(c).rpc('jwpos_owner_closing_period',{p_outlet:outlet,p_start:start,p_end:end,p_offset:offset});fail(r.error);return validateClosingPage(r.data,outlet,start,end,offset);
+}
+export async function posOwnerClosingDetail(c:Connection,outlet:string,day:string,shiftId:string|null):Promise<ClosingDetail>{
+ const r=await ensure(c).rpc('jwpos_owner_closing_detail',{p_outlet:outlet,p_day:day,p_shift:shiftId});fail(r.error);return validateClosingDetail(r.data,outlet,day,shiftId);
 }

@@ -1,6 +1,6 @@
 # PRD Jadiwangi App — Owner / Operasional & Keuangan
-**Revisi dokumen 2.18 | 29 Desember 2026 | Kandidat halaman laporan baru (APK belum dibangun)**
-Status: rilis Android Owner v1.6.4 build 31 dan migrasi v20–v24 sudah aktif; perubahan halaman laporan dan RPC v25 untuk Laporan Keuangan, v26 untuk Laporan Produk, dan v27 untuk Laporan Pelanggan pada branch review, belum diterapkan pada Supabase produksi atau APK.
+**Revisi dokumen 2.19 | 29 Desember 2026 | Kandidat halaman laporan baru (APK belum dibangun)**
+Status: rilis Android Owner v1.6.4 build 31 dan migrasi v20–v24 sudah aktif; perubahan halaman laporan dan RPC v25 untuk Laporan Keuangan, v26 untuk Laporan Produk, dan v27 untuk Laporan Pelanggan, dan v28 untuk Shift/Closing pada branch review, belum diterapkan pada Supabase produksi atau APK.
 
 ## 1. Tujuan dan batas produk
 Jadiwangi App adalah aplikasi khusus Owner untuk memantau bisnis, gaji, pengeluaran, COGS, serta mengelola POS. Jadiwangi POS adalah aplikasi terpisah untuk pegawai outlet. Keduanya berbagi Supabase PostgreSQL/Auth/Storage sebagai satu sumber data; tidak ada Emergent, Google Sheets, atau database bisnis duplikat. Android dan web iPhone tetap memakai akun dan data yang sama; APK ini hanya rilis Android internal. Pilot awal Pulomas; outlet lain aktif setelah data dan tarif dikonfirmasi.
@@ -76,3 +76,10 @@ Laporan Pelanggan menampilkan Top pelanggan POS berdasarkan pembayaran secara te
 
 ### Arsip nota lama
 Di Laporan Pelanggan, Produk, dan Transaksi ditambahkan bagian Arsip nota lama yang terpisah dari POS dan agregat histori bulanan. Arsip menggunakan periode/outlet aktif dan RPC khusus Owner; identitas pelanggan terkait berdasarkan nomor WA yang tersedia, tanpa pemaksaan pencocokan nama. Order tanpa WA dilaporkan terpisah. Statistik nominal dan pembayaran arsip tidak dijumlahkan lagi ke ringkasan keuangan bulanan/tahunan. Detail bersifat pilihan buka/tutup.
+
+
+### Laporan Closing — persetujuan Owner 29 Desember 2026
+- Halaman terpisah: dropdown periode seperti Laporan Keuangan (hari ini, kemarin, minggu ini, minggu lalu, bulan ini, rentang kalender). List 25 sesi per halaman; rincian hanya ketika dibuka.
+- Shift 1 ☀ 07.00–15.00 WIB, Shift 2 ☾ 14.00–21.00 WIB. Nama berasal dari login pegawai dan identitas sesi; bukan jadwal tetap atau inferensi jam. Pegawai dapat bekerja dua shift dengan menutup shift sebelumnya dan memilih shift berikutnya tanpa logout. Jadwal hanya label, jam closing adalah kejadian aktual. Data lama tanpa slot tidak ditebak.
+- Satu sesi menghasilkan snapshot closing: order baru, lunas/belum lunas, jumlah pembayaran QRIS/tunai sebenarnya termasuk pelunasan nota lama, daftar Belum Lunas dan Laundry yang Diambil. Nota dan bukti QRIS dibuka sesuai kebutuhan; Link Aja tetap internal. Hanya QRIS mempunyai bukti bayar foto. Petty cash tidak reset; belanja baru ditautkan ke shift secara tepat dan saldo merupakan snapshot ketika closing. Bukti lama yang belum tertaut ditampilkan pada rekap harian, bukan dibagi secara asumsi.
+- Rekap outlet harian dan rekonsiliasi tetap tersedia sebagai rincian tambahan, bukan penjumlahan duplikat shift. Belum ada APK baru dan v28 belum diterapkan ke produksi; deploy bersama POS yang mendukung pemilihan slot.

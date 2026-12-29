@@ -5,7 +5,7 @@ export type ShiftPaymentNote=ShiftNote&{createdInShift:boolean};
 export type PaymentGroup='cash'|'qris'|'other';
 export type PaymentCounts=Record<PaymentGroup,number>;
 export type ShiftClosingReport={orderCount:number;newPaid:PaymentCounts&{ownerInternal?:number};totalPayment:number;cash:number;qris:number;other:number;pettyBalance:number;unpaid:ShiftNote[];payments:ShiftPaymentNote[];internalOrders?:ShiftNote[];handovers:ShiftNote[]};
-export type ShiftClosing={shiftId:string;outletId:string;day:string;staffLabel:string;startedAt:string;closedAt:string|null;report:ShiftClosingReport|null};
+export type ShiftClosing={shiftId:string;outletId:string;day:string;staffLabel:string;slot?:1|2|null;startedAt:string;closedAt:string|null;report:ShiftClosingReport|null};
 export const paymentGroup=(method:string|null):PaymentGroup=>method==='qris'?'qris':method==='cash'?'cash':'other';
 export function paymentTimingLabel(timing:PaymentTiming):string|null{
  return timing==='upfront'?'Bayar di Awal':timing==='pickup'?'Bayar saat Pengambilan':timing==='before_pickup'?'Bayar sebelum Pengambilan':null;
@@ -62,7 +62,8 @@ export function validateShiftClosings(v:unknown,outletId:string,day:string):Shif
    if(receipts.some(o=>unpaid.some(u=>u.id===o.id)))return fail();
    report={orderCount:r.orderCount,newPaid,totalPayment:r.totalPayment,cash:r.cash,qris:r.qris,other:r.other,pettyBalance:r.pettyBalance,unpaid,payments:receipts,internalOrders,handovers};
   }
-  return {shiftId:x.shiftId,outletId,day,staffLabel:x.staffLabel,startedAt:x.startedAt,closedAt:x.closedAt,report};
+  if(x.slot!==undefined&&x.slot!==null&&x.slot!==1&&x.slot!==2)return fail();
+  return {shiftId:x.shiftId,outletId,day,staffLabel:x.staffLabel,...(x.slot!==undefined?{slot:x.slot}:{}),startedAt:x.startedAt,closedAt:x.closedAt,report};
  });
  if(new Set(result.map(s=>s.shiftId)).size!==result.length)return fail();
  return result;

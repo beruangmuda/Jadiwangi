@@ -19,6 +19,7 @@ import {CustomerPeriodReport} from './CustomerPeriodReport';
 import type {CustomerPeriod,CustomerNotesPage} from './customerPeriod';
 import type {ProductPeriod} from './productPeriod';
 import {ClosingReport} from './ClosingReport';
+import type {ClosingPage} from './closingPeriod';
 import {ArchiveSummaryReport} from './ArchiveSummaryReport';
 import {HistoricalCustomerReport} from './HistoricalCustomerReport';
 import {detailColors as d,detailSurface} from './detailTheme';
@@ -50,13 +51,14 @@ type Bundle={scope:string;pos:PosReport;book:Book;rows:LedgerEntry[]};
 export function GroupedReports({page:open,onPageChange,connection,outlet,year,onYearChange,book,refreshKey,saveMonth,demo,onPullPayroll}:Props){
  const [workMode,setWorkMode]=useState<'month'|'range'>('month'),[workRange,setWorkRange]=useState({start:jakartaMonth()+'-01',end:jakartaDate()}),[draftStart,setDraftStart]=useState(jakartaMonth()+'-01'),[draftEnd,setDraftEnd]=useState(jakartaDate()),[workCalendar,setWorkCalendar]=useState<'start'|'end'|null>(null);
  const [employee,setEmployee]=useState(''),[employeeOpen,setEmployeeOpen]=useState(false);
- const [financeSelection,setFinanceSelection]=useState<PeriodSelection>({mode:'today'}),[transactionSelection,setTransactionSelection]=useState<PeriodSelection>({mode:'today'}),[productSelection,setProductSelection]=useState<PeriodSelection>({mode:'month'}),[customerSelection,setCustomerSelection]=useState<PeriodSelection>({mode:'month'});
+ const [financeSelection,setFinanceSelection]=useState<PeriodSelection>({mode:'today'}),[transactionSelection,setTransactionSelection]=useState<PeriodSelection>({mode:'today'}),[productSelection,setProductSelection]=useState<PeriodSelection>({mode:'month'}),[customerSelection,setCustomerSelection]=useState<PeriodSelection>({mode:'month'}),[closingSelection,setClosingSelection]=useState<PeriodSelection>({mode:'today'});
  const todayMonth=jakartaMonth(),currentYear=Number(todayMonth.slice(0,4)),[chosenMonth,setChosenMonth]=useState(todayMonth),[result,setResult]=useState<Bundle|null>(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[online,setOnline]=useState(false),[retry,setRetry]=useState(0);
  const month=chosenMonth.startsWith(String(year)+'-')?chosenMonth:year===currentYear?todayMonth:year+'-12';
  const scope=JSON.stringify([connection?.endpoint,connection?.token,outlet?.id,year,month]);
  const bundleCache=useRef(new ReportCache<Bundle>(8));
  const posCache=useRef(new ReportCache<PosPeriod>(16)),archiveCache=useRef(new ReportCache<ArchiveSummary>(8)),historyCache=useRef(new ReportCache<HistoricalCustomerSummary>(8));
  const [financePayment,setFinancePayment]=useState<FinancePaymentFilter>('all');
+ const closingCache=useRef(new ReportCache<ClosingPage>(8));
  const productCache=useRef(new ReportCache<ProductPeriod>(8)),customerCache=useRef(new ReportCache<CustomerPeriod>(8)),customerNotesCache=useRef(new ReportCache<CustomerNotesPage>(12));
  const activeGroup=groups.find(g=>g.id===open);
  const needsBundle=!open||['salary','cogs'].includes(open);
@@ -151,7 +153,7 @@ export function GroupedReports({page:open,onPageChange,connection,outlet,year,on
  {g.id==='transactions'&&<><PosPeriodReport kind="transactions" cache={posCache.current} selection={transactionSelection} onSelection={setTransactionSelection} connection={connection} outlet={outlet} demo={demo} refreshKey={refreshKey} archive={archive('transactions')}/></>}
  {g.id==='products'&&<ProductPeriodReport cache={productCache.current} connection={connection} outlet={outlet} demo={demo} refreshKey={refreshKey} selection={productSelection} onSelection={setProductSelection}/>}
  {g.id==='customers'&&<CustomerPeriodReport cache={customerCache.current} noteCache={customerNotesCache.current} connection={connection} outlet={outlet} demo={demo} refreshKey={refreshKey} selection={customerSelection} onSelection={setCustomerSelection}/>}
- {g.id==='closing'&&<ClosingReport key={outlet?.id??'none'} connection={connection} outlet={outlet} demo={demo} refreshKey={refreshKey+(pos?.checkedAt??'')}/>}
+ {g.id==='closing'&&<ClosingReport key={outlet?.id??'none'} connection={connection} outlet={outlet} demo={demo} refreshKey={refreshKey+(pos?.checkedAt??'')} selection={closingSelection} onSelection={setClosingSelection} cache={closingCache.current}/>}
  {!!saveNotice&&g.id==='salary'&&<Text style={s.hint}>{saveNotice}</Text>}
  </View>)}
  </>}
