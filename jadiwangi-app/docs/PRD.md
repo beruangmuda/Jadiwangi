@@ -1,5 +1,5 @@
 # PRD Jadiwangi App — Owner / Operasional & Keuangan
-**Revisi dokumen 2.24 | 29 Desember 2026 | Kandidat halaman laporan dan Setelan (APK belum dibangun)**
+**Revisi dokumen 2.25 | 29 Desember 2026 | Kandidat halaman laporan dan Setelan (APK belum dibangun)**
 Status: rilis Android Owner v1.6.4 build 31; migrasi v20–v32 sudah aktif pada Supabase produksi. Halaman Laporan dan Setelan baru berada pada branch review, APK belum dibangun.
 
 ## 1. Tujuan dan batas produk
@@ -11,7 +11,7 @@ Owner disahkan melalui Supabase Auth dan allowlist; pilih outlet aktif di Berand
 
 ### Setelan — kandidat navigasi 29 Desember 2026
 - Empat menu utama: Kelola POS, Kelola Outlet, Kelola Transaksi, Kelola Pegawai. Setiap menu membuka halaman tersendiri (bukan expand pada halaman utama), tombol kembali dan back Android kembali ke menu Setelan. Outlet aktif mengikuti Beranda; tidak ada selector ganda.
-- Kelola POS: Format Nota & Pesan WA, Petty Cash, Akun & Hak Akses (termasuk reset password), Harga Layanan, Riwayat Aktivitas. Data POS dimuat ketika halaman dibuka.
+- Kelola POS: tiga baris menu Format Nota & Pesan WA, Petty Cash, Harga Layanan. Masing-masing membuka halaman rincian tersendiri; data hanya dimuat setelah memilih halaman. Akun & Hak Akses Pegawai (termasuk reset password) dipindah ke Kelola Pegawai, dan Riwayat Aktivitas POS dipindah ke Kelola Transaksi agar tetap dapat diakses. Kelola Pegawai menampilkan dua baris: Edit Pegawai dan Akun & Hak Akses Pegawai. Back kembali ke induk menu.
 - Kelola Outlet: daftar outlet, tanda outlet aktif, tambah outlet dan muat ulang. Kelola Transaksi: transaksi manual (revisi/hapus dengan konfirmasi), Order & Pelanggan POS (koreksi pelanggan/tahapan dan batalkan hanya belum lunas, alasan audit), data ringkasan bulanan. Kelola Pegawai: tambah dan edit profil/tarif, preservasi slip tersimpan.
 - Menu akun Owner (status koneksi, Keluar, versi/build kecil) tetap di halaman utama; akses login terpisah ketika belum terhubung. Tidak mengubah data, otorisasi, atau skema Supabase.
 
