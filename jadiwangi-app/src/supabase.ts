@@ -1,3 +1,4 @@
+import {validateCustomerPeriod,validateCustomerNotes,validateCustomerNoteDetail,type CustomerPeriod,type CustomerNotesPage,type CustomerNoteDetail} from './customerPeriod';
 import {validateProductPeriod,type ProductPeriod} from './productPeriod';
 import {validateFinancePeriod} from './financePeriodValidation';
 import {validateArchiveSummary,type ArchiveSummary} from './archiveSummary';
@@ -253,6 +254,15 @@ export async function posOwnerFinancePeriod(c:Connection,outlet:string,start:str
 export async function posOwnerProductPeriod(c:Connection,outlet:string,start:string,end:string):Promise<ProductPeriod>{
  const db=ensure(c);const r=await db.rpc('jwpos_owner_product_period',{p_outlet:outlet,p_start:start,p_end:end});fail(r.error);
  return validateProductPeriod(r.data,outlet,start,end);
+}
+export async function posOwnerCustomerPeriod(c:Connection,outlet:string,start:string,end:string):Promise<CustomerPeriod>{
+ const db=ensure(c);const r=await db.rpc('jwpos_owner_customer_period',{p_outlet:outlet,p_start:start,p_end:end});fail(r.error);return validateCustomerPeriod(r.data,outlet,start,end);
+}
+export async function posOwnerCustomerNotes(c:Connection,outlet:string,key:string,start:string,end:string,offset=0):Promise<CustomerNotesPage>{
+ const db=ensure(c);const r=await db.rpc('jwpos_owner_customer_spending_notes',{p_outlet:outlet,p_key:key,p_start:start,p_end:end,p_offset:offset});fail(r.error);return validateCustomerNotes(r.data,outlet,key,start,end,offset);
+}
+export async function posOwnerCustomerNoteDetail(c:Connection,outlet:string,key:string,receipt:string,start:string,end:string):Promise<CustomerNoteDetail>{
+ const db=ensure(c);const r=await db.rpc('jwpos_owner_customer_spending_detail',{p_outlet:outlet,p_key:key,p_receipt:receipt,p_start:start,p_end:end});fail(r.error);return validateCustomerNoteDetail(r.data,outlet,key,receipt);
 }
 export type PosStaffAccount={userId:string;username:string|null;legacy:boolean;role:'pegawai'|'super_admin';active:boolean};
 export async function posOwnerAccounts(c:Connection,outlet:string):Promise<PosStaffAccount[]>{
