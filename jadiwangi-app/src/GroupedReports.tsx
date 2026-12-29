@@ -8,7 +8,8 @@ import type {Outlet,LedgerEntry} from './finance';
 import {ExpensePeriodReport} from './ExpensePeriodReport';
 import type {ExpensePeriod,ExpenseNotes,PatternMonths} from './expensePeriod';
 import {EmployeeSalaryTrend} from './EmployeeSalaryTrend';
-import {BusinessOverview} from './BusinessOverview';
+import {CogsProfitabilityReport} from './CogsProfitabilityReport';
+import type {CogsMonth} from './cogsProfitability';
 import {moveMonth,shiftReportDate,formatReportDate} from './expenseReport';
 import {jakartaDate} from './finance';
 import {ReportCalendar,ReportDateField} from './ReportCalendar';
@@ -52,17 +53,17 @@ type Bundle={scope:string;pos:PosReport;book:Book;rows:LedgerEntry[]};
 export function GroupedReports({page:open,onPageChange,connection,outlet,year,onYearChange,book,refreshKey,saveMonth,demo,onPullPayroll}:Props){
  const [workMode,setWorkMode]=useState<'month'|'range'>('month'),[workRange,setWorkRange]=useState({start:jakartaMonth()+'-01',end:jakartaDate()}),[draftStart,setDraftStart]=useState(jakartaMonth()+'-01'),[draftEnd,setDraftEnd]=useState(jakartaDate()),[workCalendar,setWorkCalendar]=useState<'start'|'end'|null>(null);
  const [employee,setEmployee]=useState(''),[employeeOpen,setEmployeeOpen]=useState(false);
- const [financeSelection,setFinanceSelection]=useState<PeriodSelection>({mode:'today'}),[transactionSelection,setTransactionSelection]=useState<PeriodSelection>({mode:'today'}),[productSelection,setProductSelection]=useState<PeriodSelection>({mode:'month'}),[customerSelection,setCustomerSelection]=useState<PeriodSelection>({mode:'month'}),[closingSelection,setClosingSelection]=useState<PeriodSelection>({mode:'today'}),[expenseSelection,setExpenseSelection]=useState<PeriodSelection>({mode:'month'}),[expenseMonths,setExpenseMonths]=useState<PatternMonths>(3);
+ const [financeSelection,setFinanceSelection]=useState<PeriodSelection>({mode:'today'}),[transactionSelection,setTransactionSelection]=useState<PeriodSelection>({mode:'today'}),[productSelection,setProductSelection]=useState<PeriodSelection>({mode:'month'}),[customerSelection,setCustomerSelection]=useState<PeriodSelection>({mode:'month'}),[closingSelection,setClosingSelection]=useState<PeriodSelection>({mode:'today'}),[expenseSelection,setExpenseSelection]=useState<PeriodSelection>({mode:'month'}),[expenseMonths,setExpenseMonths]=useState<PatternMonths>(3),[cogsMonth,setCogsMonth]=useState(jakartaMonth);
  const todayMonth=jakartaMonth(),currentYear=Number(todayMonth.slice(0,4)),[chosenMonth,setChosenMonth]=useState(todayMonth),[result,setResult]=useState<Bundle|null>(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[online,setOnline]=useState(false),[retry,setRetry]=useState(0);
  const month=chosenMonth.startsWith(String(year)+'-')?chosenMonth:year===currentYear?todayMonth:year+'-12';
  const scope=JSON.stringify([connection?.endpoint,connection?.token,outlet?.id,year,month]);
  const bundleCache=useRef(new ReportCache<Bundle>(8));
  const posCache=useRef(new ReportCache<PosPeriod>(16)),archiveCache=useRef(new ReportCache<ArchiveSummary>(8)),historyCache=useRef(new ReportCache<HistoricalCustomerSummary>(8));
  const [financePayment,setFinancePayment]=useState<FinancePaymentFilter>('all');
- const closingCache=useRef(new ReportCache<ClosingPage>(8)),expenseCache=useRef(new ReportCache<ExpensePeriod>(8)),expenseNotesCache=useRef(new ReportCache<ExpenseNotes>(12));
+ const closingCache=useRef(new ReportCache<ClosingPage>(8)),expenseCache=useRef(new ReportCache<ExpensePeriod>(8)),expenseNotesCache=useRef(new ReportCache<ExpenseNotes>(12)),cogsCache=useRef(new ReportCache<CogsMonth>(8));
  const productCache=useRef(new ReportCache<ProductPeriod>(8)),customerCache=useRef(new ReportCache<CustomerPeriod>(8)),customerNotesCache=useRef(new ReportCache<CustomerNotesPage>(12));
  const activeGroup=groups.find(g=>g.id===open);
- const needsBundle=!open||['salary','cogs'].includes(open);
+ const needsBundle=!open||open==='salary';
  useEffect(()=>{if(!open||Platform.OS!=='android')return;const sub=BackHandler.addEventListener('hardwareBackPress',()=>{onPageChange(null);return true});return()=>sub.remove()},[open,onPageChange]);
  function chooseWorkMode(mode:'month'|'range'){if(mode===workMode)return;setWorkMode(mode);setWorkCalendar(null);if(mode==='range'){const start=month+'-01',last=shiftReportDate(moveMonth(month,1)+'-01',-1),end=last<jakartaDate()?last:jakartaDate();setDraftStart(start);setDraftEnd(end);setWorkRange({start,end});}}
  function pickWorkDate(date:string){if(workCalendar==='start'){setDraftStart(date);if(date>draftEnd)setDraftEnd(date)}else setDraftEnd(date);setWorkCalendar(null)}
@@ -72,8 +73,6 @@ export function GroupedReports({page:open,onPageChange,connection,outlet,year,on
  const monthlyRows=summarizeYear(actualBook,year);
  const annual=valid?annualRecorded(year,monthlyRows,actualBook,rows,todayMonth,pos!):null;
  const monthRow=monthlyRows.find(x=>x.month===month)??{month,employeeNet:null,payrollNet:null,revenue:null,payrollComplete:false};
- const liveMonth=pos?.monthly.find(p=>p.month===month);
- const cogsRow={...monthRow,revenue:pos?.firstOrderDate&&month>=pos.firstOrderDate.slice(0,7)?liveMonth?.turnover??0:monthRow.revenue};
  const [rent,setRent]=useState(''),[saving,setSaving]=useState(false),[saveNotice,setSaveNotice]=useState(''),[rentOpen,setRentOpen]=useState(false),[rentNotice,setRentNotice]=useState('');
  // Annual target follows report end year; the original monthly record is preserved when edited.
  const rentYear=Number(resolvePosPeriod(jakartaDate(),financeSelection).end.slice(0,4));
@@ -98,7 +97,6 @@ export function GroupedReports({page:open,onPageChange,connection,outlet,year,on
   return()=>{live=false;clearInterval(timer);app.remove();unsubscribe()};
  },[connection?.endpoint,connection?.token,outlet?.id,year,month,refreshKey,retry,demo,needsBundle]);
  const nextMonth=(m:string)=>{setChosenMonth(m);const y=Number(m.slice(0,4));if(y!==year)onYearChange(y)};
- const loadYearLedger=useCallback(async(_id:string,start:string,end:string)=>rows.filter(r=>r.business_date>=start&&r.business_date<end),[rows]);
  const hasData=!!valid;
  async function changeMonthly(complete:boolean,newRent?:number|null){
   if(!saveMonth||saving)return;setSaving(true);setSaveNotice('');
@@ -135,7 +133,7 @@ export function GroupedReports({page:open,onPageChange,connection,outlet,year,on
  {groups.map(g=><Pressable key={g.id} accessibilityRole="button" accessibilityLabel={g.name} style={[s.group,s.groupHead]} onPress={()=>onPageChange(g.id)}><View style={s.icon}><Text style={{color:pink,fontWeight:'800',fontSize:12}}>{g.icon}</Text></View><Text style={[s.groupTitle,{flex:1}]}>{g.name}</Text><Text style={s.chevron}>›</Text></Pressable>)}
  </>:<><View style={s.detailHeader}>
  <Pressable accessibilityRole="button" accessibilityLabel="Kembali ke Laporan" onPress={()=>onPageChange(null)} style={s.back}><Text style={s.backArrow}>‹</Text><Text style={s.backText}>Laporan</Text></Pressable>
- <View style={s.row}><Text accessibilityRole="header" style={[s.title,{flex:1}]}>{activeGroup.id==='expenses'?'Laporan Pengeluaran':activeGroup.name}</Text><Text style={s.muted}>{outlet?.name??''}</Text></View>
+ <View style={s.row}><Text accessibilityRole="header" style={[s.title,{flex:1}]}>{activeGroup.id==='expenses'?'Laporan Pengeluaran':activeGroup.id==='cogs'?'Laporan COGS':activeGroup.name}</Text><Text style={s.muted}>{outlet?.name??''}</Text></View>
  </View>
  {[activeGroup].map(g=><View key={g.id} style={s.reportPage}>
  {g.id==='expenses'&&<ExpensePeriodReport key={outlet?.id??'none'} connection={connection} outlet={outlet} demo={demo} demoRows={(book.ledger??[]).map(r=>({...r,outlet_id:outlet?.id??''}))} selection={expenseSelection} onSelection={setExpenseSelection} months={expenseMonths} onMonths={setExpenseMonths} cache={expenseCache.current} notesCache={expenseNotesCache.current} refreshKey={refreshKey}/>}
@@ -146,7 +144,8 @@ export function GroupedReports({page:open,onPageChange,connection,outlet,year,on
  {connection&&outlet&&!demo&&<><FilterDropdown label="Pilih pegawai" value={selected?.name} options={profiles.map(p=>({value:p.name,label:p.name}))} expanded={employeeOpen} onExpandedChange={setEmployeeOpen} onChange={setEmployee} placeholder="Pilih pegawai"/><ProductionPayrollPull key={workMode+'|'+(workMode==='range'?workRange.start+'|'+workRange.end:month)+'|'+(selected?.name??'')} connection={connection} outletId={outlet.id} month={month} range={workMode==='range'?workRange:undefined} employee={selected?.name} onApply={workMode==='month'&&selected&&onPullPayroll?w=>onPullPayroll(selected.name,month,w):undefined}/></>}
  <EmployeeSalaryTrend book={actualBook} year={year}/>{workMode==='range'&&<><Text style={s.hint}>Bulan gaji</Text>{period()}</>}<Row label="Gaji bersih bulan ini" value={rupiah(monthRow.payrollNet)}/>{saveMonth&&<Btn label={monthRow.payrollComplete?'Batalkan tanda gaji lengkap':'Tandai gaji bulan ini lengkap'} disabled={saving} onPress={()=>void changeMonthly(!monthRow.payrollComplete)}/>}</>}
 
- {g.id==='cogs'&&<>{period()}{hasData||demo?<BusinessOverview cogsOnly row={cogsRow} book={actualBook} outletId={outlet?.id} demo={demo} refreshKey={refreshKey+(pos?.checkedAt??'')} load={loadYearLedger}/>:noPos('Menunggu data pengeluaran dan gaji.')}</>}
+ {g.id==='cogs'&&<CogsProfitabilityReport key={outlet?.id??'none'} connection={connection} outlet={outlet} demo={demo} month={cogsMonth} onMonth={setCogsMonth} cache={cogsCache.current} refreshKey={refreshKey}/>}
+
  {g.id==='finance'&&<><PosPeriodReport kind="finance" cache={posCache.current} paymentOverride={financePayment} onPaymentChange={setFinancePayment} selection={financeSelection} onSelection={setFinanceSelection} connection={connection} outlet={outlet} demo={demo} refreshKey={refreshKey}/>
  {saveMonth&&<View style={s.targetCard}><Pressable accessibilityRole="button" accessibilityLabel="Target Sewa Ruko" accessibilityState={{expanded:rentOpen}} onPress={()=>setRentOpen(v=>!v)} style={s.targetHead}><View style={{flex:1,minWidth:0,gap:4}}><Text style={s.groupTitle}>Target Sewa Ruko</Text><Text style={s.hint}>Tahunan · {rentYear}</Text></View><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.65} style={{color:pink,fontSize:17,fontWeight:'800',flexShrink:1}}>{rupiah(savedRent)}</Text><Text style={{color:pink,fontSize:18,fontWeight:'800'}}>{rentOpen?'⌃':'⌄'}</Text></Pressable>
  {rentOpen&&<View style={[detailSurface,{padding:12,gap:9}]}><Text style={{color:d.muted,fontSize:12}}>Target sewa tahunan (Rp)</Text><LocalizedNumberInput accessibilityLabel="Target sewa ruko per tahun" value={rent} onChangeText={setRent} editable={!saving} style={[s.input,{color:d.text,borderColor:d.border,backgroundColor:d.fill}]}/><Btn label={saving?'Menyimpan…':'Simpan target sewa'} disabled={saving||!rent.trim()||!Number.isSafeInteger(parseLocalizedNumber(rent))} onPress={()=>void saveRent()}/></View>}
