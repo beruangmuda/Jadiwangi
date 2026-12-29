@@ -1,3 +1,4 @@
+import {validateProductPeriod,type ProductPeriod} from './productPeriod';
 import {validateFinancePeriod} from './financePeriodValidation';
 import {validateArchiveSummary,type ArchiveSummary} from './archiveSummary';
 import {validateHistoricalCustomers,type HistoricalCustomerSummary} from './historicalCustomers';
@@ -249,6 +250,10 @@ export async function posOwnerFinancePeriod(c:Connection,outlet:string,start:str
  return validateFinancePeriod(r.data,outlet,start,end,offset,method);
 }
 
+export async function posOwnerProductPeriod(c:Connection,outlet:string,start:string,end:string):Promise<ProductPeriod>{
+ const db=ensure(c);const r=await db.rpc('jwpos_owner_product_period',{p_outlet:outlet,p_start:start,p_end:end});fail(r.error);
+ return validateProductPeriod(r.data,outlet,start,end);
+}
 export type PosStaffAccount={userId:string;username:string|null;legacy:boolean;role:'pegawai'|'super_admin';active:boolean};
 export async function posOwnerAccounts(c:Connection,outlet:string):Promise<PosStaffAccount[]>{
  const {db}=await auth(c);const res=await db.rpc('jwpos_staff_accounts',{p_outlet:outlet,p_action:'list',p_data:{}});fail(res.error);return res.data as PosStaffAccount[];

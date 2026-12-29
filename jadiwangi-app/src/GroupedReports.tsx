@@ -14,6 +14,8 @@ import {ReportCalendar,ReportDateField} from './ReportCalendar';
 import {posOwnerReport,watchPosOwnerToday,readOrWrite,listMonthlyLedger,listExpenseReport,type Connection} from './supabase';
 import {annualRecorded,yoyPercent,type PosReport} from './liveReports';
 import {PosPeriodReport} from './PosPeriodReport';
+import {ProductPeriodReport} from './ProductPeriodReport';
+import type {ProductPeriod} from './productPeriod';
 import {ClosingReport} from './ClosingReport';
 import {ArchiveSummaryReport} from './ArchiveSummaryReport';
 import {HistoricalCustomerReport} from './HistoricalCustomerReport';
@@ -46,15 +48,16 @@ type Bundle={scope:string;pos:PosReport;book:Book;rows:LedgerEntry[]};
 export function GroupedReports({page:open,onPageChange,connection,outlet,year,onYearChange,book,refreshKey,saveMonth,demo,onPullPayroll}:Props){
  const [workMode,setWorkMode]=useState<'month'|'range'>('month'),[workRange,setWorkRange]=useState({start:jakartaMonth()+'-01',end:jakartaDate()}),[draftStart,setDraftStart]=useState(jakartaMonth()+'-01'),[draftEnd,setDraftEnd]=useState(jakartaDate()),[workCalendar,setWorkCalendar]=useState<'start'|'end'|null>(null);
  const [employee,setEmployee]=useState(''),[employeeOpen,setEmployeeOpen]=useState(false);
- const [financeSelection,setFinanceSelection]=useState<PeriodSelection>({mode:'today'}),[transactionSelection,setTransactionSelection]=useState<PeriodSelection>({mode:'today'});
+ const [financeSelection,setFinanceSelection]=useState<PeriodSelection>({mode:'today'}),[transactionSelection,setTransactionSelection]=useState<PeriodSelection>({mode:'today'}),[productSelection,setProductSelection]=useState<PeriodSelection>({mode:'month'});
  const todayMonth=jakartaMonth(),currentYear=Number(todayMonth.slice(0,4)),[chosenMonth,setChosenMonth]=useState(todayMonth),[result,setResult]=useState<Bundle|null>(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[online,setOnline]=useState(false),[retry,setRetry]=useState(0);
  const month=chosenMonth.startsWith(String(year)+'-')?chosenMonth:year===currentYear?todayMonth:year+'-12';
  const scope=JSON.stringify([connection?.endpoint,connection?.token,outlet?.id,year,month]);
  const bundleCache=useRef(new ReportCache<Bundle>(8));
  const posCache=useRef(new ReportCache<PosPeriod>(16)),archiveCache=useRef(new ReportCache<ArchiveSummary>(8)),historyCache=useRef(new ReportCache<HistoricalCustomerSummary>(8));
  const [financePayment,setFinancePayment]=useState<FinancePaymentFilter>('all');
+ const productCache=useRef(new ReportCache<ProductPeriod>(8));
  const activeGroup=groups.find(g=>g.id===open);
- const needsBundle=!open||['salary','products','customers','cogs'].includes(open);
+ const needsBundle=!open||['salary','customers','cogs'].includes(open);
  useEffect(()=>{if(!open||Platform.OS!=='android')return;const sub=BackHandler.addEventListener('hardwareBackPress',()=>{onPageChange(null);return true});return()=>sub.remove()},[open,onPageChange]);
  function chooseWorkMode(mode:'month'|'range'){if(mode===workMode)return;setWorkMode(mode);setWorkCalendar(null);if(mode==='range'){const start=month+'-01',last=shiftReportDate(moveMonth(month,1)+'-01',-1),end=last<jakartaDate()?last:jakartaDate();setDraftStart(start);setDraftEnd(end);setWorkRange({start,end});}}
  function pickWorkDate(date:string){if(workCalendar==='start'){setDraftStart(date);if(date>draftEnd)setDraftEnd(date)}else setDraftEnd(date);setWorkCalendar(null)}
@@ -144,7 +147,7 @@ export function GroupedReports({page:open,onPageChange,connection,outlet,year,on
  {rentOpen&&<View style={[detailSurface,{padding:12,gap:9}]}><Text style={{color:d.muted,fontSize:12}}>Target sewa tahunan (Rp)</Text><LocalizedNumberInput accessibilityLabel="Target sewa ruko per tahun" value={rent} onChangeText={setRent} editable={!saving} style={[s.input,{color:d.text,borderColor:d.border,backgroundColor:d.fill}]}/><Btn label={saving?'Menyimpan…':'Simpan target sewa'} disabled={saving||!rent.trim()||!Number.isSafeInteger(parseLocalizedNumber(rent))} onPress={()=>void saveRent()}/></View>}
  {!!rentNotice&&<Text style={[s.hint,{paddingHorizontal:12,paddingBottom:8}]}>{rentNotice}</Text>}</View>}</>}
  {g.id==='transactions'&&<><PosPeriodReport kind="transactions" cache={posCache.current} selection={transactionSelection} onSelection={setTransactionSelection} connection={connection} outlet={outlet} demo={demo} refreshKey={refreshKey} archive={archive('transactions')}/></>}
- {g.id==='products'&&<>{period()}{compareLabel()}{pos?.products.length?pos.products.map((p,i)=><View key={p.key} style={[s.block,detailSurface]}><View style={s.row}><View style={{flex:1,gap:3}}><Text style={[s.value,{color:d.text}]}>{i+1}. {p.label}</Text><Text style={[s.hint,{color:d.muted}]}>{qty(p.quantity)} {p.unit} · {rp(p.amount)}</Text></View><Text style={[s.value,{color:d.text}]}>{qty(p.orders)} order</Text></View><YoY current={p.orders} previous={p.priorOrders}/></View>):noPos('Belum ada order bulan ini.')}{pos&&!pos.hasPriorOrders&&noPos('YoY: data tahun lalu belum ada.')}{archive('products')}</>}
+ {g.id==='products'&&<ProductPeriodReport cache={productCache.current} connection={connection} outlet={outlet} demo={demo} refreshKey={refreshKey} selection={productSelection} onSelection={setProductSelection}/>}
  {g.id==='customers'&&<>{period()}<Text style={s.value}>Top pelanggan POS · pembayaran</Text>{compareLabel()}{pos?.customers.length?pos.customers.map((p,i)=><View key={p.key} style={[s.block,detailSurface]}><View style={s.row}><View style={{flex:1,gap:3}}><Text style={[s.value,{color:d.text}]}>{i+1}. {p.name}</Text><Text style={[s.hint,{color:d.muted}]}>WA •••• {p.lastFour} · {qty(p.orders)} lunas</Text></View><Text style={[s.value,{color:d.text}]}>{rp(p.spend)}</Text></View><YoY current={p.spend} previous={p.priorSpend} money/></View>):noPos('Belum ada pembayaran bulan ini.')}{pos&&!pos.hasPriorPaid&&noPos('YoY: data tahun lalu belum ada.')}{connection&&outlet&&!demo&&<HistoricalCustomerReport connection={connection} outletId={outlet.id} month={month} year={year} todayMonth={todayMonth} cache={historyCache.current} refreshKey={refreshKey}/>}{archive('customers')}</>}
  {g.id==='closing'&&<ClosingReport key={outlet?.id??'none'} connection={connection} outlet={outlet} demo={demo} refreshKey={refreshKey+(pos?.checkedAt??'')}/>}
  {!!saveNotice&&g.id==='salary'&&<Text style={s.hint}>{saveNotice}</Text>}
