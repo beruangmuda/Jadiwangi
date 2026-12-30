@@ -23,7 +23,7 @@ const appMetadata: {version:string;android:{versionCode:number};ios:{buildNumber
 const tabs=['Beranda','Gaji','Laporan','Setelan'] as const;
 type Tab=typeof tabs[number];
 const settingPages=[{id:'pos',title:'Kelola POS',icon:'POS'},{id:'outlet',title:'Kelola Outlet',icon:'OUT'},{id:'transactions',title:'Kelola Transaksi',icon:'TRX'},{id:'employees',title:'Kelola Pegawai',icon:'PGW'}] as const;
-const posSettingPages=[{id:'pos-messages',title:'Format Nota & Pesan WA',icon:'WA'},{id:'pos-petty',title:'Petty Cash',icon:'PC'},{id:'pos-catalog',title:'Harga Layanan',icon:'HRG'}] as const;
+const posSettingPages=[{id:'pos-messages',title:'Format Nota',icon:'WA'},{id:'pos-petty',title:'Petty Cash',icon:'PC'},{id:'pos-catalog',title:'Harga Layanan',icon:'HRG'}] as const;
 const employeeSettingPages=[{id:'employee-profile',title:'Edit Pegawai',icon:'PGW'},{id:'employee-accounts',title:'Akun & Hak Akses Pegawai',icon:'AKN'}] as const;
 const auditSettingPage={id:'transaction-audit',title:'Riwayat Aktivitas POS',icon:'LOG'} as const;
 const allSettingPages=[...settingPages,...posSettingPages,...employeeSettingPages,auditSettingPage] as const;
