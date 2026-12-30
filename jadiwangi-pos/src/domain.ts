@@ -1,4 +1,4 @@
-import {renderNotification,type NotificationSettings} from './waMessageTemplates.ts';
+import {renderNotification,orderHeader,completionHeader,type NotificationSettings} from './waMessageTemplates.ts';
 import {pulomasCatalog} from './pulomasCatalog.ts';
 export const categories=['Detergen','Pewangi','Plastik & Hanger','Dettol','Kertas Print','Air PAM','Listrik PLN','Wifi','Petty Cash','Kasbon'] as const;
 export type Category=typeof categories[number];
@@ -161,7 +161,7 @@ export function addFund(book:Book,f:Fund):Book{if(book.funds.some(x=>x.id===f.id
 export function addExpense(book:Book,e:Expense,now:string):Book{if(book.expenses.some(x=>x.id===e.id))return book;if(!categories.includes(e.category)||!Number.isSafeInteger(e.amount)||e.amount<=0||!e.note.trim()||!e.evidence?.verified||!e.evidence.uri||e.evidence.expiresAt<=now)throw Error('Lengkapi keperluan, nominal, dan foto bukti.');if(e.amount>fundBalance(book,e.outletId))throw Error('Saldo petty cash tidak cukup.');return {...book,expenses:[{...e,note:e.note.trim()},...book.expenses]}}
 export function cashExpected(book:Book,shift:Shift){return shift.opening+book.orders.filter(o=>!isOwnerInternalOrder(o)&&o.shiftId===shift.id&&o.payment==='PAID'&&o.method==='cash').reduce((sum,o)=>sum+o.total,0)-book.funds.filter(f=>f.shiftId===shift.id&&f.source==='drawer').reduce((sum,f)=>sum+f.amount,0)}
 export function closeShift(book:Book,shift:Shift,counted:number,reason:string,at:string):Book{const exp=cashExpected(book,shift),variance=counted-exp;if(shift.closedAt||!Number.isSafeInteger(counted)||counted<0||variance!==0&&!reason.trim())throw Error('Hitung uang fisik dan isi alasan jika terdapat selisih.');return {...book,shifts:book.shifts.map(s=>s.id===shift.id?{...s,closedAt:at,counted,expected:exp,variance,reason}:s)}}
-export const eNotaHeader='========\n*Nota Order*\n========';
+export const eNotaHeader=orderHeader;
 const eNotaSignature='Jadiwangi Laundry Team';
 function receiptItemLines(o:Order){
  const items=o.items.flatMap(i=>{
@@ -183,13 +183,13 @@ export function receiptText(o:Order,outlet:Outlet,identity:ReceiptIdentity=o.rec
  const items=receiptItemLines(o);
  const method=paymentMethodLabel(o.method);const payment=o.payment==='PAID'?(method?method+' • *LUNAS*':'*LUNAS*'):'BELUM LUNAS';
  const summary=[`*Total: ${rupiah(o.total)}*`,`Pembayaran: ${payment}`,...(completion&&o.handedAt?['Status order: *Sudah Selesai*',`Serah terima: ${fmtDate(o.handedAt)} WIB`]:[])].join('\n');
- return [completion?'========\n*Nota Order Selesai*\n========':eNotaHeader,header,info,'*ORDER*\n'+items.join('\n'),summary,identity.terms?.trim()?'*KETENTUAN*\n'+identity.terms.trim():'',!completion&&!requiresDeliveryNotice(o)?'Untuk pengambilan, harap menunjukkan e-nota pada WhatsApp ini kepada pegawai kami.':'',includeThanks?'Terima kasih 😊\n#besoksudahwangi':'',includeThanks?eNotaSignature:''].filter(Boolean).join('\n\n');
+ return [completion?completionHeader:eNotaHeader,header,info,'*ORDER*\n'+items.join('\n'),summary,identity.terms?.trim()?'*KETENTUAN*\n'+identity.terms.trim():'',!completion&&!requiresDeliveryNotice(o)?'Untuk pengambilan, harap menunjukkan e-nota pada WhatsApp ini kepada pegawai kami.':'',includeThanks?'Terima kasih 😊\n#besoksudahwangi':'',includeThanks?eNotaSignature:''].filter(Boolean).join('\n\n');
 }
 export function readyText(o:Order,outlet:Outlet,settings:MessageSettings=o.messageSettings??{}){
  const delivery=requiresDeliveryNotice(o);
  const ready=delivery?'*Sudah Selesai dan Siap Diantar*':'*Sudah Selesai dan Siap Diambil*';
  const pickup=delivery?'':'Untuk pengambilan, harap menunjukkan e-nota pada WhatsApp ini kepada pegawai kami.';
- return renderNotification('ready',settings,{judul_nota:delivery?'Nota Order Siap Antar':'Nota Order Siap Ambil',nama:customerFacingName(outlet.name,o.customer),nota:o.number,outlet:outlet.name,status_siap:ready,total:rupiah(o.total),pembayaran:o.payment==='PAID'?(o.method==='owner_internal'?'Link Aja • *LUNAS*':'*LUNAS*'):'BELUM LUNAS',instruksi_pengambilan:pickup});
+ return renderNotification('ready',settings,{judul_nota:delivery?'E-NOTA Order Siap Antar':'E-NOTA Order Siap Ambil',nama:customerFacingName(outlet.name,o.customer),nota:o.number,outlet:outlet.name,status_siap:ready,total:rupiah(o.total),pembayaran:o.payment==='PAID'?(o.method==='owner_internal'?'Link Aja • *LUNAS*':'*LUNAS*'):'BELUM LUNAS',instruksi_pengambilan:pickup});
 }
 function followupBlocks(o:Order,settings:MessageSettings){
  const review=settings.reviewUrl?.trim();

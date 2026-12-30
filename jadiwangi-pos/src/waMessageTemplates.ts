@@ -4,7 +4,10 @@ export type NotificationSettings={readyIntro?:string;thankYou?:string;readyTempl
 export const readyDefault='Terima kasih sudah mempercayakan cucian Kakak kepada kami. 💜';
 export const thankYouDefault='Semoga puas dengan hasil laundry kami.';
 const readyHeader='========\n*{{judul_nota}}*\n========';
-const completionHeader='========\n*Nota Order Selesai*\n========';
+export const orderHeader='============\n*E-NOTA Order*\n============';
+export const completionHeader='==================\n*E-NOTA Order Selesai*\n==================';
+const pickupHeader='=====================\n*E-NOTA Order Siap Ambil*\n=====================';
+const deliveryHeader='====================\n*E-NOTA Order Siap Antar*\n====================';
 const signature='Jadiwangi Laundry Team';
 export function defaultNotificationTemplate(kind:NotificationKind,settings:NotificationSettings){
  if(kind==='ready')return [readyHeader,'Halo Kak {{nama}} 👋','Cucian Kakak dengan nomor nota *{{nota}}* di Jadiwangi Laundry {{outlet}}.\n\n{{status_siap}}','Total: {{total}}\nStatus pembayaran: {{pembayaran}}','{{instruksi_pengambilan}}',settings.readyIntro?.trim()||readyDefault,'#besoksudahwangi',signature].join('\n\n');
@@ -29,6 +32,7 @@ export function notificationTemplate(kind:NotificationKind,settings:Notification
 export function renderNotification(kind:NotificationKind,settings:NotificationSettings,values:Record<string,string>,fallbackInvalid=true){
  let template=notificationTemplate(kind,settings);
  if(fallbackInvalid&&notificationTemplateError(kind,template))template=defaultNotificationTemplate(kind,settings);
- template=template.replace(/^========\n\*E-NOTA\*\n========/,kind==='ready'?readyHeader:completionHeader);
+ const actualHeader=kind==='ready'?(values.judul_nota==='E-NOTA Order Siap Antar'?deliveryHeader:pickupHeader):completionHeader;
+ template=template.replace(/^=+\n\*(?:E-NOTA|(?:E-NOTA |Nota )Order(?: Siap (?:Ambil|Antar)| Selesai)?|\{\{judul_nota\}\})\*\n=+/,actualHeader);
  return template.replace(/\{\{([^{}]+)\}\}/g,(match,key)=>Object.hasOwn(values,key)?values[key]:match).replace(/\n{3,}/g,'\n\n').trim();
 }
