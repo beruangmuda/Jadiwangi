@@ -1,3 +1,4 @@
+import {renderNotification,type NotificationSettings} from './waMessageTemplates.ts';
 import {pulomasCatalog} from './pulomasCatalog.ts';
 export const categories=['Detergen','Pewangi','Plastik & Hanger','Dettol','Kertas Print','Air PAM','Listrik PLN','Wifi','Petty Cash','Kasbon'] as const;
 export type Category=typeof categories[number];
@@ -21,7 +22,7 @@ export const productionLabels:Record<ProductionStage,string>={WASHING:'Dicuci',D
 const allStages:ProductionStage[]=['WASHING','DRYER','IRON_QUEUE','PACKING','READY'];
 export type StageEvent={stage:ProductionStage;at:string;worker?:string};
 export type ReceiptIdentity={phone?:string;address?:string;terms?:string};
-export type MessageSettings={readyIntro?:string;thankYou?:string;reviewUrl?:string;promoEnabled?:boolean;promoText?:string;ownerPhone?:string};
+export type MessageSettings=NotificationSettings&{reviewUrl?:string;promoEnabled?:boolean;promoText?:string;ownerPhone?:string};
 export type Order={ironingWorker?:string;ironingStartedAt?:string;handedBy?:string;isDraft?:boolean;rowVersion?:number;paymentSource?:'qris_static'|'midtrans';ownerInternal?:boolean;loyal?:boolean;lifetimePaid?:number;cashReceived?:number;receiptIdentity?:ReceiptIdentity;messageSettings?:MessageSettings;marketingConsent?:boolean;id:string;outletId:string;number:string;customer:string;phone:string;consent:boolean;items:Item[];total:number;createdAt:string;dueAt:string;status:OrderStatus;payment:PaymentStatus;method:'cash'|'qris'|'owner_internal'|null;paidAt?:string;evidence?:Evidence;notices:Notice[];notes:string;shiftId?:string;readyAt?:string;handedAt?:string;deliveryMode?:DeliveryMode;shippingFee?:number;deliveryRadiusConfirmed?:boolean;paymentDeferred?:boolean;stage?:ProductionStage;stageHistory?:StageEvent[]};
 export const requiresDeliveryNotice=(order:Pick<Order,'deliveryMode'>)=>order.deliveryMode==='pickup'||order.deliveryMode==='delivery'||order.deliveryMode==='roundtrip';
 export const readyStageLabel=(order:Pick<Order,'deliveryMode'>)=>requiresDeliveryNotice(order)?'Siap Diantar':'Siap Diambil';
@@ -162,10 +163,7 @@ export function cashExpected(book:Book,shift:Shift){return shift.opening+book.or
 export function closeShift(book:Book,shift:Shift,counted:number,reason:string,at:string):Book{const exp=cashExpected(book,shift),variance=counted-exp;if(shift.closedAt||!Number.isSafeInteger(counted)||counted<0||variance!==0&&!reason.trim())throw Error('Hitung uang fisik dan isi alasan jika terdapat selisih.');return {...book,shifts:book.shifts.map(s=>s.id===shift.id?{...s,closedAt:at,counted,expected:exp,variance,reason}:s)}}
 export const eNotaHeader='========\n*E-NOTA*\n========';
 const eNotaSignature='Jadiwangi Laundry Team';
-export function receiptText(o:Order,outlet:Outlet,identity:ReceiptIdentity=o.receiptIdentity??{},completion=false,includeThanks=true){
- const title=`*JADIWANGI LAUNDRY | ${outlet.name.toUpperCase()}*`;
- const header=[title,identity.phone?.trim()?'WA: '+identity.phone.trim():'',identity.address?.trim()??''].filter(Boolean).join('\n');
- const info=[`*${completion?'NOTA PENYELESAIAN':'NOTA'} ${o.number}*`,`Pelanggan: ${customerFacingName(outlet.name,o.customer)}`,`Masuk: ${fmtDate(o.createdAt)} WIB`,`Rencana selesai: ${fmtDate(o.dueAt)} WIB`].join('\n');
+function receiptItemLines(o:Order){
  const items=o.items.flatMap(i=>{
   const dettol=Math.round((i.dettol?i.addonPrice??0:0)*i.billable);
   const softener=Math.round((i.softener?i.softenerPrice??0:0)*i.billable);
@@ -176,6 +174,13 @@ export function receiptText(o:Order,outlet:Outlet,identity:ReceiptIdentity=o.rec
   ];
  });
  if((o.shippingFee??0)>0)items.push('• Ongkir '+deliveryOption(o.deliveryMode).label+' • '+rupiah(o.shippingFee!));
+ return items;
+}
+export function receiptText(o:Order,outlet:Outlet,identity:ReceiptIdentity=o.receiptIdentity??{},completion=false,includeThanks=true){
+ const title=`*JADIWANGI LAUNDRY | ${outlet.name.toUpperCase()}*`;
+ const header=[title,identity.phone?.trim()?'WA: '+identity.phone.trim():'',identity.address?.trim()??''].filter(Boolean).join('\n');
+ const info=[`*${completion?'NOTA PENYELESAIAN':'NOTA'} ${o.number}*`,`Pelanggan: ${customerFacingName(outlet.name,o.customer)}`,`Masuk: ${fmtDate(o.createdAt)} WIB`,`Rencana selesai: ${fmtDate(o.dueAt)} WIB`].join('\n');
+ const items=receiptItemLines(o);
  const method=paymentMethodLabel(o.method);const payment=o.payment==='PAID'?(method?method+' • *LUNAS*':'*LUNAS*'):'BELUM LUNAS';
  const summary=[`*Total: ${rupiah(o.total)}*`,`Pembayaran: ${payment}`,...(completion&&o.handedAt?['Status order: *Sudah Selesai*',`Serah terima: ${fmtDate(o.handedAt)} WIB`]:[])].join('\n');
  return [eNotaHeader,header,info,'*ORDER*\n'+items.join('\n'),summary,identity.terms?.trim()?'*KETENTUAN*\n'+identity.terms.trim():'',!completion&&!requiresDeliveryNotice(o)?'Untuk pengambilan, harap menunjukkan e-nota pada WhatsApp ini kepada pegawai kami.':'',includeThanks?'Terima kasih 😊\n#besoksudahwangi':'',includeThanks?eNotaSignature:''].filter(Boolean).join('\n\n');
@@ -184,16 +189,27 @@ export function readyText(o:Order,outlet:Outlet,settings:MessageSettings=o.messa
  const delivery=requiresDeliveryNotice(o);
  const ready=delivery?'*Sudah Selesai dan Siap Diantar*':'*Sudah Selesai dan Siap Diambil*';
  const pickup=delivery?'':'Untuk pengambilan, harap menunjukkan e-nota pada WhatsApp ini kepada pegawai kami.';
- return [eNotaHeader,`Halo Kak ${customerFacingName(outlet.name,o.customer)} 👋`,`Cucian Kakak dengan nomor nota *${o.number}* di Jadiwangi Laundry ${outlet.name}.\n\n${ready}`,`Total: ${rupiah(o.total)}\nStatus pembayaran: ${o.payment==='PAID'?(o.method==='owner_internal'?'Link Aja • *LUNAS*':'*LUNAS*'):'BELUM LUNAS'}`,pickup,settings.readyIntro?.trim()||'Terima kasih sudah mempercayakan cucian Kakak kepada kami. 💜','#besoksudahwangi',eNotaSignature].filter(Boolean).join('\n\n');
+ return renderNotification('ready',settings,{nama:customerFacingName(outlet.name,o.customer),nota:o.number,outlet:outlet.name,status_siap:ready,total:rupiah(o.total),pembayaran:o.payment==='PAID'?(o.method==='owner_internal'?'Link Aja • *LUNAS*':'*LUNAS*'):'BELUM LUNAS',instruksi_pengambilan:pickup});
 }
-export function followupText(o:Order,outlet:Outlet,settings:MessageSettings=o.messageSettings??{}){
- if(o.status!=='HANDED_OVER'||o.payment!=='PAID')throw Error('Order belum selesai dan lunas.');
+function followupBlocks(o:Order,settings:MessageSettings){
  const review=settings.reviewUrl?.trim();
  const reviewBlock=review&&/^https:\/\/(?:maps\.app\.goo\.gl|g\.page|(?:www\.)?google\.(?:com|co\.id))\//i.test(review)?`Bagikan pengalaman jujur Kakak di Google Maps:\n⭐ ${review}`:'';
  const promo=o.marketingConsent===true&&settings.promoEnabled===true&&settings.promoText?.trim()?`🎁 *PROMO KHUSUS PELANGGAN*\n${settings.promoText.trim()}`:'';
  let owner='';try{owner=phoneNumber(settings.ownerPhone??'')}catch{}
  const feedback=owner?`Punya saran atau kendala terkait hasil laundry? Hubungi langsung *Owner Jadiwangi Laundry* melalui WhatsApp:\nhttps://wa.me/${owner}\n\nMasukan Kakak akan dibaca langsung oleh pemilik.`:'';
+ return {reviewBlock,promo,feedback};
+}
+export function followupText(o:Order,outlet:Outlet,settings:MessageSettings=o.messageSettings??{}){
+ if(o.status!=='HANDED_OVER'||o.payment!=='PAID')throw Error('Order belum selesai dan lunas.');
+ const {reviewBlock,promo,feedback}=followupBlocks(o,settings);
  return [`Terima kasih sudah laundry di Jadiwangi, Kak ${customerFacingName(outlet.name,o.customer)}! 💜`,settings.thankYou?.trim()||'Semoga puas dengan hasil laundry kami.',reviewBlock,promo,feedback,'Sampai jumpa di order berikutnya!\n#besoksudahwangi',eNotaSignature].filter(Boolean).join('\n\n');
+}
+export function completionMessageText(o:Order,outlet:Outlet,settings:MessageSettings=o.messageSettings??{}){
+ if(o.status!=='HANDED_OVER'||o.payment!=='PAID'||!o.handedAt)throw Error('Order belum selesai.');
+ const identity=o.receiptIdentity??{},method=paymentMethodLabel(o.method);
+ const header=[`*JADIWANGI LAUNDRY | ${outlet.name.toUpperCase()}*`,identity.phone?.trim()?'WA: '+identity.phone.trim():'',identity.address?.trim()??''].filter(Boolean).join('\n');
+ const {reviewBlock,promo,feedback}=followupBlocks(o,settings);
+ return renderNotification('completion',settings,{identitas_outlet:header,nota:o.number,nama:customerFacingName(outlet.name,o.customer),masuk:fmtDate(o.createdAt),rencana_selesai:fmtDate(o.dueAt),layanan:receiptItemLines(o).join('\n'),total:rupiah(o.total),pembayaran:method?method+' • *LUNAS*':'*LUNAS*',serah_terima:fmtDate(o.handedAt),ulasan:reviewBlock,promo,feedback_owner:feedback});
 }
 export function completionReceiptText(o:Order,outlet:Outlet,includeThanks=true){if(o.status!=='HANDED_OVER'||o.payment!=='PAID'||!o.handedAt)throw Error('Order belum selesai.');return receiptText(o,outlet,o.receiptIdentity,true,includeThanks)}
 export function purgePreview(book:Book,at:string){const uris:string[]=[];const expire=(e?:Evidence)=>{if(e?.uri&&e.expiresAt<=at){uris.push(e.uri);return {...e,uri:''}}return e};return {book:{...book,orders:book.orders.map(o=>({...o,evidence:expire(o.evidence)})),expenses:book.expenses.map(e=>({...e,evidence:expire(e.evidence)!}))},uris}}

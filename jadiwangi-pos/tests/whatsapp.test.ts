@@ -131,3 +131,17 @@ test('no direct completion before notice; WA failure or failed sync never reveal
  await notifyReadyFromDevice(saved,outlet,'android',async()=>{sequence.push('duplicate')},save,opened,at);
  assert.deepEqual(sequence,['wa','fail','save']);
 });
+import {defaultNotificationTemplate,notificationTemplateError} from '../src/waMessageTemplates.ts';
+test('owner full templates render actual order fields and retain automatic delivery/payment status',()=>{
+ const ready:Order={...order,status:'READY',payment:'UNPAID',deliveryMode:'roundtrip'};
+ const changed=defaultNotificationTemplate('ready',settings).replace('Jadiwangi Laundry Team','Tim Jadiwangi');
+ assert.equal(notificationTemplateError('ready',changed),'');
+ const readyMessage=prepareWhatsApp(ready,outlet,'ready',{...settings,readyTemplate:changed}).text;
+ assert.ok(readyMessage.includes(ready.number));assert.ok(readyMessage.includes('Siap Diantar'));assert.ok(readyMessage.includes('BELUM LUNAS'));assert.ok(readyMessage.endsWith('Tim Jadiwangi'));
+ assert.ok(!readyMessage.includes('{{'));assert.ok(!readyMessage.includes('Untuk pengambilan'));
+ const done:Order={...ready,status:'HANDED_OVER',payment:'PAID',method:'qris',handedAt:at,receiptIdentity:{terms:'Ketentuan order saja'}};
+ const completion=defaultNotificationTemplate('completion',settings).replace('Jadiwangi Laundry Team','Tim Jadiwangi');
+ const message=prepareWhatsApp(done,outlet,'completion',{...settings,completionTemplate:completion}).text;
+ assert.ok(message.includes(done.number));assert.ok(message.includes('QRIS • *LUNAS*'));assert.ok(message.endsWith('Tim Jadiwangi'));assert.ok(!message.includes('Ketentuan order saja'));assert.ok(!message.includes('Diskon 5%'));assert.ok(!message.includes('{{'));
+ assert.ok(prepareWhatsApp(done,outlet,'completion',{...settings,completionTemplate:'rusak'}).text.includes(done.number));
+});

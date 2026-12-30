@@ -1,4 +1,4 @@
-import {advanceOrder,phoneNumber,receiptText,completionReceiptText,readyText,followupText,type Order,type Outlet,type MessageSettings,type Notice} from './domain.ts';
+import {advanceOrder,phoneNumber,receiptText,completionMessageText,readyText,followupText,type Order,type Outlet,type MessageSettings,type Notice} from './domain.ts';
 export type WhatsAppEvent=Notice['event'];
 // The public GitHub repository contains no customer/contact numbers.
 // Configure the owner hotline at build time for demo; live uses authorized outlet settings.
@@ -11,7 +11,7 @@ export function prepareWhatsApp(order:Order,outlet:Outlet,event:WhatsAppEvent,se
  if(event==='receipt'&&(order.payment!=='PAID'&&(!order.paymentDeferred||order.payment==='PENDING')))throw Error('Pilih pembayaran terlebih dahulu.');
  if(event==='ready'&&order.status!=='READY')throw Error('Order belum siap diambil/diantar.');
  if((event==='completion'||event==='followup')&&(order.status!=='HANDED_OVER'||order.payment!=='PAID'))throw Error('Order harus selesai dan lunas.');
- const text=event==='receipt'?receiptText(order,outlet):event==='ready'?readyText(order,outlet,settings):event==='completion'?[completionReceiptText(order,outlet,false),followupText(order,outlet,settings)].join('\n\n'):followupText(order,outlet,settings);
+ const text=event==='receipt'?receiptText(order,outlet):event==='ready'?readyText(order,outlet,settings):event==='completion'?completionMessageText(order,outlet,settings):followupText(order,outlet,settings);
  const encoded=encodeURIComponent(text);
  return {text,phone,nativeUrl:`whatsapp://send?phone=${phone}&text=${encoded}`,webUrl:`https://wa.me/${phone}?text=${encoded}`};
 }

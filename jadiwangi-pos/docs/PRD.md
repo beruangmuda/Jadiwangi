@@ -1,8 +1,10 @@
 # PRD Jadiwangi POS — Kasir & Operasional Outlet
-**Revisi dokumen 2.26 | 27 Desember 2026 | Kandidat v0.3.7 build 11 untuk uji perangkat**
+**Revisi dokumen 2.27 | 30 Desember 2026 | Kandidat v0.3.7 build 11 untuk uji perangkat**
 Status: kandidat APK internal terhubung ke Supabase; fitur yang dinonaktifkan dan keterbatasan UAT di bawah wajib diperhatikan. Menggantikan rancangan v1.2 (foto order wajib, shift, WhatsApp otomatis dan skema staging lama).
 
 Versi aplikasi ditampilkan kecil di halaman login, Beranda dan pemilih outlet; bersumber dari konfigurasi build. Password login dapat ditampilkan sementara melalui Lihat/Sembunyi, kembali tersembunyi saat login atau aplikasi di latar belakang.
+
+Template WhatsApp Siap Diambil/Diantar dan Nota Penyelesaian dapat diedit utuh oleh Owner di Jadiwangi App. POS memuat template dari pengaturan outlet bersama, mengganti placeholder dengan data transaksi dan memakai default aman bila template tidak valid. Promo aktif hanya jika ada persetujuan pelanggan. Nota Penyelesaian WA mengikuti format gabungan tanpa mengulang Ketentuan dari Nota Order; format nota lama tersimpan tidak diubah.
 
 ## 1. Tujuan, lingkup, arsitektur
 POS memudahkan pegawai menerima order, mengatur antrean, melunasi nota, menyerahkan laundry, mencatat petty cash dan closing harian. Jadiwangi App khusus Owner memantau dan mengelola POS, keuangan, gaji dan laporan. Dua aplikasi Android terpisah dengan satu Supabase PostgreSQL/Auth/Storage; satu order/pembayaran dicatat sekali. Tidak ada Emergent, Google Sheets, penyimpanan database duplikat, atau akses payroll di POS. Pilot Pulomas (70 entri katalog sah); siapkan Kalimulya dan Ujungberung hanya berdasarkan data Owner. Layout HP/tablet, potret, minimalis; logo launcher tidak terpotong. Fokus input cepat dan aman. Panel rincian yang sudah ada (Detail laundry, Proses pengerjaan, pratinjau nota/pesan dan Detail belanja) menggunakan Lavender Mist #F0E8F6, border #D7C6E4 dan pemisah tipis #D4C3E2; teks gelap, tombol ungu #793399, warna status, kartu utama, formulir dan navigasi tetap seperti sebelumnya.
