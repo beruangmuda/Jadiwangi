@@ -1,8 +1,8 @@
 # PRD Jadiwangi POS — Kasir & Operasional Outlet
-**Revisi dokumen 2.30 | 30 Desember 2026 | Kandidat v0.3.7 build 11 untuk uji perangkat**
+**Revisi dokumen 2.31 | 30 Desember 2026 | Kandidat v0.3.7 build 11 untuk uji perangkat**
 Status: kandidat APK internal terhubung ke Supabase; fitur yang dinonaktifkan dan keterbatasan UAT di bawah wajib diperhatikan. Menggantikan rancangan v1.2 (foto order wajib, shift, WhatsApp otomatis dan skema staging lama).
 
-Versi aplikasi ditampilkan kecil di halaman login, Beranda dan pemilih outlet; bersumber dari konfigurasi build. Password login dapat ditampilkan sementara melalui Lihat/Sembunyi, kembali tersembunyi saat login atau aplikasi di latar belakang.
+Versi aplikasi ditampilkan kecil hanya di bagian bawah halaman Closing Hari Ini; bersumber dari konfigurasi build. Tidak ditampilkan di Beranda, login maupun pemilih outlet. Password login dapat ditampilkan sementara melalui Lihat/Sembunyi, kembali tersembunyi saat login atau aplikasi di latar belakang.
 
 Template WhatsApp Siap Diambil/Diantar dan Nota Penyelesaian dikelola sistem; pengaturan notifikasi/pesan pelanggan tidak ditampilkan pada Jadiwangi App. POS memuat template dari pengaturan outlet bersama, mengganti placeholder dengan data transaksi dan memakai default aman bila template tidak valid. Promo aktif hanya jika ada persetujuan pelanggan. Nota Penyelesaian WA mengikuti format gabungan tanpa mengulang Ketentuan dari Nota Order; format nota lama tersimpan tidak diubah.
 
