@@ -13,3 +13,17 @@ test('ready and combined completion reflect active text, promo gating, and owner
  assert.match(waTemplatePreview('ready','Pulomas',identity,messages),/Pesan siap/);
  const done=waTemplatePreview('completion','Pulomas',identity,messages);assert.match(done,/\*LUNAS\*/);assert.match(done,/Terima kasih khusus/);assert.match(done,/https:\/\/wa.me\/6285770706467/);assert.ok(!done.includes('Diskon 5%'));assert.ok(waTemplatePreview('completion','Pulomas',identity,{...messages,promoEnabled:true}).includes('Diskon 5%'));assert.equal((done.match(/Jadiwangi Laundry Team/g)||[]).length,1);
 });
+import {notificationTemplate,notificationTemplateError,defaultNotificationTemplate} from '../src/waMessageTemplates.ts';
+test('full editable templates reflect stored configuration and reject invalid placeholders',()=>{
+ for(const kind of ['ready','completion'] as const){
+  const original=defaultNotificationTemplate(kind,messages);
+  assert.equal(notificationTemplateError(kind,original),'');
+  const edited=original.replace('Jadiwangi Laundry Team','Tim Jadiwangi');
+  const configured={...messages,[kind==='ready'?'readyTemplate':'completionTemplate']:edited};
+  assert.equal(notificationTemplate(kind,configured),edited);
+  assert.ok(waTemplatePreview(kind,'Pulomas',identity,configured).endsWith('Tim Jadiwangi'));
+  assert.ok(notificationTemplateError(kind,edited.replace('{{nota}}','')));
+  assert.ok(notificationTemplateError(kind,edited+' {{invalid}}'));
+ }
+ assert.ok(!waTemplatePreview('completion','Pulomas',identity,messages).includes('KETENTUAN'));
+});
