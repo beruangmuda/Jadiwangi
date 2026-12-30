@@ -37,3 +37,27 @@ test('cancel only authorized active unpaid, confirmed version; never paid or int
  assert.equal(orderPaymentLabel({...base,status:'CANCELLED'}),'Dibatalkan');
  assert.equal(orderPaymentLabel({...base,payment:'PAID'}),'Lunas');
 });
+
+import {catalogCreatePayload,serviceCategories,type CatalogCreateDraft} from '../src/posOwnerSettings.ts';
+import {parseLocalizedNumber} from '../src/numberInput.ts';
+test('new catalog service keeps fixed category/unit and supports optional express',()=>{
+ const draft:CatalogCreateDraft={requestId:'11223344-5566-4788-99aa-bbccddeeff00',category:'Satuan · Atasan',name:'  Blazer  ',price:'33.000',expressPrice:'55.000',days:'3',process:'setrika'};
+ const result=catalogCreatePayload(draft,parseLocalizedNumber);
+ assert.deepEqual([result.category,result.name,result.price,result.expressPrice,result.days,result.process],['Satuan · Atasan','Blazer',33000,55000,2,'cks']);
+ assert.equal(catalogCreatePayload({...draft,category:'Kiloan',process:'setrika'},parseLocalizedNumber).process,'setrika');
+ assert.throws(()=>catalogCreatePayload({...draft,category:'Karpet & Gorden'},parseLocalizedNumber));
+ assert.equal(catalogCreatePayload({...draft,category:'Karpet & Gorden',expressPrice:'',days:'3'},parseLocalizedNumber).days,3);
+ for(const price of ['', '0','-1','1,5','1.000.000.001']) assert.throws(()=>catalogCreatePayload({...draft,price},parseLocalizedNumber));
+ assert.throws(()=>catalogCreatePayload({...draft,category:'Unknown'},parseLocalizedNumber));
+ assert.equal(serviceCategories.find(c=>c.category==='Kiloan')!.unit,'kg');
+});
+
+import {canVoidWrongPayment} from '../src/posOwnerSettings.ts';
+test('paid cancellation is deliberate, owner-only, and excludes gateway, internal, closed and production orders',()=>{
+ const o={status:'RECEIVED',payment:'PAID',rowVersion:2,method:'qris',paymentSource:'qris_static'};
+ assert.equal(canVoidWrongPayment(o,'owner'),true);
+ assert.equal(canVoidWrongPayment({...o,method:'cash',paymentSource:undefined},'owner'),true);
+ for(const role of ['pegawai','super_admin'])assert.equal(canVoidWrongPayment(o,role),false);
+ for(const status of ['IN_PROGRESS','READY','CANCELLED','HANDED_OVER'])assert.equal(canVoidWrongPayment({...o,status},'owner'),false);
+ for(const bad of [{paymentSource:'midtrans'},{method:'owner_internal'},{ownerInternal:true},{rowVersion:0},{isDraft:true},{payment:'UNPAID'}])assert.equal(canVoidWrongPayment({...o,...bad},'owner'),false);
+});

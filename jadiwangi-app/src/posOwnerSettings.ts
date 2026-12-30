@@ -40,3 +40,32 @@ export function canCancelOrder(order:CancellableOrder,role:string):boolean{
 export function orderPaymentLabel(order:CancellableOrder){
  return order.status==='CANCELLED'?'Dibatalkan':order.ownerInternal===true||order.method==='owner_internal'?'Lunas · Link Aja':order.payment==='PAID'?'Lunas':['UNPAID','EXPIRED','FAILED'].includes(order.payment??'')?'Belum Lunas':order.payment==='PENDING'?'Menunggu pembayaran':'Status pembayaran belum diketahui';
 }
+
+export const serviceCategories=[
+ {label:'Layanan Kiloan',category:'Kiloan',unit:'kg',speed:'regular',days:2},
+ {label:'Bed Cover',category:'Bed Cover',unit:'pcs',speed:'regular',days:2},
+ {label:'Selimut',category:'Selimut',unit:'pcs',speed:'regular',days:2},
+ {label:'Bantal & Boneka',category:'Bantal & Boneka',unit:'pcs',speed:'standard',days:3},
+ {label:'Atasan',category:'Satuan · Atasan',unit:'pcs',speed:'regular',days:2},
+ {label:'Bawahan',category:'Satuan · Bawahan',unit:'pcs',speed:'regular',days:2},
+ {label:'Ibadah',category:'Satuan · Ibadah',unit:'pcs',speed:'regular',days:2},
+ {label:'Sepatu & Tas',category:'Sepatu & Tas',unit:'pcs',speed:'standard',days:3},
+ {label:'Karpet & Gorden',category:'Karpet & Gorden',unit:'m',speed:'standard',days:3},
+ {label:'Kasur',category:'Kasur',unit:'pcs',speed:'standard',days:3},
+ {label:'Lantai',category:'Lantai',unit:'pcs',speed:'standard',days:3},
+] as const;
+export type ServiceCategory=typeof serviceCategories[number];
+export type CatalogCreateDraft={requestId:string;category:string;name:string;price:string;expressPrice:string;days:string;process:'cks'|'lipat'|'setrika'};
+export function catalogCreatePayload(d:CatalogCreateDraft,number:(s:string)=>number){
+ const c=serviceCategories.find(x=>x.category===d.category),name=d.name.trim(),price=number(d.price),expressPrice=d.expressPrice.trim()?number(d.expressPrice):null,days=c?.speed==='regular'?2:number(d.days);
+ if(!c||name.length<2||name.length>100||!Number.isSafeInteger(price)||price<=0||price>1e9||!Number.isInteger(days)||days<1||days>30||!['cks','lipat','setrika'].includes(d.process)||!(/^[0-9a-f-]{36}$/i.test(d.requestId)))throw Error('Lengkapi nama, harga, dan waktu pengerjaan yang valid.');
+ if(expressPrice!==null&&(c.speed!=='regular'||!Number.isSafeInteger(expressPrice)||expressPrice<=0||expressPrice>1e9))throw Error('Harga Express tidak valid.');
+ return {requestId:d.requestId,category:c.category,name,price,expressPrice,days,process:c.unit==='kg'?d.process:'cks',reason:'Tambah layanan melalui Jadiwangi App'};
+}
+
+/** An incorrect manual payment may be voided only by the Owner before production/closing. */
+export function canVoidWrongPayment(order:CancellableOrder&{paymentSource?:string;isDraft?:boolean},role:string):boolean{
+ return role==='owner'&&order.status==='RECEIVED'&&order.payment==='PAID'&&!order.isDraft
+ && order.ownerInternal!==true&&(['cash','qris'].includes(order.method??''))
+ && order.paymentSource!=='midtrans'&&Number.isSafeInteger(order.rowVersion)&&Number(order.rowVersion)>0;
+}
