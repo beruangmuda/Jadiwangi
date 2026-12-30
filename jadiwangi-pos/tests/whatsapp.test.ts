@@ -10,7 +10,7 @@ test('WhatsApp opens exact customer and prefilled text on native; not a direct s
  const result=await openWhatsApp(order,outlet,'receipt','android',async u=>{opened.push(u)});
  assert.equal(opened.length,1);assert.ok(opened[0].startsWith('whatsapp://send?'));
  const url=new URL(opened[0]);assert.equal(url.searchParams.get('phone'),'6281000000000');
- assert.equal(url.searchParams.get('text'),result.text);assert.ok(result.text.includes('Uji & Tes'));assert.ok(result.text.includes('JWPUL/20261225/001'));
+ assert.equal(url.searchParams.get('text'),result.text);assert.ok(result.text.startsWith('========\n*Nota Order*\n========\n\n'));assert.ok(result.text.includes('Uji & Tes'));assert.ok(result.text.includes('JWPUL/20261225/001'));
  const logged=recordWhatsAppOpened(order,'receipt',at);assert.equal(logged.notices[0].state,'opened');assert.equal(logged.payment,'UNPAID');
 });
 test('web click-to-chat URL, native failures and consent/state guard',async()=>{
@@ -26,7 +26,7 @@ test('web click-to-chat URL, native failures and consent/state guard',async()=>{
  assert.throws(()=>prepareWhatsApp(order,outlet,'completion'));
  const ready:Order={...order,status:'READY',deliveryMode:'roundtrip'};
  const msg=prepareWhatsApp(ready,outlet,'ready').text;
- assert.ok(msg.startsWith('========\n*E-NOTA*\n========\n\n'));assert.ok(msg.endsWith('Jadiwangi Laundry Team'));assert.ok(msg.includes('*Sudah Selesai dan Siap Diantar*'));assert.ok(msg.includes('BELUM LUNAS'));
+ assert.ok(msg.startsWith('========\n*Nota Order Siap Antar*\n========\n\n'));assert.ok(msg.endsWith('Jadiwangi Laundry Team'));assert.ok(msg.includes('*Sudah Selesai dan Siap Diantar*'));assert.ok(msg.includes('BELUM LUNAS'));
 });
 test('completion and follow-up: owner feedback, honest review and separate marketing opt-in',()=>{
  const done:Order={...order,status:'HANDED_OVER',payment:'PAID',handedAt:at,method:'cash'};
@@ -41,18 +41,18 @@ test('completion and follow-up: owner feedback, honest review and separate marke
 test('one combined completion message, bold paid state, consent-gated promo, ready remains unpaid',async()=>{
  const ready:Order={...order,status:'READY',payment:'UNPAID'};
  const pickup=prepareWhatsApp(ready,outlet,'ready').text;
- assert.match(pickup,/\*Sudah Selesai dan Siap Diambil\*/);assert.ok(pickup.includes('Untuk pengambilan, harap menunjukkan e-nota pada WhatsApp ini kepada pegawai kami.'));assert.ok(pickup.includes('BELUM LUNAS'));assert.ok(pickup.endsWith('Jadiwangi Laundry Team'));
+ assert.ok(pickup.startsWith('========\n*Nota Order Siap Ambil*\n========\n\n'));assert.match(pickup,/\*Sudah Selesai dan Siap Diambil\*/);assert.ok(pickup.includes('Untuk pengambilan, harap menunjukkan e-nota pada WhatsApp ini kepada pegawai kami.'));assert.ok(pickup.includes('BELUM LUNAS'));assert.ok(pickup.endsWith('Jadiwangi Laundry Team'));
  assert.ok(prepareWhatsApp(ready,outlet,'receipt').text.includes('Untuk pengambilan, harap menunjukkan e-nota pada WhatsApp ini kepada pegawai kami.'));
  for(const deliveryMode of ['pickup','delivery','roundtrip'] as const){
   const message=prepareWhatsApp({...ready,deliveryMode},outlet,'ready').text;
-  assert.match(message,/\*Sudah Selesai dan Siap Diantar\*/);
+  assert.ok(message.startsWith('========\n*Nota Order Siap Antar*\n========\n\n'));assert.match(message,/\*Sudah Selesai dan Siap Diantar\*/);
   assert.ok(!message.includes('*LUNAS*'));assert.ok(!message.includes('Untuk pengambilan'));
  }
  const paid:Order={...ready,payment:'PAID',method:'cash'};
  const projected:Order={...paid,status:'HANDED_OVER',handedAt:at};
  const links:string[]=[];
  const msg=await openWhatsApp({...projected,marketingConsent:true},outlet,'completion','android',async u=>{links.push(u)},settings);
- assert.equal(links.length,1);assert.ok(msg.text.startsWith('========\n*E-NOTA*\n========\n\n'));assert.ok(msg.text.endsWith('Jadiwangi Laundry Team'));assert.equal(msg.text.match(/Jadiwangi Laundry Team/g)?.length,1);assert.ok(msg.text.includes('*LUNAS*'));assert.ok(msg.text.includes('*NOTA PENYELESAIAN'));assert.ok(msg.text.includes('Terima kasih sudah laundry'));assert.ok(msg.text.includes('Diskon 5%'));
+ assert.equal(links.length,1);assert.ok(msg.text.startsWith('========\n*Nota Order Selesai*\n========\n\n'));assert.ok(msg.text.endsWith('Jadiwangi Laundry Team'));assert.equal(msg.text.match(/Jadiwangi Laundry Team/g)?.length,1);assert.ok(msg.text.includes('*LUNAS*'));assert.ok(msg.text.includes('*NOTA PENYELESAIAN'));assert.ok(msg.text.includes('Terima kasih sudah laundry'));assert.ok(msg.text.includes('Diskon 5%'));
  assert.ok(!prepareWhatsApp(projected,outlet,'completion',settings).text.includes('Diskon 5%'));
  assert.equal(ready.status,'READY');assert.equal(paid.status,'READY');
  await assert.rejects(openWhatsApp(projected,outlet,'completion','android',async()=>{throw Error('No app')},settings));
@@ -144,4 +144,12 @@ test('owner full templates render actual order fields and retain automatic deliv
  const message=prepareWhatsApp(done,outlet,'completion',{...settings,completionTemplate:completion}).text;
  assert.ok(message.includes(done.number));assert.ok(message.includes('QRIS • *LUNAS*'));assert.ok(message.endsWith('Tim Jadiwangi'));assert.ok(!message.includes('Ketentuan order saja'));assert.ok(!message.includes('Diskon 5%'));assert.ok(!message.includes('{{'));
  assert.ok(prepareWhatsApp(done,outlet,'completion',{...settings,completionTemplate:'rusak'}).text.includes(done.number));
+});
+test('legacy E-NOTA templates keep their body and receive the current bold title',()=>{
+ const oldReady=defaultNotificationTemplate('ready',settings).replace('*{{judul_nota}}*','*E-NOTA*');
+ const ready:Order={...order,status:'READY'};
+ assert.ok(prepareWhatsApp(ready,outlet,'ready',{...settings,readyTemplate:oldReady}).text.startsWith('========\n*Nota Order Siap Ambil*\n========'));
+ const done:Order={...ready,status:'HANDED_OVER',payment:'PAID',method:'qris',handedAt:at};
+ const oldDone=defaultNotificationTemplate('completion',settings).replace('*Nota Order Selesai*','*E-NOTA*');
+ assert.ok(prepareWhatsApp(done,outlet,'completion',{...settings,completionTemplate:oldDone}).text.startsWith('========\n*Nota Order Selesai*\n========'));
 });
