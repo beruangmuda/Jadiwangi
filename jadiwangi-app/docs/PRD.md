@@ -1,6 +1,6 @@
 # PRD Jadiwangi App — Owner / Operasional & Keuangan
-**Revisi dokumen 2.30 | 30 Desember 2026 | Kandidat halaman laporan dan Setelan (APK belum dibangun)**
-Status: rilis Android Owner v1.6.4 build 31; migrasi v20–v32 sudah aktif pada Supabase produksi. Halaman Laporan dan Setelan baru berada pada branch review, APK belum dibangun.
+**Revisi dokumen 2.31 | 30 Desember 2026 | Kandidat Android v1.6.5 build 32**
+Status: rilis Android Owner v1.6.4 build 31; migrasi v20–v32 sudah aktif pada Supabase produksi. Kandidat v1.6.5 build 32 mencakup halaman Laporan dan Setelan terbaru; APK dalam proses build dan verifikasi.
 
 ## 1. Tujuan dan batas produk
 Jadiwangi App adalah aplikasi khusus Owner untuk memantau bisnis, gaji, pengeluaran, COGS, serta mengelola POS. Jadiwangi POS adalah aplikasi terpisah untuk pegawai outlet. Keduanya berbagi Supabase PostgreSQL/Auth/Storage sebagai satu sumber data; tidak ada Emergent, Google Sheets, atau database bisnis duplikat. Android dan web iPhone tetap memakai akun dan data yang sama; APK ini hanya rilis Android internal. Pilot awal Pulomas; outlet lain aktif setelah data dan tarif dikonfirmasi.
