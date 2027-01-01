@@ -14,7 +14,7 @@ const norm=(s:string)=>s.trim().toLowerCase();
 export function classifyCost(row:Pick<LedgerEntry,'category'|'note'>):CostCategory{
  const cat=norm(row.category),note=norm(row.note);
  const canonical=historicalExpenseCategory(row);
- if(canonical){if(['Detergen','Pewangi','Plastik & Hanger','Dettol','Kertas Print'].includes(canonical))return 'Bahan laundry';if(canonical==='Listrik PLN')return 'Listrik';if(canonical==='Air PAM')return 'Air PAM';if(canonical==='Wifi')return 'WiFi';if(canonical==='Petty Cash')return 'Petty cash';if(canonical==='Kasbon')return 'Pembayaran gaji/kasbon';}
+ if(canonical){if(['Detergen','Pewangi','Plastik & Hanger','Dettol','Kertas Print'].includes(canonical))return 'Bahan laundry';if(canonical==='Listrik PLN')return 'Listrik';if(canonical==='Air PAM')return 'Air PAM';if(canonical==='Wifi')return 'WiFi';if(canonical==='Petty Cash')return 'Petty cash';if(canonical==='Kasbon'||canonical==='Gaji')return 'Pembayaran gaji/kasbon';}
  const exact=costCategories.find(c=>norm(c)===cat);
  if(/\b(deterjen|detergen|detergent)\b/.test(cat))return 'Bahan laundry';
  // Existing broad categories are refined only by clear description; leave ambiguous bills combined.
@@ -51,6 +51,8 @@ export function volumeFromPayroll(book:Pick<Book,'payroll'|'archives'>,month:str
 export type BusinessInputs = {
  month:string; rows:readonly LedgerEntry[]; revenue:number|null; payrollNet:number|null; payrollComplete:boolean; settings:MonthlySettings; laundryVolumeKg?:number|null;
 };
+// New cash-basis policy begins Jan 2027; preserve prior year reports and snapshots.
+export const usesRecordedSalary=(month:string)=>month>='2027-01';
 export function calcBusinessReport({month,rows,revenue,payrollNet,payrollComplete,settings,laundryVolumeKg}:BusinessInputs){
  const matching=[...new Map(rows.filter(x=>x.business_date.slice(0,7)===month).map(x=>[x.id,x])).values()];
  const income=matching.filter(x=>x.kind==='income');
@@ -64,9 +66,11 @@ export function calcBusinessReport({month,rows,revenue,payrollNet,payrollComplet
  materialPurchases.sort((a,b)=>b.business_date.localeCompare(a.business_date)||a.id.localeCompare(b.id));
  const reserves=costs['Tabungan sewa ruko'];
  const salaryTransactions=costs['Pembayaran gaji/kasbon'];
+ const salaryRecorded=matching.filter(r=>r.kind==='expense'&&historicalExpenseCategory(r)==='Gaji').reduce((sum,r)=>sum+r.amount,0);
  const kasbonRecorded=matching.filter(r=>r.kind==='expense'&&historicalExpenseCategory(r)==='Kasbon').reduce((sum,r)=>sum+r.amount,0);
  const expenses=costCategories.filter(k=>k!=='Tabungan sewa ruko'&&k!=='Pembayaran gaji/kasbon').reduce((n,k)=>n+costs[k],0);
- const afterPayroll=turnover!==null&&payrollNet!==null?turnover-payrollNet:null;
+ const financialSalary=usesRecordedSalary(month)?salaryRecorded:payrollNet;
+ const afterPayroll=turnover!==null&&financialSalary!==null?turnover-financialSalary:null;
  const operating=afterPayroll!==null?afterPayroll-expenses:null;
  const targetRent=settings.annualRent!=null?Math.round(settings.annualRent/12):null;
  // Reserve transfers do not become operating costs; only the greater of plan and actual is deducted once from cash available.
@@ -80,7 +84,7 @@ export function calcBusinessReport({month,rows,revenue,payrollNet,payrollComplet
  const cogsPerKg=cogs!==null&&laundryVolumeKg!=null&&laundryVolumeKg>0?Math.round(cogs/laundryVolumeKg):null;
  const pct=(x:number|null)=>x!==null&&turnover!==null&&turnover>0?x/turnover*100:null;
  const expenseBreakdown=[...expenseGroups].map(([category,amount])=>({category,amount})).sort((a,b)=>b.amount-a.amount||a.category.localeCompare(b.category));
- return {expenseBreakdown,turnover,incomeSource,ledgerRevenue,payrollNet,payrollComplete,afterPayroll,expenses,operating,costs,materialCost,materialPurchases,reserves,salaryTransactions,kasbonRecorded,targetRent,reserve,available,productionLabor,productionUtility,cogs,cogsPerKg,pct};
+ return {month,expenseBreakdown,turnover,incomeSource,ledgerRevenue,payrollNet,payrollComplete,financialSalary,afterPayroll,expenses,operating,costs,materialCost,materialPurchases,reserves,salaryTransactions,salaryRecorded,kasbonRecorded,targetRent,reserve,available,productionLabor,productionUtility,cogs,cogsPerKg,pct};
 }
 
 export function monthlyActualFromPayroll(book:Book,month:string,parse:(v:PayrollNumber)=>number|null){

@@ -1,4 +1,4 @@
-import {calcBusinessReport} from './businessReport.ts';
+import {calcBusinessReport,usesRecordedSalary} from './businessReport.ts';
 import type {LedgerEntry} from './finance';
 import type {MonthRecord} from './data';
 import type {MonthlyReport} from './ReportScreen';
@@ -21,8 +21,8 @@ export function annualBusinessSummary(year:number,months:readonly MonthlyReport[
  const liveRevenue=revenues.reduce((sum,r)=>sum+r.turnover!,0);
  const revenue=history.length||revenues.length?historyTurnover+liveRevenue:null;
  const received=history.length||revenues.length?historyReceived+liveRevenue:null;
- const payroll=included.filter(r=>r.payrollNet!==null);
- const knownExpenses=historyExpense+included.reduce((sum,r)=>sum+r.expenses+(r.payrollNet??0),0);
+ const payroll=included.filter(r=>!usesRecordedSalary(r.month)&&r.payrollNet!==null);
+ const knownExpenses=historyExpense+included.reduce((sum,r)=>sum+r.expenses+(r.financialSalary??0),0);
  const expenseKnown=history.length>0||rows.some(r=>r.kind==='expense')||payroll.length>0;
  const expenses=expenseKnown?knownExpenses:null;
  const missingRevenue=relevant.length-calculated.filter(r=>r.turnover!==null).length,missingPayroll=calculated.filter(r=>!r.payrollComplete||r.payrollNet===null).length;

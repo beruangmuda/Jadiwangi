@@ -12,7 +12,7 @@ export function validateLedgerChanges(change:LedgerChanges,today:string){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(parsed.valueOf())||parsed.toISOString().slice(0,10)!==date||date<'1900-01-01'||date>today)throw Error('Tanggal transaksi tidak valid.');
  if(!Number.isSafeInteger(change.amount)||change.amount<=0)throw Error('Nominal harus lebih dari Rp0.');
  if(!['income','expense'].includes(change.kind)||!change.category.trim()||change.category.trim().length>80)throw Error('Kategori transaksi tidak valid.');
- if(change.kind==='expense'&&!isExpenseCategory(change.category))throw Error('Pilih salah satu dari 10 kategori pengeluaran.');
+ if(change.kind==='expense'&&!isExpenseCategory(change.category))throw Error('Pilih salah satu dari '+expenseCategories.length+' kategori pengeluaran.');
  if(!ledgerMethods.some(([v])=>v===change.method)||change.note.length>500)throw Error('Metode atau catatan tidak valid.');
  return {...change,category:change.category.trim(),note:change.note.trim()};
 }

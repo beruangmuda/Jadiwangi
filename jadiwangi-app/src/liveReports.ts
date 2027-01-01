@@ -34,7 +34,7 @@ export function annualRecorded(year:number,months:readonly MonthlyReport[],book:
   // Manual Petty Cash denotes a cash allocation; when POS petty cash starts, use its actual spending from that month onward instead.
   const costs=monthly.filter(x=>x.kind==='expense'&&(!usesPetty||classifyCost(x)!=='Petty cash'));
   const calc=calcBusinessReport({month:m.month,rows:costs,revenue:null,payrollNet:m.payrollNet,payrollComplete:m.payrollComplete,settings:{}});
-  expenses+=calc.expenses+(m.payrollNet??0)+(usesPetty?p?.pettySpent??0:0);
+  expenses+=calc.expenses+(calc.financialSalary??0)+(usesPetty?p?.pettySpent??0:0);
   expensesKnown=true;
   const fullyKnown=m.payrollComplete&&m.payrollNet!==null&&(usesPos||oldRevenue!==null&&oldReceived!==null)&&!snapshot&&m.month<todayMonth;
   if(fullyKnown)complete++;else partial=true;

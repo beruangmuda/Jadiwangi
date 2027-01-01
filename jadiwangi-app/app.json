@@ -3,7 +3,7 @@
     "name": "Jadiwangi App",
     "slug": "jadiwangi-payroll",
     "scheme": "jadiwangi-payroll",
-    "version": "1.6.7",
+    "version": "1.6.8",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#090B13",
@@ -15,7 +15,7 @@
     },
     "android": {
       "package": "app.jadiwangi.payroll",
-      "versionCode": 34,
+      "versionCode": 35,
       "allowBackup": false,
       "permissions": [
         "android.permission.RECORD_AUDIO",

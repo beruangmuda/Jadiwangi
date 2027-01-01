@@ -1,5 +1,7 @@
 import {LocalizedNumberInput} from './LocalizedNumberInput';
 import type {ProductionWorker} from './supabase';
+import {PayrollActivityDetails} from './PayrollActivityDetails';
+import {applyPayrollActivity,type PayrollActivity,type PayrollActivityKind,type PayrollActivityDetail} from './payrollActivity';
 import { inputsFor, normalizeProfile, type Profile } from './profiles';
 import type { PayrollRecord } from './data';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -70,7 +72,7 @@ function shiftMonth(month: string, offset: number) {
   return date.toISOString().slice(0, 7);
 }
 
-type Unit = 'Rp' | 'hari' | 'kg' | 'kali' | 'pcs';
+type Unit = 'Rp' | 'hari' | 'kg' | 'kali' | 'pcs' | 'trip';
 type NumericField<Key> = { key: Key; label: string; unit: Unit };
 
 const earningPairs = [
@@ -80,7 +82,7 @@ const earningPairs = [
   ],
   [
     { key: 'mealDays', label: 'Jumlah hari makan', unit: 'hari' },
-    { key: 'deliveryTrips', label: 'Jumlah pengantaran', unit: 'kali' },
+    { key: 'deliveryTrips', label: 'Jumlah antar jemput', unit: 'trip' },
   ],
   [
     { key: 'ironingKg', label: 'Berat setrika', unit: 'kg' },
@@ -251,7 +253,7 @@ function Breakdown({ input, rates, totals, identity, profile }: {
             <Text selectable style={styles.lineValue}>{deduction(totals.cashAdvance)}</Text>
           </View>
           <View style={styles.line}>
-            <Text style={styles.lineLabel}>Potongan terlambat hadir</Text>
+            <View style={styles.lineCopy}><Text style={styles.lineLabel}>Potongan terlambat hadir</Text>{input.lateCount!==undefined&&input.lateCount!==''&&<Text style={styles.muted}>{quantity(input.lateCount)} kali terlambat</Text>}</View>
             <Text selectable style={styles.lineValue}>{deduction(totals.lateDeduction)}</Text>
           </View>
           <View style={styles.line}>
@@ -264,19 +266,25 @@ function Breakdown({ input, rates, totals, identity, profile }: {
   );
 }
 
-export function PayrollScreen({ profile, savedRecord, embedded = false, month: controlledMonth, onMonthChange, onSave, productionImport, onConsumeProduction }: {
+export function PayrollScreen({ profile, savedRecord, embedded = false, month: controlledMonth, onMonthChange, onSave, productionImport, onConsumeProduction, activityLoader, activityDetailLoader }: {
   embedded?: boolean; profile?: Profile; savedRecord?: PayrollRecord;
   month?: string;
   onMonthChange?: (month: string) => void;
   onSave?: (entry: PayrollEntry) => Promise<void>;
   productionImport?: ProductionWorker;
   onConsumeProduction?: ()=>void;
+  activityLoader?:()=>Promise<PayrollActivity>;
+  activityDetailLoader?:(kind:PayrollActivityKind,offset:number)=>Promise<PayrollActivityDetail>;
 } = {}) {
   const [name, setName] = useState(savedRecord?.employee ?? profile?.name ?? '');
   const [role, setRole] = useState(savedRecord?.position ?? profile?.position ?? '');
   const [selectedMonth, setSelectedMonth] = useState(() => localMonth());
   const [input, setInput] = useState<PayrollInput>(() => savedRecord?.input ? { ...defaultPayrollInput, ...savedRecord.input } : profile ? inputsFor(profile) : { ...defaultPayrollInput });
   const [rates, setRates] = useState<PayrollRates>(() => ({ ...defaultPayrollRates, ...(savedRecord?.rates ?? profile?.rates), washingPerPiece:savedRecord?.rates?.washingPerPiece??profile?.rates.washingPerPiece??0 }));
+  const [activity,setActivity]=useState<PayrollActivity|null>(null),[activityBusy,setActivityBusy]=useState(false),[activityError,setActivityError]=useState(''),[activityRetry,setActivityRetry]=useState(0);
+  const [activityDetail,setActivityDetail]=useState<PayrollActivityKind|null>(null);
+  const activityEdits=useRef(new Set<keyof PayrollInput>());
+  const activityRef=useRef(activityLoader);activityRef.current=activityLoader;
   const [ratesExpanded, setRatesExpanded] = useState(false);
   const [saving, setSaving] = useState(false);
   const submitting = useRef(false);
@@ -288,6 +296,25 @@ export function PayrollScreen({ profile, savedRecord, embedded = false, month: c
   const invalidRates = rateFields.some(({ key }) => !!errors[key]);
   const enabled = profile ? [...new Set([...normalizeProfile(profile).enabled, ...Object.keys(savedRecord?.input ?? {}).filter((key) => (parsePayrollNumber(savedRecord!.input![key as keyof PayrollInput] ?? 0) ?? 0) > 0) as (keyof PayrollInput)[]])] : undefined;
   const displayProfile = profile && enabled ? { ...profile, enabled } : profile;
+
+  // Automatically prefill only a new slip, and never replace fields the Owner
+  // has already edited while data loads. Saved slips require an explicit refresh.
+  useEffect(()=>{
+    const load=activityRef.current;if(!load)return;
+    let live=true;setActivityBusy(true);setActivityError('');
+    void load().then(a=>{
+      if(!live)return;setActivity(a);
+      if(!savedRecord)setInput(previous=>applyPayrollActivity(previous,a,!displayProfile||displayProfile.enabled.includes('deliveryTrips'),activityEdits.current));
+    }).catch(e=>{if(live)setActivityError(e instanceof Error?e.message:'Data POS belum tersedia.')}).finally(()=>{if(live)setActivityBusy(false)});
+    return()=>{live=false};
+  },[month,profile?.name,activityRetry]);
+  async function applyActivityAgain(){
+    const load=activityRef.current;if(!load||activityBusy)return;
+    setActivityBusy(true);setActivityError('');setFeedback(null);activityEdits.current.delete('deliveryTrips');activityEdits.current.delete('lateCount');
+    try{const next=await load();setActivity(next);setInput(previous=>applyPayrollActivity(previous,next,!displayProfile||displayProfile.enabled.includes('deliveryTrips'),activityEdits.current));}
+    catch(e){setActivityError(e instanceof Error?e.message:'Data POS belum tersedia.');}
+    finally{setActivityBusy(false);}
+  }
 
   useEffect(()=>{
     if(!productionImport)return;
@@ -304,7 +331,7 @@ export function PayrollScreen({ profile, savedRecord, embedded = false, month: c
   }
 
   async function save() {
-    if (!onSave || submitting.current) return;
+    if (!onSave || submitting.current || (!savedRecord&&activityBusy)) return;
     if (!name.trim()) {
       setFeedback({ type: 'error', text: 'Isi nama pegawai.' });
       return;
@@ -329,8 +356,8 @@ export function PayrollScreen({ profile, savedRecord, embedded = false, month: c
 
   function inputField({ key, label, unit }: NumericField<keyof PayrollInput>) {
     return (
-      <NumberField key={key} label={label} unit={unit} value={input[key]??0} error={errors[key]} disabled={saving || (!!profile && (key === 'baseSalary' || key === 'allowance'))}
-        onChange={(value) => { setInput((previous) => ({ ...previous, [key]: value })); setFeedback(null); }} />
+      <NumberField key={key} label={label} unit={unit} value={input[key]??(key==='lateCount'?'':0)} error={errors[key]} disabled={saving || (!!profile && (key === 'baseSalary' || key === 'allowance'))}
+        onChange={(value) => { activityEdits.current.add(key);setInput((previous) => ({ ...previous, [key]: value })); setFeedback(null); }} />
     );
   }
 
@@ -371,12 +398,29 @@ export function PayrollScreen({ profile, savedRecord, embedded = false, month: c
             {earningPairs.map((pair) => <View key={pair[0].key} style={styles.fields}>{pair.filter(field => !displayProfile || displayProfile.enabled.includes(field.key)).map(inputField)}</View>)}
             {(!displayProfile||displayProfile.enabled.includes('washingPieces'))&&(parsePayrollNumber(rates.washingPerPiece??0)??0)===0&&<Text style={styles.muted}>Tarif cuci satuan masih Rp0/pcs. {profile?'Atur tarif pada komposisi gaji pegawai untuk slip baru.':'Atur tarif per satuan jika diperlukan.'}</Text>}
           </Section>
+          {activityLoader&&<View style={{gap:6,padding:11,borderRadius:10,borderWidth:1,borderColor:'#51426D',backgroundColor:'#141829'}}>
+            <Text style={styles.lineLabel}>Data POS</Text>
+            {activityBusy?<Text style={styles.muted}>Memuat data antar jemput & kehadiran…</Text>:activityError?<><Text style={styles.error}>{activityError}</Text><Pressable onPress={()=>setActivityRetry(v=>v+1)}><Text style={styles.rateButtonText}>Muat ulang</Text></Pressable></>:activity&&!activity.linked?<Text style={styles.muted}>Hubungkan akun POS di Laporan Pegawai agar angka terisi otomatis.</Text>:activity?.recordedDays===0&&activity.deliveryTrips===null?<Text style={styles.muted}>Belum ada catatan POS periode ini. Isi manual jika diperlukan.</Text>:activity?<>
+              {(['trips','attendance'] as const).map(kind=><View key={kind} style={{gap:5}}>
+                <Pressable accessibilityRole="button" accessibilityLabel={kind==='trips'?'Detail nota antar jemput':'Riwayat login POS'} accessibilityState={{expanded:activityDetail===kind}} disabled={!activityDetailLoader} onPress={()=>setActivityDetail(v=>v===kind?null:kind)} style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingVertical:9,borderTopWidth:1,borderColor:'#2A3148',gap:8}}>
+                  <View style={{flex:1}}><Text style={styles.lineLabel}>{kind==='trips'?'Antar jemput':'Riwayat login'}</Text><Text style={styles.muted}>{kind==='trips'?activity.deliveryNotes+' nota': 'Waktu mulai shift POS'}</Text></View>
+                  <Text style={styles.lineValue}>{kind==='trips'?(activity.deliveryTrips===null?'—':quantity(activity.deliveryTrips)+' trip'):(activity.lateCount===null?'—':quantity(activity.lateCount)+' terlambat')} {activityDetail===kind?'⌃':'⌄'}</Text>
+                </Pressable>
+                {activityDetail===kind&&activityDetailLoader&&<PayrollActivityDetails key={kind} kind={kind} load={activityDetailLoader} expected={kind==='trips'?activity.deliveryNotes:activity.lateCount} expectedTrips={activity.deliveryTrips}/>}
+              </View>)}
+              {activity.unassignedTrips>0&&<Text style={styles.muted}>{activity.unassignedTrips} trip outlet belum terhubung ke pembuat nota.</Text>}
+              <Pressable accessibilityRole="button" disabled={saving||activityBusy} onPress={()=>void applyActivityAgain()} style={styles.rateButton}><Text style={styles.rateButtonText}>Isi ulang angka dari POS</Text></Pressable>
+            </>:null}
+          </View>}
           <Section title="Potongan">
             <View style={styles.fields}>
               {(!displayProfile || displayProfile.enabled.includes('cashAdvance')) && inputField({ key: 'cashAdvance', label: 'Kasbon', unit: 'Rp' })}
-              {inputField({ key: 'lateDeduction', label: 'Terlambat hadir', unit: 'Rp' })}
+              {inputField({ key: 'lateCount', label: 'Jumlah terlambat', unit: 'kali' })}
             </View>
-            <Text style={styles.muted}>Isi nominal potongan keterlambatan untuk bulan ini. Jika tidak ada, isi 0.</Text>
+            <View style={styles.fields}>
+              {inputField({ key: 'lateDeduction', label: 'Potongan terlambat', unit: 'Rp' })}
+            </View>
+            <Text style={styles.muted}>Terlambat Shift 1 setelah 07.15 WIB. Nominal potongan dapat diisi sesuai kebijakan.</Text>
           </Section>
           {!profile && <Section title="Tarif per satuan">
             <Pressable
@@ -401,7 +445,7 @@ export function PayrollScreen({ profile, savedRecord, embedded = false, month: c
           {onSave && (
             <View style={styles.saveArea}>
               <Pressable accessibilityRole="button" accessibilityState={{ busy: saving, disabled: saving }}
-                disabled={saving} onPress={() => void save()} style={({ pressed }) => [styles.saveButton, pressed && styles.pressed]}>
+                disabled={saving||(!savedRecord&&activityBusy)} onPress={() => void save()} style={({ pressed }) => [styles.saveButton, pressed && styles.pressed]}>
                 <Text style={styles.saveButtonText}>{saving ? 'Menyimpan…' : 'Simpan gaji'}</Text>
               </Pressable>
               <Text style={styles.muted}>Nama dan periode yang sama akan memperbarui catatan gaji.</Text>

@@ -3,7 +3,7 @@ import type {LedgerEntry} from './finance.ts';
 import type {MonthlyReport} from './ReportScreen';
 import type {PosReport} from './liveReports.ts';
 import type {ArchivePeriod} from './archivePeriod.ts';
-import {calcBusinessReport,classifyCost} from './businessReport.ts';
+import {calcBusinessReport,classifyCost,usesRecordedSalary} from './businessReport.ts';
 /** Authoritative snapshot months are never silently overwritten by partial
  * order data. Archive-only months supplement missing omzet and Owner-classified cash by note date when expenses are complete. */
 export function annualVerified(year:number,months:readonly MonthlyReport[],book:Book,rows:readonly LedgerEntry[],todayMonth:string,pos:Pick<PosReport,'monthly'|'firstOrderDate'|'firstPettyDate'>,archive:ArchivePeriod){
@@ -31,13 +31,13 @@ export function annualVerified(year:number,months:readonly MonthlyReport[],book:
   if(usesPos&&p){turnover+=p.turnover;turnoverKnown=true;}
   const costs=manual.filter(r=>r.kind==='expense'&&(!usesPetty||classifyCost(r)!=='Petty cash'));
   const calc=calcBusinessReport({month:m.month,rows:costs,revenue:null,payrollNet:m.payrollNet,payrollComplete:m.payrollComplete,settings:{}});
-  const currentExpenses=calc.expenses+(m.payrollNet??0)+(usesPetty?p?.pettySpent??0:0);
-  if(manual.some(r=>r.kind==='expense')||m.payrollNet!==null||p?.pettyCount){expenses+=currentExpenses;expensesKnown=true;}
+  const currentExpenses=calc.expenses+(calc.financialSalary??0)+(usesPetty?p?.pettySpent??0:0);
+  if(manual.some(r=>r.kind==='expense')||!usesRecordedSalary(m.month)&&m.payrollNet!==null||p?.pettyCount){expenses+=currentExpenses;expensesKnown=true;}
   if(archivePresent||financialPos||manual.length||m.payrollNet!==null||oldRevenue!==null)recorded++;
   // Only matched, closed, verified months contribute to net. Owner's archive
   // reporting convention counts recorded payments as cash on the note date.
   const posFull=usesPos&&firstOrder!<=m.month+'-01';
-  if(m.month<todayMonth&&m.payrollComplete&&m.payrollNet!==null&&reviewed.has(m.month)&&!archiveOverlap&&!(archivePresent&&oldRevenue!==null)&&(posFull||oldRevenue!==null||archivePresent)){
+  if(m.month<todayMonth&&(usesRecordedSalary(m.month)||m.payrollComplete&&m.payrollNet!==null)&&reviewed.has(m.month)&&!archiveOverlap&&!(archivePresent&&oldRevenue!==null)&&(posFull||oldRevenue!==null||archivePresent)){
    const received=archivePresent?a!.paid+(p?.received??0):posFull?(p?.received??0)+(legacyIncome.length?oldRevenue??0:0):oldRevenue??0;
    net+=received-currentExpenses;netKnown=true;complete++;
   }

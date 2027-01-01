@@ -1,3 +1,4 @@
+import {validatePayrollActivity,validatePayrollActivityDetail,type PayrollActivity,type PayrollActivityKind,type PayrollActivityDetail} from './payrollActivity';
 import {validateUnifiedPeriod} from './unifiedPeriod';
 import {validateArchivePeriod,validateArchiveNoteDetail,type ArchivePeriod,type ArchiveNoteDetail} from './archivePeriod';
 import {validateCogsMonth,type CogsMonth} from './cogsProfitability';
@@ -321,14 +322,14 @@ export async function posOwnerClosingDetail(c:Connection,outlet:string,day:strin
 }
 
 export async function ownerExpensePeriod(c:Connection,outlet:string,start:string,end:string,months:PatternMonths):Promise<ExpensePeriod>{
- const {db}=await auth(c);const r=await db.rpc('jw2_expense_report',{p_outlet:outlet,p_start:start,p_end:end,p_months:months});fail(r.error);return validateExpensePeriod(r.data,outlet,start,end,months);
+ const {db}=await auth(c);const r=await db.rpc('jw2_expense_report_v2',{p_outlet:outlet,p_start:start,p_end:end,p_months:months});fail(r.error);return validateExpensePeriod(r.data,outlet,start,end,months);
 }
 export async function ownerExpenseNotes(c:Connection,outlet:string,start:string,end:string,category:ExpenseCategoryKey,offset:number):Promise<ExpenseNotes>{
- const {db}=await auth(c);const r=await db.rpc('jw2_expense_report_notes',{p_outlet:outlet,p_start:start,p_end:end,p_category:category,p_offset:offset});fail(r.error);return validateExpenseNotes(r.data,outlet,start,end,category,offset);
+ const {db}=await auth(c);const r=await db.rpc('jw2_expense_report_notes_v2',{p_outlet:outlet,p_start:start,p_end:end,p_category:category,p_offset:offset});fail(r.error);return validateExpenseNotes(r.data,outlet,start,end,category,offset);
 }
 
 export async function ownerCogsMonth(c:Connection,outlet:string,month:string):Promise<CogsMonth>{
- const db=ensure(c);const r=await db.rpc('jwpos_owner_cogs_month',{p_outlet:outlet,p_month:month+'-01'});fail(r.error);return validateCogsMonth(r.data,outlet,month,jakartaDate());
+ const db=ensure(c);const r=await db.rpc('jwpos_owner_cogs_month_v2',{p_outlet:outlet,p_month:month+'-01'});fail(r.error);return validateCogsMonth(r.data,outlet,month,jakartaDate());
 }
 export async function ownerReviewCogs(c:Connection,outlet:string,month:string,fingerprint:string):Promise<void>{
  const db=ensure(c);const r=await db.rpc('jwpos_owner_cogs_review',{p_outlet:outlet,p_month:month+'-01',p_fingerprint:fingerprint});fail(r.error);if(r.data!==true)throw Error('Konfirmasi belum tersimpan.');
@@ -346,4 +347,12 @@ export async function ownerArchiveNoteDetail(c:Connection,outlet:string,start:st
 
 export async function ownerUnifiedPeriod(c:Connection,outlet:string,start:string,end:string,kind:'finance'|'transactions',method:import('./posPeriod').FinancePaymentFilter,offset:number):Promise<import('./posPeriod').PosPeriod>{
  const db=ensure(c);const r=await db.rpc('jwpos_owner_unified_period',{p_outlet:outlet,p_start:start,p_end:end,p_kind:kind,p_method:method,p_offset:offset});fail(r.error);return validateUnifiedPeriod(r.data,outlet,start,end,kind,method,offset);
+}
+
+export async function posOwnerPayrollActivity(c:Connection,outlet:string,employee:string,month:string):Promise<PayrollActivity>{
+ const key=employeeKey(employee),r=await ensure(c).rpc('jwpos_owner_payroll_activity',{p_outlet:outlet,p_employee_key:key,p_month:month+'-01'});fail(r.error);return validatePayrollActivity(r.data,outlet,key,month);
+}
+
+export async function posOwnerPayrollActivityDetail(c:Connection,outlet:string,employee:string,month:string,kind:PayrollActivityKind,offset:number):Promise<PayrollActivityDetail>{
+ const key=employeeKey(employee),r=await ensure(c).rpc('jwpos_owner_payroll_activity_detail',{p_outlet:outlet,p_employee_key:key,p_month:month+'-01',p_kind:kind,p_offset:offset});fail(r.error);return validatePayrollActivityDetail(r.data,outlet,key,month,kind,offset);
 }

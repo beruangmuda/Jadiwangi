@@ -39,3 +39,5 @@ test('historical-only year and missing months are correctly reported, no false z
  const a=annualBusinessSummary(2025,Array.from({length:12},(_,i)=>m('2025-'+String(i+1).padStart(2,'0'),null,null,false)),[],[],'2026-12',data);
  assert.equal(a.net,1100);assert.equal(a.afterRent,100);assert.equal(a.includedMonths,1);assert.equal(a.periodMonths,12);assert.equal(a.monthsPayrollComplete,0);
 });
+
+test('2027 annual records salary by payment month only; slips not added to cash expenses',()=>{const months=[m('2027-01',5000000,1000000),m('2027-02',4000000,2000000)];const ledger=[row('a','2027-01','expense','Gaji',800000),row('b','2027-02','expense','Detergen',200000)];const r=annualBusinessSummary(2027,months,[],ledger,'2027-02');assert.equal(r.expenses,1000000);assert.equal(r.net,8000000);});

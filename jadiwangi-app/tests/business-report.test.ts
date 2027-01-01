@@ -65,3 +65,27 @@ test('all five new material categories enter COGS; utilities and petty cash are 
  const r=calcBusinessReport({month:'2026-12',rows,revenue:10000,payrollNet:1000,payrollComplete:true,settings:{},laundryVolumeKg:100});
  assert.equal(r.materialCost,500);assert.equal(r.productionUtility,200);assert.equal(r.salaryTransactions,100);assert.equal(r.cogs,1700);assert.equal(r.expenseBreakdown.length,9);assert.equal(r.expenseBreakdown.reduce((sum,g)=>sum+g.amount,0),r.expenses);
 });
+
+test('manual salary recording stays separate from calculated payroll and COGS',()=>{const r=calcBusinessReport({month:'2026-12',rows:[txn('g','Gaji',1000000),txn('k','Kasbon',100000),txn('d','Detergen',500000)],revenue:5000000,payrollNet:1000000,payrollComplete:true,settings:{},laundryVolumeKg:100});assert.equal(r.salaryRecorded,1000000);assert.equal(r.kasbonRecorded,100000);assert.equal(r.expenses,500000);assert.equal(r.operating,3500000);assert.equal(r.cogs,1500000);});
+
+test('2027 cash financial summary uses paid salary; production COGS still uses slips',()=>{const r=calcBusinessReport({month:'2027-01',rows:[txn('g','Gaji',700000,'','expense','2027-01-02'),txn('d','Detergen',500000,'','expense','2027-01-02')],revenue:5000000,payrollNet:1000000,payrollComplete:true,settings:{},laundryVolumeKg:100});assert.equal(r.financialSalary,700000);assert.equal(r.operating,3800000);assert.equal(r.cogs,1500000);});
+
+// Cross-year regression: a completed December slip and January cash payment have separate dates.
+import {startExpense,applyExpense,nextQuestion,toExpenseDraft} from '../src/voiceExpense.ts';
+import {annualBusinessSummary} from '../src/annualReport.ts';
+test('December payroll paid on New Year WIB enters January cash only and never January COGS',()=>{
+ const paid=1234560,today='2027-01-01';
+ const state=applyExpense(startExpense(today),'hari ini bayar gaji pegawai Rp1.234.560 untuk Pulomas',today,'Pulomas');
+ assert.equal(nextQuestion(state),'complete');
+ const draft=toExpenseDraft(state,'year-boundary');
+ assert.equal(draft.business_date,today);assert.equal(draft.category,'Gaji');assert.equal(draft.amount,paid);
+ const cash:LedgerEntry={id:'year-boundary',...draft};
+ const month=(month:string,payrollNet:number)=>({month,revenue:5000000,payrollNet,payrollComplete:true,employeeNet:null});
+ const months=[month('2026-12',paid),month('2027-01',0)];
+ const dec=(rows:LedgerEntry[])=>calcBusinessReport({month:'2026-12',rows,revenue:5000000,payrollNet:paid,payrollComplete:true,settings:{},laundryVolumeKg:100});
+ const jan=(rows:LedgerEntry[])=>calcBusinessReport({month:'2027-01',rows,revenue:5000000,payrollNet:0,payrollComplete:true,settings:{},laundryVolumeKg:100});
+ assert.equal(jan([]).financialSalary,0);assert.equal(jan([cash,cash]).financialSalary,paid);
+ assert.equal(jan([cash]).cogs,0);assert.equal(dec([cash]).cogs,paid);
+ assert.deepEqual(annualBusinessSummary(2026,months,[],[cash], '2027-01'),annualBusinessSummary(2026,months,[],[], '2027-01'));
+ assert.equal(annualBusinessSummary(2027,months,[],[cash,cash], '2027-01').expenses,paid);
+});

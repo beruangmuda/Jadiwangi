@@ -10,6 +10,7 @@ export type PayrollInput = {
   deliveryTrips: PayrollNumber;
   cashAdvance: PayrollNumber;
   lateDeduction: PayrollNumber;
+  lateCount?: PayrollNumber;
 };
 
 export type PayrollRates = {
@@ -74,6 +75,7 @@ const fieldKinds = {
   deliveryTrips: 'whole',
   cashAdvance: 'decimal',
   lateDeduction: 'decimal',
+  lateCount: 'whole',
   mealPerDay: 'decimal',
   ironingPerKg: 'decimal',
   washingPerKg: 'decimal',
@@ -132,7 +134,7 @@ export function calculatePayroll(
   input: Readonly<PayrollInput>,
   rates: Readonly<PayrollRates> = defaultPayrollRates,
 ): PayrollCalculation {
-  const values = { ...input, lateDeduction: input.lateDeduction ?? 0, washingPieces: input.washingPieces ?? 0, ...rates, washingPerPiece: rates.washingPerPiece ?? 0 };
+  const values = { ...input, lateDeduction: input.lateDeduction ?? 0, lateCount: input.lateCount===''?0:input.lateCount??0, washingPieces: input.washingPieces ?? 0, ...rates, washingPerPiece: rates.washingPerPiece ?? 0 };
   const decimals = {} as Record<PayrollField, Decimal>;
   const errors: PayrollCalculation['errors'] = {};
 

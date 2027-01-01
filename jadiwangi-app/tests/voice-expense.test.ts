@@ -87,10 +87,10 @@ test('inline example command completes with actual outlet, amount and quantity a
  assert.equal(s.jerrycans,2);assert.equal(toExpenseDraft(s,'example').method,'other');
 });
 
-import {expenseCategories} from '../src/expenseCategories.ts';
-test('ten exact approved categories and aliases',()=>{
- assert.equal(expenseCategories.length,10);
- const examples=['beli 1 jerigen deterjen','beli pewangi','beli plastik dan hanger','beli Dettol','beli kertas print','bayar PAM','bayar listrik','bayar Wi-Fi','ambil kas kecil','bayar kasbon'];
+import {expenseCategories,manualExpenseCategories} from '../src/expenseCategories.ts';
+test('eleven exact approved categories and aliases',()=>{
+ assert.equal(expenseCategories.length,11);
+ const examples=['beli 1 jerigen deterjen','beli pewangi','beli plastik dan hanger','beli Dettol','beli kertas print','bayar PAM','bayar listrik','bayar Wi-Fi','ambil kas kecil','bayar kasbon','bayar gaji'];
  for(const [i,phrase] of examples.entries()){const state=say(phrase+' Rp50.000');assert.equal(state.category,expenseCategories[i]);assert.equal(nextQuestion(state),'complete');}
 });
 test('combined utilities or multiple goods ask for a category; follow-up preserves original amount and outlet',()=>{
@@ -103,3 +103,7 @@ test('unknown category choice cannot rewrite amount or existing outlet',()=>{
  const a=speak('beli sapu Rp35.000 outlet Kalimulya');assert.equal(nextQuestion(a),'category');
  const b=speak('Petty Cash',a);assert.equal(b.amount,35000);assert.equal(b.outlet?.id,'dep');assert.match(b.description??'',/sapu/i);assert.equal(nextQuestion(b),'complete');
 });
+
+test('salary and cash advances are distinct; mixed payment asks category',()=>{assert.equal(say('bayar uang muka gaji Rp50.000').category,'Kasbon');assert.equal(say('bayar gaji dan kasbon Rp50.000').category,undefined);});
+
+test('Gaji is recorded through voice and remains available for reporting, not manual creation',()=>{assert.equal(manualExpenseCategories.length,10);assert.ok(!manualExpenseCategories.some(c=>String(c)==='Gaji'));const v=speak('hari ini bayar gaji pegawai Rp1.200.000 untuk Pulomas');assert.equal(nextQuestion(v),'complete');assert.equal(v.category,'Gaji');assert.equal(toExpenseDraft(v,'salary').amount,1200000);assert.equal(v.outlet?.id,'pul');});
